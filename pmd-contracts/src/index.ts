@@ -4,6 +4,7 @@ export {
     PmdRosterEntrySchema,
     PmdBagEntrySchema,
     PmdProgressSchema,
+    PmdMissionDocSchema,
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
     SaveResponseSchema,
