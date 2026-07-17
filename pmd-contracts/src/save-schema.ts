@@ -31,6 +31,23 @@ export const PmdRosterEntrySchema = z.object({
     heldItem: z.string().nullish(),
     partySlot: z.number().int().min(-1).max(2),
     isBossRecruit: z.boolean(),
+    /** Shiny coat (pit prize legendaries); absent = normal. */
+    shiny: z.boolean().optional(),
+    /** IQ points raised by feeding Gummis (doc 16); absent = 0. */
+    iq: z.number().int().nonnegative().optional(),
+    /** 'M'/'F' for gendered species (doc 16); absent = genderless. */
+    gender: z.enum(['M', 'F']).optional(),
+    /** Permanent vitamin stat boosts (doc 06 §4); absent = none. */
+    statBoosts: z
+        .object({
+            atk: z.number().int().optional(),
+            def: z.number().int().optional(),
+            spAtk: z.number().int().optional(),
+            spDef: z.number().int().optional(),
+            speed: z.number().int().optional(),
+            maxHp: z.number().int().optional(),
+        })
+        .optional(),
     recruitedAt: z.string(),
 });
 
