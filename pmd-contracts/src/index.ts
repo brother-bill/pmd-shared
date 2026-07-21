@@ -3,6 +3,7 @@ export {
     PmdProfileSchema,
     PmdRosterEntrySchema,
     PmdBagEntrySchema,
+    PmdStorageEntrySchema,
     PmdProgressSchema,
     PmdMissionDocSchema,
     PmdSaveBlobSchema,

@@ -56,6 +56,17 @@ export const PmdBagEntrySchema = z.object({
     qty: z.number().int().positive(),
 });
 
+/**
+ * Kangaskhan storage row (2026-07-21): unlike a bag entry, qty may be 0 when
+ * the whole stack sits in the locked over-cap bin, and lockedQty carries the
+ * withdraw-only overflow that cap-exempt run-loot banking produced.
+ */
+export const PmdStorageEntrySchema = z.object({
+    itemId: z.string(),
+    qty: z.number().int().min(0),
+    lockedQty: z.number().int().min(0).optional(),
+});
+
 export const PmdProgressSchema = z.object({
     id: z.string(),
     highestUnlockedIndex: z.number().int().min(1).max(105),
@@ -80,7 +91,7 @@ export const PmdSaveBlobSchema = z.object({
     roster: z.array(PmdRosterEntrySchema),
     bag: z.array(PmdBagEntrySchema),
     /** Kangaskhan storage inventory (doc 09 §1). Optional for pre-storage blobs. */
-    storage: z.array(PmdBagEntrySchema).default([]),
+    storage: z.array(PmdStorageEntrySchema).default([]),
     progress: PmdProgressSchema,
     /** Accepted missions (doc 09 §2). Optional for pre-missions blobs. */
     missions: z.array(PmdMissionDocSchema).default([]),

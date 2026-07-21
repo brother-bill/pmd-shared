@@ -143,6 +143,12 @@ export const MissionSchema = z.object({
         money: z.number().int().nonnegative(),
         rp: z.number().int().nonnegative(),
         item: z.string().optional(),
+        /**
+         * Rescue thank-you (2026-07-21): an item the FALLEN player attached
+         * when posting the SOS — paid to the rescuer on top of `item`.
+         * Riding inside the Mission means it replicates P2P for free.
+         */
+        bonusItem: z.string().optional(),
     }),
     expiresAt: z.string().optional(),
 });
