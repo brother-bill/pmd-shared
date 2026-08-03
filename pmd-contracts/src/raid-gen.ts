@@ -1,0 +1,134 @@
+import { z } from 'zod';
+
+/**
+ * Weekly shiny-legendary raid schedule (design doc 03).
+ *
+ * The SAME pure function runs on the Angular client (offline fallback) and in
+ * api-time (the authority), exactly like generateDailyBoard — so both must
+ * produce an identical week for a given instant. Never introduce Date.now()
+ * or locale calls in here; the date always arrives as an argument.
+ *
+ * Why the server is the authority: `raidForWeek` is a function of the clock,
+ * and a client clock is neither trustworthy nor necessarily right. Two party
+ * members either side of a week boundary — or one machine with a skewed
+ * clock — would otherwise fight different legendaries on the same seed. The
+ * client asks api-time which week it is and only falls back to its own clock
+ * when offline.
+ */
+
+/** Depth of a raid expedition before the boss arena. */
+export const RAID_FLOORS = 20;
+
+export interface RaidWeek {
+    /** The legendary that headlines this week. Always spawns shiny. */
+    boss: string;
+    dexNo: number;
+    /**
+     * Registry dungeon whose tileset, spawn table and weather the raid wears.
+     * A plain id string here keeps this lib dex-free (see board-gen).
+     */
+    sourceDungeonId: string;
+}
+
+export const RaidWeekSchema = z.object({
+    boss: z.string(),
+    dexNo: z.number().int().min(1).max(1025),
+    sourceDungeonId: z.string(),
+});
+
+/** GET /pmd/raid — the live week, resolved against the SERVER clock. */
+export const RaidResponseSchema = z.object({
+    /** ISO year-week, e.g. `2026-W31`. */
+    weekKey: z.string(),
+    /** Server time that produced it, so a client can measure its own skew. */
+    serverTime: z.string(),
+    raid: RaidWeekSchema,
+    floors: z.number().int().positive(),
+});
+
+export type RaidResponse = z.infer<typeof RaidResponseSchema>;
+
+/**
+ * The rotation. Cycles forever, so appending extends the calendar — but
+ * inserting in the MIDDLE shifts every later week's boss, so append only.
+ *
+ * This is the built-in default. Once the raid admin surface exists, a stored
+ * override for a given weekKey should win over this list; the list stays the
+ * fallback so an empty override table still yields a valid raid.
+ */
+export const RAID_SCHEDULE: readonly RaidWeek[] = [
+    { boss: 'Rayquaza', dexNo: 384, sourceDungeonId: 'sky-tower' },
+    { boss: 'Mewtwo', dexNo: 150, sourceDungeonId: 'western-cave' },
+    { boss: 'Dialga', dexNo: 483, sourceDungeonId: 'temporal-tower' },
+    { boss: 'Kyogre', dexNo: 382, sourceDungeonId: 'stormy-sea' },
+    { boss: 'Giratina', dexNo: 487, sourceDungeonId: 'world-abyss' },
+    { boss: 'Ho-Oh', dexNo: 250, sourceDungeonId: 'mt-faraway' },
+    { boss: 'Palkia', dexNo: 484, sourceDungeonId: 'spacial-rift' },
+    { boss: 'Darkrai', dexNo: 491, sourceDungeonId: 'dark-crater' },
+    { boss: 'Groudon', dexNo: 383, sourceDungeonId: 'magma-cavern' },
+    { boss: 'Lugia', dexNo: 249, sourceDungeonId: 'surrounded-sea' },
+    { boss: 'Deoxys', dexNo: 386, sourceDungeonId: 'meteor-cave' },
+    { boss: 'Arceus', dexNo: 493, sourceDungeonId: 'hidden-land' },
+];
+
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * ISO-8601 week number and week-numbering year, in UTC.
+ *
+ * UTC deliberately: party members in different timezones must agree on which
+ * raid is live, and a local-time week boundary would put two players on
+ * different bosses for up to a day.
+ */
+function isoWeek(date: Date): { year: number; week: number } {
+    // Shift to the Thursday of this week — ISO weeks are numbered by the year
+    // that Thursday falls in.
+    const target = new Date(
+        Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+    );
+    const dayIndex = (target.getUTCDay() + 6) % 7; // Monday = 0
+    target.setUTCDate(target.getUTCDate() - dayIndex + 3);
+    const year = target.getUTCFullYear();
+    const firstThursday = new Date(Date.UTC(year, 0, 4));
+    const firstDayIndex = (firstThursday.getUTCDay() + 6) % 7;
+    firstThursday.setUTCDate(firstThursday.getUTCDate() - firstDayIndex + 3);
+    const week = 1 + Math.round((target.getTime() - firstThursday.getTime()) / (7 * MS_PER_DAY));
+    return { year, week };
+}
+
+/** Stable identifier for a raid week, e.g. `2026-W31`. */
+export function raidWeekKey(date: Date): string {
+    const { year, week } = isoWeek(date);
+    return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+/** Parse a `YYYY-Www` key back to its rotation index (invalid → null). */
+export function parseRaidWeekKey(weekKey: string): { year: number; week: number } | null {
+    const match = /^(\d{4})-W(\d{2})$/.exec(weekKey);
+    if (!match) return null;
+    const year = Number(match[1]);
+    const week = Number(match[2]);
+    if (week < 1 || week > 53) return null;
+    return { year, week };
+}
+
+/**
+ * Absolute week index, so the rotation advances by exactly one every week and
+ * never repeats a boss two weeks running (given >1 scheduled entry).
+ */
+function rotationIndex(year: number, week: number): number {
+    return (year * 53 + week) % RAID_SCHEDULE.length;
+}
+
+/** The legendary headlining the week containing `date`. */
+export function raidForWeek(date: Date): RaidWeek {
+    const { year, week } = isoWeek(date);
+    return RAID_SCHEDULE[rotationIndex(year, week)];
+}
+
+/** The legendary for an explicit week key (null when the key is malformed). */
+export function raidForWeekKey(weekKey: string): RaidWeek | null {
+    const parsed = parseRaidWeekKey(weekKey);
+    if (!parsed) return null;
+    return RAID_SCHEDULE[rotationIndex(parsed.year, parsed.week)];
+}
