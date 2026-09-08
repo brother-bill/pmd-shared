@@ -18,6 +18,31 @@ export type { Mission, MissionType, BoardDungeon } from './mission';
 export { generateDailyBoard } from './board-gen';
 
 export {
+    COIN_FLIP_PRIZES,
+    COIN_FLIP_WIN_CHANCE,
+    ClaimDailyRequestSchema,
+    ClaimDailyResponseSchema,
+    CoinFlipPrizeSchema,
+    DAILY_CLAIM_KINDS,
+    DailyClaimKindSchema,
+    DailyResponseSchema,
+    HUB_VISITOR_POOL,
+    HubVisitorSchema,
+    coinPrizeForDayKey,
+    hubVisitorForDayKey,
+    parseDayKey,
+    utcDayKey,
+} from './daily-gen';
+export type {
+    ClaimDailyRequest,
+    ClaimDailyResponse,
+    CoinFlipPrize,
+    DailyClaimKind,
+    DailyResponse,
+    HubVisitor,
+} from './daily-gen';
+
+export {
     RAID_FLOORS,
     RAID_SCHEDULE,
     RaidWeekSchema,

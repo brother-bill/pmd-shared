@@ -1,5 +1,6 @@
 import type { BoardDungeon, Mission, MissionType } from './mission';
 import { DEFAULT_BOARD_DUNGEONS } from './mission';
+import { hashString, mulberry32, pick } from './rng';
 
 /**
  * Deterministic daily mission board (design doc 05 §2).
@@ -31,30 +32,6 @@ const OUTLAW_SPECIES = [
     'Nuzleaf', 'Gligar', 'Krokorok', 'Pawniard',
 ];
 const MISSION_ITEMS = ['oran_berry', 'apple_red', 'blast_seed', 'sleep_seed', 'escape_orb'];
-
-function hashString(s: string): number {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i);
-        h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-}
-
-function mulberry32(seed: number): () => number {
-    let a = seed;
-    return () => {
-        a |= 0;
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-function pick<T>(rng: () => number, list: readonly T[]): T {
-    return list[Math.floor(rng() * list.length)];
-}
 
 /** Difficulty from the dungeon's position in the 104-chain (doc 05: 1–5). */
 function difficultyFor(index: number): 1 | 2 | 3 | 4 | 5 {
