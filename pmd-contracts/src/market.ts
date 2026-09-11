@@ -652,3 +652,9 @@ export function goodsConservationHolds(totals: GoodsConservation): boolean {
         totals.minted
     );
 }
+
+/** Types the client needs by name; the schemas above are the source. */
+export type MarketPage = z.infer<typeof MarketPageSchema>;
+export type VaultItem = z.infer<typeof VaultItemSchema>;
+export type ImportStockRow = z.infer<typeof ImportStockRowSchema>;
+export type VaultPokemon = z.infer<typeof VaultPokemonSchema>;

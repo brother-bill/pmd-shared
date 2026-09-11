@@ -106,6 +106,10 @@ export {
 export type {
     AuditResponse,
     CreateListingRequest,
+    ImportStockRow,
+    MarketPage,
+    VaultItem,
+    VaultPokemon,
     CreateParcelRequest,
     GoodsConservation,
     ImportStockResponse,

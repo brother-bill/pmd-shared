@@ -105,8 +105,30 @@ export const PmdRosterEntrySchema = z.object({
             maxHp: z.number().int().optional(),
         })
         .optional(),
-    /** Provenance ('pond' = Whiscash Pond catch, doc 27 §5); absent = dungeon. */
-    origin: z.string().max(32).optional(),
+    /**
+     * How this Pokémon joined the team (doc 28 §3). The CLIENT's vocabulary,
+     * mirrored from `RosterOrigin` in pmd-online's database.service — not the
+     * register's `RegisterOrigin`, which says how the SERVER minted a row.
+     * They answer the same question from two sides and the Trade Post maps
+     * between them; the save records the side the player experienced.
+     *
+     * Declared rather than left off: an undeclared key is STRIPPED by
+     * `z.object`, and a provenance that vanished on the first cloud restore
+     * is the same silent-loss bug that cost the story record and the bank
+     * balance before v2. Closed rather than `z.string()`, so an origin that
+     * is a typo is refused instead of stored.
+     */
+    origin: z
+        .enum(['quiz', 'partner', 'wild', 'boss', 'raid', 'pond', 'vault', 'unfiled'])
+        .optional(),
+    /**
+     * The guild seal (doc 28): true once the register has minted this entry,
+     * at which point `id` IS the register uuid. Carried in the blob because a
+     * verified Pokémon that lost its seal on the next cloud sync would
+     * silently become untradeable and unable to spar.
+     */
+    registered: z.boolean().optional(),
+    registeredAt: z.string().optional(),
     recruitedAt: z.string(),
 });
 
