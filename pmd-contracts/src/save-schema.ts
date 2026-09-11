@@ -166,7 +166,14 @@ export const PmdSaveBlobSchema = z.object({
      * without an api-time redeploy. Doc 22 owns the real shape client-side.
      */
     home: z.unknown().optional(),
-    /** Town-wide standings/records (doc 19 §8) — opaque, same reasoning. */
+    /**
+     * Town-wide standings/records (doc 19 §8) — opaque, same reasoning. The
+     * Marowak Dojo's belts and tickets ride here (pmd-online
+     * `PmdTownRecords`), which is what makes a black belt earned on a phone
+     * still a black belt on a laptop. Typing the shape HERE would strip the
+     * next facility's keys until api-time redeployed — the exact failure
+     * M-A exists to fix — so the client owns it and the wire carries it.
+     */
     townRecords: z.unknown().optional(),
     savedAt: z.string(),
     schemaVersion: z.literal(SUPPORTED_SAVE_SCHEMA_VERSIONS),
