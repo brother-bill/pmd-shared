@@ -55,3 +55,69 @@ export {
     parseRaidWeekKey,
 } from './raid-gen';
 export type { RaidWeek, RaidResponse } from './raid-gen';
+
+export {
+    ClaimRaidRequestSchema,
+    MintPartnerRequestSchema,
+    MintResponseSchema,
+    MintStarterRequestSchema,
+    NATURE_STARTERS,
+    PARTNER_CANDIDATES,
+    QUIZ_NATURES,
+    RANK_TIER_RP,
+    REGISTER_CONFIG,
+    REGISTER_SPECIES_DEX,
+    REGISTER_SYNC_ERRORS,
+    RegisterHolderSchema,
+    RegisterMirrorSchema,
+    RegisterOriginSchema,
+    RegisterStatusSchema,
+    RegisteredPokemonSchema,
+    RegistryListFilterSchema,
+    ReleaseResponseSchema,
+    isPartnerCandidate,
+    isStarterForNature,
+    rankTierForRp,
+    registerDexNo,
+} from './register';
+export type {
+    ClaimRaidRequest,
+    MintPartnerRequest,
+    MintResponse,
+    MintStarterRequest,
+    RegisterHolder,
+    RegisterMirror,
+    RegisterOrigin,
+    RegisterStatus,
+    RegisteredPokemon,
+    ReleaseResponse,
+} from './register';
+
+export { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX, PageQuerySchema, pageOf } from './paging';
+export type { Page, PageQuery } from './paging';
+
+export {
+    canonicalHash,
+    canonicalJson,
+    fromBase64,
+    toBase64,
+    toHex,
+    utf8,
+} from './canonical-json';
+export type { CanonicalValue } from './canonical-json';
+
+export {
+    ATTESTATION_TTL_MS,
+    AttestationPayloadSchema,
+    AttestationResponseSchema,
+    AttestedPokemonSchema,
+    PMD_REGISTRY_PUBLIC_KEY,
+    attestationBytes,
+    verifyAttestation,
+} from './attestation';
+export type {
+    AttestationCheck,
+    AttestationPayload,
+    AttestationResponse,
+    AttestedPokemon,
+} from './attestation';

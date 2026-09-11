@@ -1,9 +1,16 @@
 import { z } from 'zod';
+import { REGISTER_CONFIG } from './register';
 
 /**
  * Snapshot save blob (design doc 09 §2). The client is authoritative;
  * the server validates shape, stores latest + previous, never mutates.
  * Bump SAVE_SCHEMA_VERSION on breaking shape changes.
+ *
+ * "Never mutates" gained one exception in doc 28: roster entries that
+ * correspond to *registered* Pokémon are checked against the register and
+ * mirrored onto it at sync (see PmdService.putSave). Client-authoritative was
+ * never meant to cover verified items — an unverified Pokémon is still stored
+ * exactly as handed over, which is the overwhelming majority of them.
  */
 export const SAVE_SCHEMA_VERSION = 2;
 
@@ -138,7 +145,13 @@ export const PmdMissionDocSchema = z.object({
 
 export const PmdSaveBlobSchema = z.object({
     profile: PmdProfileSchema,
-    roster: z.array(PmdRosterEntrySchema),
+    /**
+     * Capped at `REGISTER_CONFIG.rosterCap` (owner, 2026-09-09: 1,000 max per
+     * player, release to make space). Refusing an over-cap blob is the point
+     * — truncating it would silently destroy whichever Pokémon happened to
+     * sort last, and the player would find out weeks later.
+     */
+    roster: z.array(PmdRosterEntrySchema).max(REGISTER_CONFIG.rosterCap),
     bag: z.array(PmdBagEntrySchema),
     /** Kangaskhan storage inventory (doc 09 §1). Optional for pre-storage blobs. */
     storage: z.array(PmdStorageEntrySchema).default([]),
