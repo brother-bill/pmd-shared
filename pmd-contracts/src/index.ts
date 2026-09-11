@@ -49,6 +49,10 @@ export type {
     HubVisitor,
 } from './daily-gen';
 
+// The OTHER day boundary: device-local, for pacing caps only. day-key.ts
+// states the rule for choosing between the two.
+export { healDayKey, localDayKey } from './day-key';
+
 export {
     TRADE_RULES,
     VAULT_ELIGIBLE_ITEM_IDS,
