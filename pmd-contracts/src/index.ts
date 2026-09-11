@@ -19,6 +19,11 @@ export type { Mission, MissionType, BoardDungeon } from './mission';
 
 export { generateDailyBoard } from './board-gen';
 
+// The deterministic draw shared by every generator here. Exported so the
+// server can seed its own one-off rolls (a Post credit's item) with the same
+// algorithm the client reproduces offline.
+export { hashString, mulberry32, pick } from './rng';
+
 export {
     COIN_FLIP_PRIZES,
     COIN_FLIP_WIN_CHANCE,
@@ -43,6 +48,81 @@ export type {
     DailyResponse,
     HubVisitor,
 } from './daily-gen';
+
+export {
+    TRADE_RULES,
+    VAULT_ELIGIBLE_ITEM_IDS,
+    isVaultEligible,
+    tradeRuleFor,
+} from './market-items.generated';
+export type { TradeBand, TradeRule } from './market-items.generated';
+
+export {
+    AuditSchema,
+    CreateListingSchema,
+    CreateParcelSchema,
+    ImportStockRowSchema,
+    ImportStockSchema,
+    ImportTradeSchema,
+    LEDGER_KINDS,
+    LISTING_STATUSES,
+    LedgerPageSchema,
+    LedgerRowSchema,
+    ListingSchema,
+    MARKET_CONFIG,
+    MARKET_ERROR_CODES,
+    MINT_SOURCES,
+    MarketPageSchema,
+    MarketQuerySchema,
+    MintSchema,
+    PARCEL_STATUSES,
+    POKEMON_PRICE_BOUNDS,
+    POST_CREDIT_ITEMS,
+    ParcelSchema,
+    ParcelSideSchema,
+    ParcelsSchema,
+    ProvenanceLinkSchema,
+    ProvenanceSchema,
+    SetStandingSchema,
+    StandingSchema,
+    VaultItemSchema,
+    VaultPokemonSchema,
+    VaultSchema,
+    WithdrawSchema,
+    WithdrawalPayloadSchema,
+    WithdrawalSchema,
+    WithdrawalsSchema,
+    dailyImportBuysForTier,
+    goodsConservationHolds,
+    importAskFor,
+    importBidFor,
+    importStockForDayKey,
+    listingFeeFor,
+    pokeConservationHolds,
+    priceBoundsFor,
+    saleTaxFor,
+    stallSlotsForTier,
+} from './market';
+export type {
+    AuditResponse,
+    CreateListingRequest,
+    CreateParcelRequest,
+    GoodsConservation,
+    ImportStockResponse,
+    LedgerKind,
+    Listing,
+    MarketErrorCode,
+    MarketQuery,
+    MintSource,
+    Parcel,
+    ParcelSide,
+    PokeConservation,
+    Provenance,
+    ProvenanceLink,
+    VaultPokemonHolder,
+    VaultResponse,
+    Withdrawal,
+} from './market';
 
 export {
     RAID_FLOORS,
