@@ -105,6 +105,8 @@ export const PmdRosterEntrySchema = z.object({
             maxHp: z.number().int().optional(),
         })
         .optional(),
+    /** Provenance ('pond' = Whiscash Pond catch, doc 27 §5); absent = dungeon. */
+    origin: z.string().max(32).optional(),
     recruitedAt: z.string(),
 });
 
