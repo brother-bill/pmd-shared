@@ -1,6 +1,8 @@
 export {
     SAVE_SCHEMA_VERSION,
+    SUPPORTED_SAVE_SCHEMA_VERSIONS,
     PmdProfileSchema,
+    PmdStoryRecordSchema,
     PmdRosterEntrySchema,
     PmdBagEntrySchema,
     PmdStorageEntrySchema,
@@ -10,7 +12,7 @@ export {
     PutSaveRequestSchema,
     SaveResponseSchema,
 } from './save-schema';
-export type { PmdSaveBlob, SaveResponse } from './save-schema';
+export type { PmdSaveBlob, PmdStoryRecord, SaveResponse } from './save-schema';
 
 export { MissionSchema, MissionTypeSchema, DEFAULT_BOARD_DUNGEONS } from './mission';
 export type { Mission, MissionType, BoardDungeon } from './mission';

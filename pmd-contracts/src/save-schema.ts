@@ -5,7 +5,49 @@ import { z } from 'zod';
  * the server validates shape, stores latest + previous, never mutates.
  * Bump SAVE_SCHEMA_VERSION on breaking shape changes.
  */
-export const SAVE_SCHEMA_VERSION = 1;
+export const SAVE_SCHEMA_VERSION = 2;
+
+/**
+ * Versions the wire format accepts (doc 21 §3.6 / M-A). v1 predates the
+ * structured story record, the cast anchors and the bank balance; every field
+ * v2 adds is optional, so a v1 blob IS a valid v2 blob minus those keys. Both
+ * are parsed and stored verbatim, so an old client keeps pushing v1 and a v2
+ * client reads a v1 snapshot back without a migration step.
+ */
+export const SUPPORTED_SAVE_SCHEMA_VERSIONS = [1, 2] as const;
+
+const StoryRecordShape = {
+    /** 'spine.act1.awakening' → true. */
+    beats: z.record(z.string(), z.boolean()).default({}),
+    /** 'spine.bidoof-savings' → optionKey. */
+    choices: z.record(z.string(), z.string()).default({}),
+    /** Scenes seen in a friend's game first (doc 14 decision 2). */
+    witnessed: z.record(z.string(), z.boolean()).default({}),
+};
+
+/**
+ * Structured story record — mirrors the client's `PmdStoryRecord`
+ * (pmd-online `database.service.ts`): completed beats, recorded choices and
+ * scenes first seen in a friend's game.
+ *
+ * `.passthrough()` is deliberate: doc 20/21 add `standing`, `tokens` and
+ * `keys` to this record later, and the server stores the blob opaquely. Keys
+ * it has never heard of must survive the round-trip rather than be stripped —
+ * otherwise every client-only story field needs a server redeploy first, which
+ * is the exact failure M-A exists to fix.
+ *
+ * The cast keeps that runtime behaviour while typing the record as just its
+ * named fields. `.passthrough()` otherwise infers an `[x: string]: unknown`
+ * index signature, and a TypeScript *interface* is never assignable to one —
+ * so every consumer declaring this record as an interface (which the client
+ * did, and any client older than this contract still does) would stop
+ * compiling. The extra keys are real at runtime; a reader that wants one asks
+ * for it explicitly rather than the whole record going loose, which also keeps
+ * `record.beats`-style typos an error.
+ */
+export const PmdStoryRecordSchema = z
+    .object(StoryRecordShape)
+    .passthrough() as unknown as z.ZodObject<typeof StoryRecordShape>;
 
 export const PmdProfileSchema = z.object({
     id: z.string(),
@@ -13,8 +55,16 @@ export const PmdProfileSchema = z.object({
     quizCompletedAt: z.string().nullish(),
     quizNature: z.string().nullish(),
     money: z.number().int().nonnegative(),
+    /** Persian Bank balance (doc 08) — absent = 0. Added in v2. */
+    bankMoney: z.number().int().nonnegative().optional(),
     rankPoints: z.number().int().nonnegative(),
     storyFlags: z.record(z.string(), z.boolean()),
+    /** Structured story state (doc 14 §8) — absent = nothing seen. Added in v2. */
+    story: PmdStoryRecordSchema.optional(),
+    /** The quiz starter the human woke up in (doc 13 §13). Added in v2. */
+    heroRosterId: z.string().nullish(),
+    /** The one-time post-quiz partner pick (doc 13 §13). Added in v2. */
+    partnerRosterId: z.string().nullish(),
     settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
     updatedAt: z.string(),
 });
@@ -95,11 +145,20 @@ export const PmdSaveBlobSchema = z.object({
     progress: PmdProgressSchema,
     /** Accepted missions (doc 09 §2). Optional for pre-missions blobs. */
     missions: z.array(PmdMissionDocSchema).default([]),
+    /**
+     * Player home (doc 22) — opaque on purpose. The server never reads it, so
+     * keeping it unvalidated here means a client-only shape change ships
+     * without an api-time redeploy. Doc 22 owns the real shape client-side.
+     */
+    home: z.unknown().optional(),
+    /** Town-wide standings/records (doc 19 §8) — opaque, same reasoning. */
+    townRecords: z.unknown().optional(),
     savedAt: z.string(),
-    schemaVersion: z.literal(SAVE_SCHEMA_VERSION),
+    schemaVersion: z.literal(SUPPORTED_SAVE_SCHEMA_VERSIONS),
 });
 
 export type PmdSaveBlob = z.infer<typeof PmdSaveBlobSchema>;
+export type PmdStoryRecord = z.infer<typeof PmdStoryRecordSchema>;
 
 /** PUT /api/pmd/save request body. */
 export const PutSaveRequestSchema = PmdSaveBlobSchema;
