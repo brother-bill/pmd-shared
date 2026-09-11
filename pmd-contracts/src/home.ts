@@ -1,0 +1,159 @@
+import { z } from 'zod';
+import { pageOf } from './paging';
+
+/**
+ * Home layouts and the player card (design doc 22 §4 / doc 19 §4, §8).
+ *
+ * A home is decorated offline and lives in the client's `pmdHome` document.
+ * The server holds a *copy* so a friend can walk through it while the owner is
+ * offline — that is the whole reason this shape is shared. The server is not
+ * authoritative for any of it: it validates the shape and the size, stores the
+ * blob verbatim, and hands it back. Nothing here unlocks anything, and a
+ * player whose upload never lands still has their house exactly as they left
+ * it, because the local document is the real one.
+ *
+ * Two fields are spelled more loosely than the rest, on purpose:
+ *
+ *  - `placed[].layer` is a bounded **string**, not an enum. Layer names are
+ *    the client's authored vocabulary (which sprite bucket a piece draws in),
+ *    the server never reads one, and an enum here would turn "the artist added
+ *    a ceiling layer" into a deploy. Bounding the length is what this schema
+ *    can honestly assert.
+ *  - `placed[].rot` is quarter-turns, `0..3`. That IS an assertion, because a
+ *    rotation has a finite domain whatever the art does.
+ *
+ * Coordinates are room-local tiles. The `0..255` ceiling is not a description
+ * of any authored room — it is here so one upload cannot carry a placement at
+ * x = 2^53, which is the only thing the bound is defending against.
+ */
+
+/**
+ * Size ceilings, shared so the client can refuse before the server has to.
+ *
+ * `maxPlaced` is the one that matters: this blob is stored whole and sent
+ * whole to every visitor, so it is the request body AND the response body of
+ * a route a friend polls. Four hundred pieces is far past any decorated home
+ * and still small enough to be uninteresting on the wire.
+ */
+export const HOME_LIMITS = {
+    /** Rooms a home can have at its highest tier (doc 22 §4). */
+    maxRooms: 4,
+    /** Furniture placements across the whole home. */
+    maxPlaced: 400,
+    /** Roster ids shown living here — a cast, not the roster. */
+    maxResidents: 32,
+    /** Highest buildable tier; one tier per room, hence the same number. */
+    maxTier: 4,
+} as const;
+
+/**
+ * Who may walk through the house.
+ *
+ * `friends` is in the vocabulary from the start even though api-time has no
+ * friends table yet, because the alternative — shipping `public | private` and
+ * widening the enum later — would silently reinterpret every row a player had
+ * already set. Until a friends table exists the server reads `friends` as "not
+ * public", so those homes are simply not visitable by anyone but their owner.
+ * That errs closed, which is the right direction to be wrong about a door.
+ */
+export const HomeVisibilitySchema = z.enum(['public', 'friends', 'private']);
+export type HomeVisibility = z.infer<typeof HomeVisibilitySchema>;
+
+/** A wallpaper or a floor: which tileset, and which variant within it. */
+export const HomeSurfaceSchema = z.object({
+    tileset: z.string().min(1).max(64),
+    variant: z.string().min(1).max(64),
+});
+export type HomeSurface = z.infer<typeof HomeSurfaceSchema>;
+
+export const HomeRoomSchema = z.object({
+    wallpaper: HomeSurfaceSchema,
+    floor: HomeSurfaceSchema,
+});
+export type HomeRoom = z.infer<typeof HomeRoomSchema>;
+
+export const HomePlacementSchema = z.object({
+    furnitureId: z.string().min(1).max(64),
+    x: z.number().int().min(0).max(255),
+    y: z.number().int().min(0).max(255),
+    /** Quarter-turns clockwise. */
+    rot: z.number().int().min(0).max(3),
+    /** Client-authored draw layer; opaque to the server (see the file header). */
+    layer: z.string().min(1).max(16),
+    /** Stable per placement, so a visitor's view can diff between polls. */
+    instanceId: z.string().min(1).max(64),
+});
+export type HomePlacement = z.infer<typeof HomePlacementSchema>;
+
+/** The `pmdHome` document, as the client stores it and the server mirrors it. */
+export const PmdHomeSchema = z.object({
+    tier: z.number().int().min(1).max(HOME_LIMITS.maxTier),
+    visibility: HomeVisibilitySchema,
+    rooms: z.array(HomeRoomSchema).min(1).max(HOME_LIMITS.maxRooms),
+    placed: z.array(HomePlacementSchema).max(HOME_LIMITS.maxPlaced),
+    /** Roster ids of the Pokémon shown at home. */
+    residents: z.array(z.string().min(1).max(64)).max(HOME_LIMITS.maxResidents),
+    updatedAt: z.string(),
+});
+export type PmdHome = z.infer<typeof PmdHomeSchema>;
+
+/** `PUT /pmd/homes/mine` request body. */
+export const PutHomeRequestSchema = PmdHomeSchema;
+export type PutHomeRequest = z.infer<typeof PutHomeRequestSchema>;
+
+/**
+ * The player card (doc 19 §4).
+ *
+ * A read-only **projection** of the latest synced save — there is no player
+ * card table and there must not be one, because every field here is already
+ * authoritative somewhere else and a second copy would only ever disagree with
+ * the first. A player who has never synced projects to an empty team name, no
+ * leader and tier 1, which is the honest reading of "the server has not seen
+ * this account play" and is exactly what the attestation says about them too.
+ */
+export const PlayerCardSchema = z.object({
+    userId: z.number().int(),
+    teamName: z.string(),
+    /** Party leader's species; null when the save carries no party leader. */
+    leaderSpecies: z.string().nullable(),
+    rankTier: z.number().int().min(1),
+});
+export type PlayerCard = z.infer<typeof PlayerCardSchema>;
+
+/**
+ * `GET`/`PUT /pmd/homes/mine`.
+ *
+ * `layout: null` rather than a 404 for a player who has never uploaded: asking
+ * for your own house is not a lookup that can miss, and a client that has to
+ * tell "no home yet" apart from "the request failed" would be one status code
+ * away from showing an error dialog over an empty room (doc 19 §7).
+ */
+export const MyHomeResponseSchema = z.object({
+    layout: PmdHomeSchema.nullable(),
+    visibility: HomeVisibilitySchema.nullable(),
+    updatedAt: z.string().nullable(),
+});
+export type MyHomeResponse = z.infer<typeof MyHomeResponseSchema>;
+
+/** `GET /pmd/homes/:userId` — a home someone else is allowed to walk through. */
+export const VisitHomeResponseSchema = z.object({
+    owner: PlayerCardSchema,
+    layout: PmdHomeSchema,
+    updatedAt: z.string(),
+});
+export type VisitHomeResponse = z.infer<typeof VisitHomeResponseSchema>;
+
+/**
+ * One row of the directory. The card rides along so the list renders without
+ * a fan-out of per-player lookups; the layout does not, because a directory
+ * page of fifty 400-piece homes is a payload nobody asked for.
+ */
+export const HomeDirectoryEntrySchema = z.object({
+    owner: PlayerCardSchema,
+    tier: z.number().int().min(1).max(HOME_LIMITS.maxTier),
+    updatedAt: z.string(),
+});
+export type HomeDirectoryEntry = z.infer<typeof HomeDirectoryEntrySchema>;
+
+/** `GET /pmd/homes?cursor&limit` — public homes only, newest-updated first. */
+export const HomeDirectoryPageSchema = pageOf(HomeDirectoryEntrySchema);
