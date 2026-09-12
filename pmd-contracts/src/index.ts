@@ -19,6 +19,16 @@ export type { Mission, MissionType, BoardDungeon } from './mission';
 
 export { generateDailyBoard } from './board-gen';
 
+// What a notice pays. Exported so the client can explain the curve (and a
+// spec can assert it) without re-deriving the numbers api-time validates against.
+export {
+    BOARD_REWARD_DRAWS,
+    BOARD_REWARD_POOLS,
+    BOARD_REWARD_TUNING,
+    rollBoardReward,
+} from './board-rewards';
+export type { BoardDifficulty, BoardReward } from './board-rewards';
+
 // The deterministic draw shared by every generator here. Exported so the
 // server can seed its own one-off rolls (a Post credit's item) with the same
 // algorithm the client reproduces offline.
