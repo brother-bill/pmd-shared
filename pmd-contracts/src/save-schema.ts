@@ -1,11 +1,60 @@
 import { z } from 'zod';
+import { REGISTER_CONFIG } from './register';
 
 /**
  * Snapshot save blob (design doc 09 §2). The client is authoritative;
  * the server validates shape, stores latest + previous, never mutates.
  * Bump SAVE_SCHEMA_VERSION on breaking shape changes.
+ *
+ * "Never mutates" gained one exception in doc 28: roster entries that
+ * correspond to *registered* Pokémon are checked against the register and
+ * mirrored onto it at sync (see PmdService.putSave). Client-authoritative was
+ * never meant to cover verified items — an unverified Pokémon is still stored
+ * exactly as handed over, which is the overwhelming majority of them.
  */
-export const SAVE_SCHEMA_VERSION = 1;
+export const SAVE_SCHEMA_VERSION = 2;
+
+/**
+ * Versions the wire format accepts (doc 21 §3.6 / M-A). v1 predates the
+ * structured story record, the cast anchors and the bank balance; every field
+ * v2 adds is optional, so a v1 blob IS a valid v2 blob minus those keys. Both
+ * are parsed and stored verbatim, so an old client keeps pushing v1 and a v2
+ * client reads a v1 snapshot back without a migration step.
+ */
+export const SUPPORTED_SAVE_SCHEMA_VERSIONS = [1, 2] as const;
+
+const StoryRecordShape = {
+    /** 'spine.act1.awakening' → true. */
+    beats: z.record(z.string(), z.boolean()).default({}),
+    /** 'spine.bidoof-savings' → optionKey. */
+    choices: z.record(z.string(), z.string()).default({}),
+    /** Scenes seen in a friend's game first (doc 14 decision 2). */
+    witnessed: z.record(z.string(), z.boolean()).default({}),
+};
+
+/**
+ * Structured story record — mirrors the client's `PmdStoryRecord`
+ * (pmd-online `database.service.ts`): completed beats, recorded choices and
+ * scenes first seen in a friend's game.
+ *
+ * `.passthrough()` is deliberate: doc 20/21 add `standing`, `tokens` and
+ * `keys` to this record later, and the server stores the blob opaquely. Keys
+ * it has never heard of must survive the round-trip rather than be stripped —
+ * otherwise every client-only story field needs a server redeploy first, which
+ * is the exact failure M-A exists to fix.
+ *
+ * The cast keeps that runtime behaviour while typing the record as just its
+ * named fields. `.passthrough()` otherwise infers an `[x: string]: unknown`
+ * index signature, and a TypeScript *interface* is never assignable to one —
+ * so every consumer declaring this record as an interface (which the client
+ * did, and any client older than this contract still does) would stop
+ * compiling. The extra keys are real at runtime; a reader that wants one asks
+ * for it explicitly rather than the whole record going loose, which also keeps
+ * `record.beats`-style typos an error.
+ */
+export const PmdStoryRecordSchema = z
+    .object(StoryRecordShape)
+    .passthrough() as unknown as z.ZodObject<typeof StoryRecordShape>;
 
 export const PmdProfileSchema = z.object({
     id: z.string(),
@@ -13,8 +62,16 @@ export const PmdProfileSchema = z.object({
     quizCompletedAt: z.string().nullish(),
     quizNature: z.string().nullish(),
     money: z.number().int().nonnegative(),
+    /** Persian Bank balance (doc 08) — absent = 0. Added in v2. */
+    bankMoney: z.number().int().nonnegative().optional(),
     rankPoints: z.number().int().nonnegative(),
     storyFlags: z.record(z.string(), z.boolean()),
+    /** Structured story state (doc 14 §8) — absent = nothing seen. Added in v2. */
+    story: PmdStoryRecordSchema.optional(),
+    /** The quiz starter the human woke up in (doc 13 §13). Added in v2. */
+    heroRosterId: z.string().nullish(),
+    /** The one-time post-quiz partner pick (doc 13 §13). Added in v2. */
+    partnerRosterId: z.string().nullish(),
     settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
     updatedAt: z.string(),
 });
@@ -48,6 +105,30 @@ export const PmdRosterEntrySchema = z.object({
             maxHp: z.number().int().optional(),
         })
         .optional(),
+    /**
+     * How this Pokémon joined the team (doc 28 §3). The CLIENT's vocabulary,
+     * mirrored from `RosterOrigin` in pmd-online's database.service — not the
+     * register's `RegisterOrigin`, which says how the SERVER minted a row.
+     * They answer the same question from two sides and the Trade Post maps
+     * between them; the save records the side the player experienced.
+     *
+     * Declared rather than left off: an undeclared key is STRIPPED by
+     * `z.object`, and a provenance that vanished on the first cloud restore
+     * is the same silent-loss bug that cost the story record and the bank
+     * balance before v2. Closed rather than `z.string()`, so an origin that
+     * is a typo is refused instead of stored.
+     */
+    origin: z
+        .enum(['quiz', 'partner', 'wild', 'boss', 'raid', 'pond', 'vault', 'unfiled'])
+        .optional(),
+    /**
+     * The guild seal (doc 28): true once the register has minted this entry,
+     * at which point `id` IS the register uuid. Carried in the blob because a
+     * verified Pokémon that lost its seal on the next cloud sync would
+     * silently become untradeable and unable to spar.
+     */
+    registered: z.boolean().optional(),
+    registeredAt: z.string().optional(),
     recruitedAt: z.string(),
 });
 
@@ -88,18 +169,40 @@ export const PmdMissionDocSchema = z.object({
 
 export const PmdSaveBlobSchema = z.object({
     profile: PmdProfileSchema,
-    roster: z.array(PmdRosterEntrySchema),
+    /**
+     * Capped at `REGISTER_CONFIG.rosterCap` (owner, 2026-09-09: 1,000 max per
+     * player, release to make space). Refusing an over-cap blob is the point
+     * — truncating it would silently destroy whichever Pokémon happened to
+     * sort last, and the player would find out weeks later.
+     */
+    roster: z.array(PmdRosterEntrySchema).max(REGISTER_CONFIG.rosterCap),
     bag: z.array(PmdBagEntrySchema),
     /** Kangaskhan storage inventory (doc 09 §1). Optional for pre-storage blobs. */
     storage: z.array(PmdStorageEntrySchema).default([]),
     progress: PmdProgressSchema,
     /** Accepted missions (doc 09 §2). Optional for pre-missions blobs. */
     missions: z.array(PmdMissionDocSchema).default([]),
+    /**
+     * Player home (doc 22) — opaque on purpose. The server never reads it, so
+     * keeping it unvalidated here means a client-only shape change ships
+     * without an api-time redeploy. Doc 22 owns the real shape client-side.
+     */
+    home: z.unknown().optional(),
+    /**
+     * Town-wide standings/records (doc 19 §8) — opaque, same reasoning. The
+     * Marowak Dojo's belts and tickets ride here (pmd-online
+     * `PmdTownRecords`), which is what makes a black belt earned on a phone
+     * still a black belt on a laptop. Typing the shape HERE would strip the
+     * next facility's keys until api-time redeployed — the exact failure
+     * M-A exists to fix — so the client owns it and the wire carries it.
+     */
+    townRecords: z.unknown().optional(),
     savedAt: z.string(),
-    schemaVersion: z.literal(SAVE_SCHEMA_VERSION),
+    schemaVersion: z.literal(SUPPORTED_SAVE_SCHEMA_VERSIONS),
 });
 
 export type PmdSaveBlob = z.infer<typeof PmdSaveBlobSchema>;
+export type PmdStoryRecord = z.infer<typeof PmdStoryRecordSchema>;
 
 /** PUT /api/pmd/save request body. */
 export const PutSaveRequestSchema = PmdSaveBlobSchema;

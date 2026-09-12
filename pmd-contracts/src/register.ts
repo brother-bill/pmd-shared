@@ -1,0 +1,357 @@
+import { z } from 'zod';
+
+/**
+ * The Guild Register (design doc 28; umbrella doc 19 §4–§5).
+ *
+ * The rest of PMD-Online is client-authoritative: the client plays the game
+ * and the server stores the blob it is handed. The register is the deliberate
+ * exception. A *server-minted* Pokémon is one this server created — an
+ * official raid prize, the personality-quiz starter, or the one-time partner
+ * pick — and only those carry the verified badge, may be listed on the
+ * market, and may be brought to a battle against another player. Everything
+ * else a save contains is unverified, and unverified is the normal case, not
+ * a failure state: solo play never touches any of this.
+ *
+ * Which means the tables the client used to own — the quiz's nature→starter
+ * pairs and the partner shortlist — now have to live somewhere BOTH halves
+ * read, or the server could not tell a legitimate starter request from an
+ * invented one. That is this file. The client keeps importing them from
+ * here; it must never re-inline a copy, because a local copy is exactly the
+ * drift that turns a valid mint into a 400 for the player.
+ */
+
+// ── tuning ──────────────────────────────────────────────────────────────────
+
+export const REGISTER_CONFIG = {
+    /**
+     * Hard ceiling on roster entries a player may hold (owner, 2026-09-09:
+     * "1,000 max per player … Need to set pokemon free to make space").
+     * Enforced on the wire by `PmdSaveBlobSchema.roster.max()`, so a save
+     * over the cap is refused rather than silently truncated, and mirrored
+     * by the client's `BALANCE.rosterCap` — one number, two readers.
+     */
+    rosterCap: 1000,
+
+    /**
+     * Probability the weekly raid prize is minted in its shiny coat.
+     *
+     * Kept at 1 on purpose: doc 03 has always described the weekly legendary
+     * as fought and taken home shiny, and this ticket moved *where the roll
+     * happens*, not what it yields. A client that rolled its own coat always
+     * won, so the roll is now the server's — and with it in one shared knob
+     * the owner can turn the guarantee down without a client release.
+     */
+    raidShinyChance: 1,
+
+    /** Distinct quiz natures, and therefore the ceiling on starter mints. */
+    starterNatureCount: 16,
+
+    /** Exactly one partner per account, forever — the story allows one. */
+    partnerCount: 1,
+} as const;
+
+// ── the shared species tables ───────────────────────────────────────────────
+
+/**
+ * Personality-quiz outcome → the starter pair that nature may claim.
+ *
+ * Verbatim from the client's `QUIZ_CONFIG.nature_to_pokemon`. The quiz scores
+ * a nature offline (it must — doc 21 §6: no unlock reads the network), then
+ * asks the server to mint whichever of the two the player picked. The server
+ * cannot re-run the quiz, so this table is the whole of what it can check:
+ * the nature must exist and the species must be one of that nature's two.
+ */
+export const NATURE_STARTERS: Readonly<Record<string, readonly [string, string]>> = {
+    Hardy: ['Torchic', 'Treecko'],
+    Docile: ['Charmander', 'Bulbasaur'],
+    Brave: ['Pikachu', 'Charmander'],
+    Jolly: ['Totodile', 'Eevee'],
+    Impish: ['Piplup', 'Chimchar'],
+    Naive: ['Chimchar', 'Skitty'],
+    Timid: ['Cyndaquil', 'Turtwig'],
+    Hasty: ['Shinx', 'Pikachu'],
+    Sassy: ['Riolu', 'Totodile'],
+    Calm: ['Chikorita', 'Cyndaquil'],
+    Relaxed: ['Phanpy', 'Vulpix'],
+    Lonely: ['Bulbasaur', 'Mudkip'],
+    Quirky: ['Squirtle', 'Piplup'],
+    Quiet: ['Treecko', 'Chikorita'],
+    Rash: ['Mudkip', 'Torchic'],
+    Bold: ['Turtwig', 'Squirtle'],
+};
+
+/** The 16 quiz natures, in table order. */
+export const QUIZ_NATURES: readonly string[] = Object.keys(NATURE_STARTERS);
+
+/**
+ * Curated partner candidates (doc 13 §2 — the Partner is the story's
+ * emotional center). Every playable starter/partner from the mystery dungeon
+ * series entries: Rescue Team (RB/DX), Explorers (T/D/S), Gates to Infinity,
+ * and Super Mystery Dungeon. The one-time post-quiz pick offers this list
+ * minus the species the quiz already assigned.
+ */
+export const PARTNER_CANDIDATES: readonly string[] = [
+    // Kanto
+    'Bulbasaur',
+    'Charmander',
+    'Squirtle',
+    'Pikachu',
+    'Vulpix',
+    'Meowth',
+    'Psyduck',
+    'Machop',
+    'Cubone',
+    'Eevee',
+    // Johto
+    'Chikorita',
+    'Cyndaquil',
+    'Totodile',
+    // Hoenn
+    'Treecko',
+    'Torchic',
+    'Mudkip',
+    'Skitty',
+    // Sinnoh
+    'Turtwig',
+    'Chimchar',
+    'Piplup',
+    'Munchlax',
+    'Riolu',
+    'Shinx',
+    'Phanpy',
+    // Unova (Gates to Infinity)
+    'Snivy',
+    'Tepig',
+    'Oshawott',
+    'Axew',
+    // Kalos (Super Mystery Dungeon)
+    'Fennekin',
+    'Froakie',
+];
+
+/**
+ * National dex number for every species the register can mint.
+ *
+ * The client resolves dex numbers through `@pkmn/data`, which this lib
+ * deliberately does not depend on (see board-gen: the contracts stay
+ * dex-free so both halves can load them cheaply). Only the mintable species
+ * need numbers here, and they are a closed set of thirty — so they are
+ * written down rather than computed.
+ *
+ * Raid bosses are NOT in this map: their dex numbers already ride the
+ * `RAID_SCHEDULE` rows in raid-gen, which is the authority for a raid mint.
+ */
+export const REGISTER_SPECIES_DEX: Readonly<Record<string, number>> = {
+    Bulbasaur: 1,
+    Charmander: 4,
+    Squirtle: 7,
+    Pikachu: 25,
+    Vulpix: 37,
+    Meowth: 52,
+    Psyduck: 54,
+    Machop: 66,
+    Cubone: 104,
+    Eevee: 133,
+    Chikorita: 152,
+    Cyndaquil: 155,
+    Totodile: 158,
+    Phanpy: 231,
+    Treecko: 252,
+    Torchic: 255,
+    Mudkip: 258,
+    Skitty: 300,
+    Turtwig: 387,
+    Chimchar: 390,
+    Piplup: 393,
+    Shinx: 403,
+    Munchlax: 446,
+    Riolu: 447,
+    Snivy: 495,
+    Tepig: 498,
+    Oshawott: 501,
+    Axew: 610,
+    Fennekin: 653,
+    Froakie: 656,
+};
+
+/**
+ * Dex number for a mintable species, or null when it is not one.
+ *
+ * `Object.hasOwn` rather than a plain lookup, and the same on the starter
+ * table below: these read strings straight off a request body, and every
+ * JavaScript object answers to `constructor`, `toString` and `__proto__` with
+ * something truthy. A lookup that trusted `?? null` would let
+ * `{ species: 'constructor' }` past the check that is supposed to decide
+ * whether a species is real.
+ */
+export function registerDexNo(species: string): number | null {
+    return Object.hasOwn(REGISTER_SPECIES_DEX, species) ? REGISTER_SPECIES_DEX[species] : null;
+}
+
+/** True when `species` is one of the two `nature` may claim from the quiz. */
+export function isStarterForNature(nature: string, species: string): boolean {
+    if (!Object.hasOwn(NATURE_STARTERS, nature)) return false;
+    return NATURE_STARTERS[nature].includes(species);
+}
+
+/** True when `species` is on the one-time partner shortlist. */
+export function isPartnerCandidate(species: string): boolean {
+    return PARTNER_CANDIDATES.includes(species);
+}
+
+// ── the rank ladder, as much of it as the server needs ──────────────────────
+
+/**
+ * Cumulative RP required per team-rank tier (doc 04).
+ *
+ * The full ladder — bag slots, storage caps, tier rewards, badge glyphs —
+ * stays in the client's `rank.config.ts`, because none of it is anything the
+ * server decides. The server needs exactly one thing: which tier a rank-point
+ * total lands in, so the attestation can say so. Duplicating just the
+ * thresholds keeps this lib small; the client should derive its `rpNeeded`
+ * column from here so the two cannot drift.
+ */
+export const RANK_TIER_RP: readonly number[] = [
+    0, 100, 300, 800, 2000, 4000, 7500, 12000, 20000, 35000,
+];
+
+/** Team-rank tier (1-based) for a rank-point total. */
+export function rankTierForRp(rankPoints: number): number {
+    let tier = 1;
+    for (let i = 0; i < RANK_TIER_RP.length; i++) {
+        if (rankPoints >= RANK_TIER_RP[i]) tier = i + 1;
+    }
+    return tier;
+}
+
+// ── wire shapes ─────────────────────────────────────────────────────────────
+
+/**
+ * Where a registered Pokémon currently sits. Only `roster` is in the player's
+ * party; `vault` is stored, and `listing`/`parcel` mean the market or the
+ * post office is holding it (doc 19 §5) — which is why release refuses those
+ * two: something else already has a claim on the row.
+ */
+export const RegisterHolderSchema = z.enum(['roster', 'vault', 'listing', 'parcel']);
+export type RegisterHolder = z.infer<typeof RegisterHolderSchema>;
+
+/**
+ * How the row came to exist. This is the verification itself — every value
+ * here names a path the server minted, and there is no value meaning "the
+ * client said so". `filed` covers admin/support grants, `event` a future
+ * distribution, `recruit` the field-report path (decision log 2026-09-09),
+ * and `vault` a doc-24 vault deposit folded into this entity.
+ */
+export const RegisterOriginSchema = z.enum([
+    'starter',
+    'partner',
+    'raid',
+    'recruit',
+    'vault',
+    'event',
+    'filed',
+]);
+export type RegisterOrigin = z.infer<typeof RegisterOriginSchema>;
+
+/** `released` and `transferred` are both terminal; only `active` counts. */
+export const RegisterStatusSchema = z.enum(['active', 'released', 'transferred']);
+export type RegisterStatus = z.infer<typeof RegisterStatusSchema>;
+
+/**
+ * The mutable half of a registered Pokémon — everything the player changes by
+ * playing. The client owns these values (it ran the dungeon), so they are
+ * *mirrored* onto the row at sync rather than authored by the server, and the
+ * mirror is hashed so an attestation can name a specific state of a specific
+ * Pokémon. The immutable half (species, dexNo, shiny) is the server's, and a
+ * blob that disagrees with it is refused.
+ */
+export const RegisterMirrorSchema = z.object({
+    level: z.number().int().min(1).max(100),
+    xp: z.number().int().nonnegative(),
+    moves: z.array(z.string()).max(4),
+    iq: z.number().int().nonnegative(),
+    heldItem: z.string().nullable(),
+    statBoosts: z.object({
+        atk: z.number().int(),
+        def: z.number().int(),
+        spAtk: z.number().int(),
+        spDef: z.number().int(),
+        speed: z.number().int(),
+        maxHp: z.number().int(),
+    }),
+});
+export type RegisterMirror = z.infer<typeof RegisterMirrorSchema>;
+
+/** A registered Pokémon as the API returns it. */
+export const RegisteredPokemonSchema = z.object({
+    id: z.string(),
+    holder: RegisterHolderSchema,
+    species: z.string(),
+    dexNo: z.number().int().min(0).max(1025),
+    shiny: z.boolean(),
+    gender: z.enum(['M', 'F']).nullable(),
+    origin: RegisterOriginSchema,
+    status: RegisterStatusSchema,
+    mirror: RegisterMirrorSchema.nullable(),
+    mirrorHash: z.string().nullable(),
+    releasedAt: z.string().nullable(),
+    createdAt: z.string(),
+});
+export type RegisteredPokemon = z.infer<typeof RegisteredPokemonSchema>;
+
+/** POST /pmd/registry/starter — the quiz result, plus which of the two. */
+export const MintStarterRequestSchema = z.object({
+    nature: z.string().max(32),
+    species: z.string().max(40),
+});
+export type MintStarterRequest = z.infer<typeof MintStarterRequestSchema>;
+
+/** POST /pmd/registry/partner — the one-time pick. */
+export const MintPartnerRequestSchema = z.object({
+    species: z.string().max(40),
+});
+export type MintPartnerRequest = z.infer<typeof MintPartnerRequestSchema>;
+
+/** POST /pmd/raid/claim — the week whose prize is being taken home. */
+export const ClaimRaidRequestSchema = z.object({
+    weekKey: z.string().max(16),
+});
+export type ClaimRaidRequest = z.infer<typeof ClaimRaidRequestSchema>;
+
+/**
+ * Every mint answers the same way. `alreadyMinted` is how a replay is told
+ * apart from a first call — the row is returned either way, because a client
+ * that retried through a dropped response needs the row, not an error.
+ */
+export const MintResponseSchema = z.object({
+    pokemon: RegisteredPokemonSchema,
+    alreadyMinted: z.boolean(),
+});
+export type MintResponse = z.infer<typeof MintResponseSchema>;
+
+/** POST /pmd/registry/:id/release — final, and idempotent. */
+export const ReleaseResponseSchema = z.object({
+    pokemon: RegisteredPokemonSchema,
+    alreadyReleased: z.boolean(),
+});
+export type ReleaseResponse = z.infer<typeof ReleaseResponseSchema>;
+
+/** GET /pmd/registry filters, on top of the shared page query. */
+export const RegistryListFilterSchema = z.object({
+    status: RegisterStatusSchema.optional(),
+    origin: RegisterOriginSchema.optional(),
+});
+
+/**
+ * Keyed reasons a save blob was refused or repaired by the register.
+ *
+ * Keys rather than prose because the client turns them into `story.*` strings
+ * (every string is an i18n key) and because a support ticket that quotes a key
+ * is diagnosable where one quoting a translated sentence is not.
+ */
+export const REGISTER_SYNC_ERRORS = {
+    /** The blob re-skinned a registered Pokémon: immutable fields disagree. */
+    speciesMismatch: 'register.sync.species-mismatch',
+    /** The blob claimed a register uuid this player does not hold. */
+    foreignRow: 'register.sync.foreign-row',
+} as const;
