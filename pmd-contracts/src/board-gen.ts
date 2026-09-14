@@ -1,5 +1,7 @@
 import type { BoardDungeon, Mission, MissionType } from './mission';
 import { DEFAULT_BOARD_DUNGEONS } from './mission';
+import type { BoardDifficulty } from './board-rewards';
+import { rollBoardReward } from './board-rewards';
 import { hashString, mulberry32, pick } from './rng';
 
 /**
@@ -31,24 +33,22 @@ const OUTLAW_SPECIES = [
     'Sneasel', 'Sableye', 'Meowth', 'Zangoose', 'Seviper', 'Scyther', 'Murkrow', 'Houndour',
     'Nuzleaf', 'Gligar', 'Krokorok', 'Pawniard',
 ];
+/**
+ * OBJECTIVE items — the thing a find-item/deliver-item notice asks for. The
+ * REWARD pool is a different, difficulty-tiered set derived from the mirrored
+ * item registry (board-rewards.ts); these five stay a short fixed list because
+ * an objective has to be something a client would plausibly lose in B3F.
+ */
 const MISSION_ITEMS = ['oran_berry', 'apple_red', 'blast_seed', 'sleep_seed', 'escape_orb'];
 
 /** Difficulty from the dungeon's position in the 104-chain (doc 05: 1–5). */
-function difficultyFor(index: number): 1 | 2 | 3 | 4 | 5 {
+function difficultyFor(index: number): BoardDifficulty {
     if (index <= 10) return 1;
     if (index <= 30) return 2;
     if (index <= 55) return 3;
     if (index <= 85) return 4;
     return 5;
 }
-
-const REWARD_TABLE: Record<number, { money: number; rp: number }> = {
-    1: { money: 100, rp: 10 },
-    2: { money: 250, rp: 25 },
-    3: { money: 500, rp: 50 },
-    4: { money: 900, rp: 90 },
-    5: { money: 1500, rp: 150 },
-};
 
 /**
  * The day's mission board: 8–12 missions spanning difficulty 1–5.
@@ -72,7 +72,6 @@ export function generateDailyBoard(
 
         const type = pick(rng, MISSION_TYPES);
         const difficulty = difficultyFor(dungeon.index);
-        const reward = REWARD_TABLE[difficulty];
         const targetFloor = 1 + Math.floor(rng() * 5);
 
         const mission: Mission = {
@@ -83,11 +82,10 @@ export function generateDailyBoard(
             targetFloor,
             client: pick(rng, CLIENT_SPECIES),
             difficulty,
-            reward: {
-                money: reward.money,
-                rp: reward.rp,
-                ...(rng() < 0.25 ? { item: pick(rng, MISSION_ITEMS) } : {}),
-            },
+            // Rolled per notice off this same stream (board-rewards.ts): two
+            // 3★ jobs are no longer the same offer, and what they pay scales
+            // with how deep and how hard they are.
+            reward: rollBoardReward(rng, difficulty, targetFloor),
             expiresAt: `${dateUtc}T23:59:59.999Z`,
         };
 
