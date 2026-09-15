@@ -59,11 +59,43 @@ export const HOME_LIMITS = {
 export const HomeVisibilitySchema = z.enum(['public', 'friends', 'private']);
 export type HomeVisibility = z.infer<typeof HomeVisibilitySchema>;
 
-/** A wallpaper or a floor: which tileset, and which variant within it. */
-export const HomeSurfaceSchema = z.object({
-    tileset: z.string().min(1).max(64),
-    variant: z.string().min(1).max(64),
-});
+/**
+ * A wallpaper or a floor, in either of its two shapes (design doc 31 §2.2).
+ *
+ *  - **atlas** — `{ tileset, variant }`: one static tile out of a dungeon
+ *    atlas. The original shape, and what every home uploaded before D3
+ *    carries.
+ *  - **sheet** — `{ sheet, fps, tileset?, variant? }`: an animated
+ *    `objects/` strip drawn per cell, at the rate the client's swatch row
+ *    states. The optional atlas pair is the STILL FALLBACK the client draws
+ *    until the strip lands on the CDN — not a second choice.
+ *
+ * ⚠️ **api-time must redeploy with the frontend.** This is a widening, and a
+ * widening is exactly the change that goes wrong quietly: `z.object` strips
+ * unknown keys, so an api-time still running the narrow schema accepts a
+ * `PUT /pmd/homes/mine` carrying an animated wallpaper, silently drops
+ * `sheet`/`fps`, stores the remainder, and hands every visitor a flat room.
+ * The owner sees their own (local, authoritative) home moving and nobody
+ * else does, with no error anywhere. Ship the two together.
+ *
+ * The sheet arm is FIRST in the union for the same reason: the atlas arm
+ * would match a sheet object — the fallback pair satisfies it — and strip
+ * the animation. Order is load-bearing here, not style.
+ */
+export const HomeSurfaceSchema = z.union([
+    z.object({
+        /** `objects/manifest.json` key for the strip. */
+        sheet: z.string().min(1).max(64),
+        /** Frames per second; the client clamps, this bounds the absurd. */
+        fps: z.number().int().min(1).max(60),
+        tileset: z.string().min(1).max(64).optional(),
+        variant: z.string().min(1).max(64).optional(),
+    }),
+    z.object({
+        tileset: z.string().min(1).max(64),
+        variant: z.string().min(1).max(64),
+    }),
+]);
 export type HomeSurface = z.infer<typeof HomeSurfaceSchema>;
 
 export const HomeRoomSchema = z.object({
@@ -82,6 +114,42 @@ export const HomePlacementSchema = z.object({
     layer: z.string().min(1).max(16),
     /** Stable per placement, so a visitor's view can diff between polls. */
     instanceId: z.string().min(1).max(64),
+    /**
+     * Per-instance state (doc 31 §2.1, D4): today, a flower's genotype, growth
+     * stage and the day keys it was born and last watered on.
+     *
+     * Spelled as loosely as `layer` is, and for the same reason: what a piece
+     * REMEMBERS is the client's authored vocabulary, the server never reads a
+     * field of it, and an enum here would turn "flowers learned a fifth stage"
+     * into a coordinated deploy. What this schema can honestly assert is the
+     * SIZE — four short strings, times four hundred placements, is the whole
+     * of what an upload may spend on it — so every value is a bounded string
+     * and the object is strict, which is what stops a home blob from becoming
+     * free server-side storage.
+     *
+     * ⚠️ **api-time must redeploy with the frontend.** This is a widening, and
+     * a widening is the change that goes wrong quietly (the same trap D3's
+     * `HomeSurfaceSchema` note describes): `z.object` strips unknown keys, so
+     * an api-time still running the narrow schema would accept a
+     * `PUT /pmd/homes/mine` carrying a garden, silently drop every `state`,
+     * store the remainder, and hand each visitor a yard of stageless flowers
+     * — with no error anywhere. The owner's own (local, authoritative) save
+     * would be fine, which is exactly what makes it hard to notice. Ship the
+     * two together.
+     *
+     * The real clamp is the client's `sanitizeFlowerState` (shared/lib/home/
+     * garden.ts), which every inbound layout passes through before it is
+     * drawn. This is the wire bound; that is the meaning.
+     */
+    state: z
+        .object({
+            genes: z.string().max(8),
+            stage: z.string().max(16),
+            wateredDay: z.string().max(10).optional(),
+            birthDay: z.string().max(10).optional(),
+        })
+        .strict()
+        .optional(),
 });
 export type HomePlacement = z.infer<typeof HomePlacementSchema>;
 
