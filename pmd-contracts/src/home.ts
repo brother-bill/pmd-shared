@@ -153,10 +153,43 @@ export const HomePlacementSchema = z.object({
 });
 export type HomePlacement = z.infer<typeof HomePlacementSchema>;
 
+/**
+ * The camp a base stands on, and the structure standing on it (design doc 33
+ * §3, W5a).
+ *
+ * Bounded strings, not enums, and for the third time in this file the same
+ * reason: which camps exist is the CLIENT's authored vocabulary — seven
+ * today, an eighth the day the operator authors collision for `peak` — the
+ * server never reads one, and an enum here would turn "the artist finished a
+ * map" into a coordinated deploy. Both ids are only ever used to pick a row
+ * out of a table client-side (`terrain-registry.ts` / `house-registry.ts`),
+ * never to build a path or a URL, and an unknown value clamps to the default.
+ *
+ * ⚠️⚠️ **api-time MUST redeploy with the frontend.** ⚠️⚠️ This is a widening,
+ * and a widening is the change that goes wrong quietly — the same trap D3's
+ * `HomeSurfaceSchema` note and D4's `state` note describe, and this one is
+ * worse than both. `z.object` strips unknown keys, so an api-time still
+ * running the narrow schema will happily accept a `PUT /pmd/homes/mine`
+ * carrying `terrain: 'snow'`, silently drop it, store the rest, and hand
+ * every async visitor a snowfield base rendered as a forest one. The owner's
+ * own (local, authoritative) save is fine, so nothing anywhere errors and the
+ * only symptom is "my friends say my base is in the wrong place". Ship the
+ * two together.
+ */
+export const HomeTerrainSchema = z.string().min(1).max(32);
+export const HomeStructureSchema = z.string().min(1).max(32);
+
 /** The `pmdHome` document, as the client stores it and the server mirrors it. */
 export const PmdHomeSchema = z.object({
     tier: z.number().int().min(1).max(HOME_LIMITS.maxTier),
     visibility: HomeVisibilitySchema,
+    /**
+     * Optional because every home uploaded before W5a has neither, and a
+     * required field here would 400 every one of those on their next publish.
+     * The client fills both from its own registries on read.
+     */
+    terrain: HomeTerrainSchema.optional(),
+    house: HomeStructureSchema.optional(),
     rooms: z.array(HomeRoomSchema).min(1).max(HOME_LIMITS.maxRooms),
     placed: z.array(HomePlacementSchema).max(HOME_LIMITS.maxPlaced),
     /** Roster ids of the Pokémon shown at home. */
