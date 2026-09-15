@@ -114,6 +114,42 @@ export const HomePlacementSchema = z.object({
     layer: z.string().min(1).max(16),
     /** Stable per placement, so a visitor's view can diff between polls. */
     instanceId: z.string().min(1).max(64),
+    /**
+     * Per-instance state (doc 31 §2.1, D4): today, a flower's genotype, growth
+     * stage and the day keys it was born and last watered on.
+     *
+     * Spelled as loosely as `layer` is, and for the same reason: what a piece
+     * REMEMBERS is the client's authored vocabulary, the server never reads a
+     * field of it, and an enum here would turn "flowers learned a fifth stage"
+     * into a coordinated deploy. What this schema can honestly assert is the
+     * SIZE — four short strings, times four hundred placements, is the whole
+     * of what an upload may spend on it — so every value is a bounded string
+     * and the object is strict, which is what stops a home blob from becoming
+     * free server-side storage.
+     *
+     * ⚠️ **api-time must redeploy with the frontend.** This is a widening, and
+     * a widening is the change that goes wrong quietly (the same trap D3's
+     * `HomeSurfaceSchema` note describes): `z.object` strips unknown keys, so
+     * an api-time still running the narrow schema would accept a
+     * `PUT /pmd/homes/mine` carrying a garden, silently drop every `state`,
+     * store the remainder, and hand each visitor a yard of stageless flowers
+     * — with no error anywhere. The owner's own (local, authoritative) save
+     * would be fine, which is exactly what makes it hard to notice. Ship the
+     * two together.
+     *
+     * The real clamp is the client's `sanitizeFlowerState` (shared/lib/home/
+     * garden.ts), which every inbound layout passes through before it is
+     * drawn. This is the wire bound; that is the meaning.
+     */
+    state: z
+        .object({
+            genes: z.string().max(8),
+            stage: z.string().max(16),
+            wateredDay: z.string().max(10).optional(),
+            birthDay: z.string().max(10).optional(),
+        })
+        .strict()
+        .optional(),
 });
 export type HomePlacement = z.infer<typeof HomePlacementSchema>;
 
