@@ -59,11 +59,43 @@ export const HOME_LIMITS = {
 export const HomeVisibilitySchema = z.enum(['public', 'friends', 'private']);
 export type HomeVisibility = z.infer<typeof HomeVisibilitySchema>;
 
-/** A wallpaper or a floor: which tileset, and which variant within it. */
-export const HomeSurfaceSchema = z.object({
-    tileset: z.string().min(1).max(64),
-    variant: z.string().min(1).max(64),
-});
+/**
+ * A wallpaper or a floor, in either of its two shapes (design doc 31 §2.2).
+ *
+ *  - **atlas** — `{ tileset, variant }`: one static tile out of a dungeon
+ *    atlas. The original shape, and what every home uploaded before D3
+ *    carries.
+ *  - **sheet** — `{ sheet, fps, tileset?, variant? }`: an animated
+ *    `objects/` strip drawn per cell, at the rate the client's swatch row
+ *    states. The optional atlas pair is the STILL FALLBACK the client draws
+ *    until the strip lands on the CDN — not a second choice.
+ *
+ * ⚠️ **api-time must redeploy with the frontend.** This is a widening, and a
+ * widening is exactly the change that goes wrong quietly: `z.object` strips
+ * unknown keys, so an api-time still running the narrow schema accepts a
+ * `PUT /pmd/homes/mine` carrying an animated wallpaper, silently drops
+ * `sheet`/`fps`, stores the remainder, and hands every visitor a flat room.
+ * The owner sees their own (local, authoritative) home moving and nobody
+ * else does, with no error anywhere. Ship the two together.
+ *
+ * The sheet arm is FIRST in the union for the same reason: the atlas arm
+ * would match a sheet object — the fallback pair satisfies it — and strip
+ * the animation. Order is load-bearing here, not style.
+ */
+export const HomeSurfaceSchema = z.union([
+    z.object({
+        /** `objects/manifest.json` key for the strip. */
+        sheet: z.string().min(1).max(64),
+        /** Frames per second; the client clamps, this bounds the absurd. */
+        fps: z.number().int().min(1).max(60),
+        tileset: z.string().min(1).max(64).optional(),
+        variant: z.string().min(1).max(64).optional(),
+    }),
+    z.object({
+        tileset: z.string().min(1).max(64),
+        variant: z.string().min(1).max(64),
+    }),
+]);
 export type HomeSurface = z.infer<typeof HomeSurfaceSchema>;
 
 export const HomeRoomSchema = z.object({
