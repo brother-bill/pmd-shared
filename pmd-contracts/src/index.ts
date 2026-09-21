@@ -203,6 +203,7 @@ export {
     FlaggedUnlocksResponseSchema,
     RecordUnlocksRequestSchema,
     RecordUnlocksResponseSchema,
+    PrizeSourceSchema,
     UnlockEventSchema,
     UnlockFlagReasonSchema,
     UnlockKindSchema,
@@ -213,6 +214,7 @@ export {
 export type {
     FlaggedUnlock,
     FlaggedUnlocksResponse,
+    PrizeSource,
     RecordUnlocksRequest,
     RecordUnlocksResponse,
     UnlockEvent,

@@ -91,9 +91,10 @@ export const PIT_BOSS_INTERVAL = 50;
  *  - `region-open`    — the same, for `.regions` (doc 21 §2.2's arrival).
  *  - `rank-tier`      — a tier in `SaveService.awardRp`'s `crossed` (doc 04).
  *  - `story-beat`     — `StoryStateService.markBeat` (docs 13/15).
- *  - `recruit`        — `SaveService.addToRoster` / `RegistryService.holdPrize`
- *                       for the origins that are PRIZES: the raid legendary and
- *                       the Pit's shiny boss trial.
+ *  - `recruit`        — `SaveService.addToRoster`, for the two acquisitions
+ *                       that are PRIZES with a floor rule behind them: the
+ *                       weekly raid legendary and the Pit's shiny boss trial.
+ *                       Ordinary recruits are not unlocks and never appear.
  *  - `home-tier`      — `HomeDeedsService.buy` (doc 22 §4's deeds).
  *  - `evolution`      — `SaveService.applyEvolution` (Luminous Spring).
  *  - `register-mint`  — `RegistryService.register`'s server receipt (doc 28).
@@ -141,6 +142,23 @@ export type UnlockRunRef = z.infer<typeof UnlockRunRefSchema>;
 const idList = z.array(z.string().max(96)).max(UNLOCK_LEDGER_CONFIG.maxSnapshotIds);
 
 /**
+ * Which prize rule a `recruit` row is claiming under.
+ *
+ * Deliberately NOT the client's `RosterOrigin`. That type is a roster entry's
+ * provenance and includes `wild`, `pond`, `vault` and `unfiled` — a
+ * description of a Pokémon, and `no-save-to-vault.spec.ts` is right to refuse
+ * one of those in a request body, because a client describing what it owns is
+ * the thing that whole model declines to believe.
+ *
+ * This is a different statement with a two-item menu: which of the two FLOOR
+ * RULES below should be applied to this claim. The ledger never carries an
+ * ordinary recruit — only the two prizes that have a rule at all — so the
+ * narrower field is also the more honest one.
+ */
+export const PrizeSourceSchema = z.enum(['pit-trial', 'weekly-raid']);
+export type PrizeSource = z.infer<typeof PrizeSourceSchema>;
+
+/**
  * What the client believed it had at GRANT time — not at flush time.
  *
  * The distinction is the point. A queued event flushed a week later must
@@ -163,8 +181,8 @@ export const UnlockPrereqSnapshotSchema = z.object({
     homeTier: z.number().int().min(0).max(64).nullish(),
     /** Present on the run-derived kinds: `dungeon-clear` and prize `recruit`s. */
     run: UnlockRunRefSchema.nullish(),
-    /** `RosterOrigin` for a `recruit`, so a prize is told from an ordinary one. */
-    origin: z.string().max(24).nullish(),
+    /** Which prize rule a `recruit` row is claiming under; see the schema. */
+    prizeSource: PrizeSourceSchema.nullish(),
 });
 export type UnlockPrereqSnapshot = z.infer<typeof UnlockPrereqSnapshotSchema>;
 
@@ -533,15 +551,16 @@ function kindReason(
  * legendary sits past `RAID_FLOORS` of expedition. Anything else is a prize
  * from a floor that cannot produce one.
  *
- * Ordinary recruits (`wild`, `pond`, a story partner) are not prizes and get
- * no floor rule — they happen everywhere, which is the point of them.
+ * A row with no `prizeSource` is not claiming a prize and gets no floor rule.
+ * Ordinary recruits never reach the ledger at all — they happen everywhere,
+ * which is the point of them.
  */
 function prizeFloorReason(row: UnlockLedgerRow): UnlockFlagReason | null {
-    const origin = row.snapshot.origin;
-    if (origin !== 'boss' && origin !== 'raid') return null;
+    const source = row.snapshot.prizeSource;
+    if (!source) return null;
     const floor = row.snapshot.run?.floor;
     if (typeof floor !== 'number') return UNLOCK_FLAG_REASONS.prizeFloorImpossible;
-    if (origin === 'raid') {
+    if (source === 'weekly-raid') {
         return floor >= RAID_FLOORS ? null : UNLOCK_FLAG_REASONS.prizeFloorImpossible;
     }
     return floor > 0 && floor % PIT_BOSS_INTERVAL === 0
