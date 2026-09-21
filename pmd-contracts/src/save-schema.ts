@@ -86,6 +86,17 @@ export const PmdRosterEntrySchema = z.object({
     /** Remaining PP parallel to `moves`; absent = fully rested. */
     pp: z.array(z.number().int().nonnegative()).max(4).optional(),
     heldItem: z.string().nullish(),
+    /**
+     * The held item is stuck to this Pokémon (Sticky Trap, doc 30 §1.4);
+     * absent = clean. Declared rather than left off: `z.object` STRIPS an
+     * undeclared key, so a stickiness the server never heard of would be
+     * cleansed for free by the first cloud round-trip — the same silent-loss
+     * bug that cost the story record and the bank balance before v2.
+     *
+     * Optional, so this is not a schema-version bump: a blob without it is
+     * a blob with nothing stuck, which is what every pre-sticky save is.
+     */
+    heldItemSticky: z.boolean().optional(),
     partySlot: z.number().int().min(-1).max(2),
     isBossRecruit: z.boolean(),
     /** Shiny coat (pit prize legendaries); absent = normal. */
@@ -150,8 +161,31 @@ export const PmdStorageEntrySchema = z.object({
 
 export const PmdProgressSchema = z.object({
     id: z.string(),
+    /**
+     * Doc 21 §3.4: retained with its `max(105)` bound and its
+     * meaning-for-the-server, but it is no longer the unlock rule. Under the
+     * progression web it is `max(index over unlockedIds)` — a PERMISSIVE
+     * UPPER BOUND, which is exactly what an anti-abuse sanity check should
+     * be. api-time's `job.dungeonIndex > highestUnlocked → Forbidden` check
+     * keeps working unchanged; the client filter is `isUnlocked(dungeonId)`,
+     * which is stricter and correct.
+     */
     highestUnlockedIndex: z.number().int().min(1).max(105),
     clearedIds: z.array(z.string()),
+    /**
+     * Doc 21 §3.5 — the real unlock set, by dungeon id. OPTIONAL, because
+     * `z.object` strips unknown keys and an older api-time build parsing
+     * this blob would drop it: absent means "pre-web save" and the client
+     * backfills it from `highestUnlockedIndex` ∪ `clearedIds` on first read.
+     *
+     * That fallback is SAFE rather than lossy, and the bound above is why:
+     * `highestUnlockedIndex` is the max index over this very set, so the
+     * backfill re-opens every index up to the highest one that was ever
+     * unlocked — a superset, never less (§3.5's hard rule).
+     */
+    unlockedIds: z.array(z.string()).optional(),
+    /** Doc 21 §2.2 — regions arrived at. Optional for the same reason. */
+    arrivedRegionIds: z.array(z.string()).optional(),
     /** dungeonId → ISO timestamp of the first clear (doc 08 §1 silhouette reveal). */
     firstClearedAt: z.record(z.string(), z.string()).optional(),
     updatedAt: z.string(),
