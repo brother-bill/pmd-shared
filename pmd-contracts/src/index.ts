@@ -222,6 +222,29 @@ export type {
 } from './home';
 
 export {
+    EditWikiCommentSchema,
+    PostWikiCommentSchema,
+    WIKI_COMMENT_ERRORS,
+    WIKI_COMMENT_ERROR_CODES,
+    WIKI_COMMENT_LIMITS,
+    WikiCommentBodySchema,
+    WikiCommentListQuerySchema,
+    WikiCommentPageQuerySchema,
+    WikiCommentPageSchema,
+    WikiCommentSchema,
+    WikiTopicIdSchema,
+} from './wiki';
+export type {
+    EditWikiCommentRequest,
+    PostWikiCommentRequest,
+    WikiComment,
+    WikiCommentErrorCode,
+    WikiCommentListQuery,
+    WikiCommentPage,
+    WikiCommentPageQuery,
+} from './wiki';
+
+export {
     canonicalHash,
     canonicalJson,
     fromBase64,
