@@ -191,6 +191,42 @@ export type {
     ReleaseResponse,
 } from './register';
 
+// The unlock audit ledger (owner 2026-09-21). Detection and discoverability
+// only — nothing here refuses a request or gates play; `checkUnlockLedger` is
+// the pure replay the server re-runs over a user's ledger on every ingest.
+export {
+    PIT_BOSS_INTERVAL,
+    UNLOCK_FLAG_REASONS,
+    UNLOCK_KINDS,
+    UNLOCK_LEDGER_CONFIG,
+    FlaggedUnlockSchema,
+    FlaggedUnlocksResponseSchema,
+    RecordUnlocksRequestSchema,
+    RecordUnlocksResponseSchema,
+    PrizeSourceSchema,
+    UnlockEventSchema,
+    UnlockFlagReasonSchema,
+    UnlockKindSchema,
+    UnlockPrereqSnapshotSchema,
+    UnlockRunRefSchema,
+    checkUnlockLedger,
+} from './unlock-ledger';
+export type {
+    FlaggedUnlock,
+    FlaggedUnlocksResponse,
+    PrizeSource,
+    RecordUnlocksRequest,
+    RecordUnlocksResponse,
+    UnlockEvent,
+    UnlockFlagReason,
+    UnlockKind,
+    UnlockLedgerRow,
+    UnlockPrereqSnapshot,
+    UnlockRunRef,
+    UnlockServerFacts,
+    UnlockVerdict,
+} from './unlock-ledger';
+
 export { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX, PageQuerySchema, pageOf } from './paging';
 export type { Page, PageQuery } from './paging';
 
@@ -220,6 +256,29 @@ export type {
     PutHomeRequest,
     VisitHomeResponse,
 } from './home';
+
+export {
+    EditWikiCommentSchema,
+    PostWikiCommentSchema,
+    WIKI_COMMENT_ERRORS,
+    WIKI_COMMENT_ERROR_CODES,
+    WIKI_COMMENT_LIMITS,
+    WikiCommentBodySchema,
+    WikiCommentListQuerySchema,
+    WikiCommentPageQuerySchema,
+    WikiCommentPageSchema,
+    WikiCommentSchema,
+    WikiTopicIdSchema,
+} from './wiki';
+export type {
+    EditWikiCommentRequest,
+    PostWikiCommentRequest,
+    WikiComment,
+    WikiCommentErrorCode,
+    WikiCommentListQuery,
+    WikiCommentPage,
+    WikiCommentPageQuery,
+} from './wiki';
 
 export {
     canonicalHash,
