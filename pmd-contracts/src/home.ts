@@ -211,10 +211,21 @@ export type PutHomeRequest = z.infer<typeof PutHomeRequestSchema>;
  * the first. A player who has never synced projects to an empty team name, no
  * leader and tier 1, which is the honest reading of "the server has not seen
  * this account play" and is exactly what the attestation says about them too.
+ *
+ * `alias` is the one field that is NOT a projection of the save: it is the
+ * account's pseudonym (`pseudonym.ts`), derived from the user id, and it is
+ * what a surface shows when `teamName` is empty — a player who has never
+ * synced still has a name other players can say. It is also how the client
+ * learns its OWN pseudonym (`GET /pmd/players/me`), which is the only reason
+ * the signed-in player ever sees it: everywhere else it is other people's.
  */
 export const PlayerCardSchema = z.object({
     userId: z.number().int(),
     teamName: z.string(),
+    /** Pseudonym — `"Brave Charizard #4821"`. Never the Google account name. */
+    alias: z.string(),
+    /** Species portrait that goes with `alias`. */
+    aliasAvatar: z.string(),
     /** Party leader's species; null when the save carries no party leader. */
     leaderSpecies: z.string().nullable(),
     rankTier: z.number().int().min(1),

@@ -280,14 +280,19 @@ export type {
     WikiCommentPageQuery,
 } from './wiki';
 
+// Pseudonymous player names (owner 2026-09-22). The digest→name half of the
+// derivation; api-time owns the HMAC that feeds it. No Google name reaches
+// another player on any surface — see the file header.
 export {
-    canonicalHash,
-    canonicalJson,
-    fromBase64,
-    toBase64,
-    toHex,
-    utf8,
-} from './canonical-json';
+    PSEUDONYM_ADJECTIVES,
+    PSEUDONYM_MESSAGE_PREFIX,
+    PSEUDONYM_SPECIES,
+    pseudonymFromDigest,
+    pseudonymMessage,
+} from './pseudonym';
+export type { Pseudonym } from './pseudonym';
+
+export { canonicalHash, canonicalJson, fromBase64, toBase64, toHex, utf8 } from './canonical-json';
 export type { CanonicalValue } from './canonical-json';
 
 export {

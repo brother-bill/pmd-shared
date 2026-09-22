@@ -154,11 +154,17 @@ export const WikiTopicIdSchema = z.string().min(1).max(WIKI_COMMENT_LIMITS.topic
 /**
  * A comment as the API returns it.
  *
- * `authorName` is the account's display name — the same one
- * `GET /api/auth/current-user` already hands the signed-in player — and is the
- * *only* identity on this surface. There is no `userId` and no email: a wiki
- * comment needs a name on it, and everything past that would be a new profile
- * surface the ticket explicitly does not want.
+ * `authorName` is the author's **pseudonym** — `Brave Charizard #4821`,
+ * derived from their user id and a server secret (`pseudonym.ts`) — and is
+ * the *only* identity on this surface. It was the Google account's display
+ * name until the owner read a byline carrying somebody's real first and last
+ * name (2026-09-22); it must never be that again. There is no `userId` and no
+ * email either: a wiki comment needs a name on it, and everything past that
+ * would be a new profile surface the ticket explicitly does not want.
+ *
+ * `authorAvatar` is the species portrait that goes with the pseudonym — the
+ * same word the name carries, so the picture and the label are one identity.
+ * `null` on a tombstone, alongside the empty name.
  *
  * `isMine` is what the client renders edit/delete affordances from, so it is
  * computed per-viewer and is false for a guest. It is also false on a
@@ -174,8 +180,10 @@ export const WikiCommentSchema = z.object({
     parentId: z.string().nullable(),
     /** The top-level ancestor — `null` when this *is* the top-level comment. */
     rootId: z.string().nullable(),
-    /** Display name, or `''` on a tombstone. */
+    /** Pseudonym, or `''` on a tombstone. Never an account's real name. */
     authorName: z.string(),
+    /** Species for the byline portrait, or `null` on a tombstone. */
+    authorAvatar: z.string().nullable(),
     /** True when the viewer wrote this and it is not deleted. */
     isMine: z.boolean(),
     /** The comment, or `''` on a tombstone. */
