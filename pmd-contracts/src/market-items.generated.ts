@@ -186,6 +186,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "leaf_stone": { id: "leaf_stone", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
     "leppa_berry": { id: "leppa_berry", category: "berry", refBuy: 100, refSell: 30, vaultEligible: true, band: "uncommon" },
     "life_seed": { id: "life_seed", category: "seed", refBuy: 2500, refSell: 700, vaultEligible: true, band: "unique" },
+    "link_box": { id: "link_box", category: "key", refBuy: 300, refSell: 90, vaultEligible: true, band: "uncommon" },
     "link_cable": { id: "link_cable", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
     "logs_large": { id: "logs_large", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
     "logs_small": { id: "logs_small", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
