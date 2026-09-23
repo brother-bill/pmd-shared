@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PageQuerySchema, pageOf } from './paging';
+import { GameVersionSchema, PATCH_NOTE_ERRORS, PatchNoteTagSchema } from './patch-notes';
 
 /**
  * Wiki comments (owner, 2026-09-21: "I want players who are logged into their
@@ -94,6 +95,8 @@ export const WIKI_COMMENT_ERRORS = {
     deleted: 'comment_deleted',
     /** 400 — `…/:rootId/replies` was given a reply's id, not a thread's. */
     notRoot: 'comment_not_root',
+    /** 404 — `?patch=` named a tag with no mirrored patch note. */
+    patchNotFound: PATCH_NOTE_ERRORS.notFound,
     /**
      * 400 — the body carries an HTML tag. Unlike the rest of this table this
      * one arrives as a Zod issue message (the body is refused by the shared
@@ -200,6 +203,18 @@ export const WikiCommentSchema = z.object({
     createdAt: z.string(),
     /** When the author last edited it; `null` if never, and on a tombstone. */
     editedAt: z.string().nullable(),
+    /**
+     * The game build the author was running when they posted — see
+     * `GameVersionSchema`. `null` when the client did not say (every comment
+     * from before the field existed). Kept on a tombstone: it names neither
+     * the author nor what they said, and a patch's thread keeps its shape.
+     *
+     * A plain bounded string here rather than `GameVersionSchema`, because
+     * this is the OUTPUT: a stored value that a later, stricter pattern no
+     * longer matched would otherwise fail the serializer for the whole page.
+     * The pattern is enforced once, on the way in.
+     */
+    gameVersion: z.string().max(32).nullable().optional(),
 });
 export type WikiComment = z.infer<typeof WikiCommentSchema>;
 
@@ -220,9 +235,22 @@ export const WikiCommentPageQuerySchema = PageQuerySchema.extend({
 });
 export type WikiCommentPageQuery = z.infer<typeof WikiCommentPageQuerySchema>;
 
-/** `GET /pmd/wiki/comments?topicId&cursor&limit` — top-level, newest first. */
+/**
+ * `GET /pmd/wiki/comments?topicId&patch&cursor&limit` — top-level, newest
+ * first.
+ *
+ * `patch` narrows the roots to one patch's **window**: created at or after
+ * that release's `publishedAt`, and before the next newer release's (open
+ * ended for the newest). The window is by *when the comment was posted*, not
+ * by its `gameVersion` — a player on a stale tab still posted during the
+ * patch that was live. An unknown tag is `patch_not_found` (404).
+ *
+ * `patch=none` (`PATCH_NONE`) is the comments from before the first release,
+ * which fall in no release's window — every comment, while no release exists.
+ */
 export const WikiCommentListQuerySchema = WikiCommentPageQuerySchema.extend({
     topicId: WikiTopicIdSchema.optional(),
+    patch: PatchNoteTagSchema.optional(),
 });
 export type WikiCommentListQuery = z.infer<typeof WikiCommentListQuerySchema>;
 
@@ -242,6 +270,12 @@ export const PostWikiCommentSchema = z.object({
     topicId: WikiTopicIdSchema.optional(),
     parentId: z.string().uuid().optional(),
     body: WikiCommentBodySchema,
+    /**
+     * The build the player is running — validated, stored verbatim, used for
+     * display and grouping only. A reply carries its own rather than
+     * inheriting its thread's: the answer may be written on a later patch.
+     */
+    gameVersion: GameVersionSchema.optional(),
 });
 export type PostWikiCommentRequest = z.infer<typeof PostWikiCommentSchema>;
 

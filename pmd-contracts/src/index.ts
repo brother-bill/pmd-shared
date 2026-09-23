@@ -280,6 +280,27 @@ export type {
     WikiCommentPageQuery,
 } from './wiki';
 
+// Patch notes (owner 2026-09-23): a public mirror of the pmd-online repo's
+// GitHub Releases, plus the game-version string a wiki comment remembers.
+export {
+    GameVersionSchema,
+    PATCH_NONE,
+    PATCH_NOTE_ERRORS,
+    PATCH_NOTE_LIMITS,
+    PatchNotePageQuerySchema,
+    PatchNotePageSchema,
+    PatchNoteSchema,
+    PatchNoteSyncResultSchema,
+    PatchNoteTagSchema,
+} from './patch-notes';
+export type {
+    GameVersion,
+    PatchNote,
+    PatchNotePage,
+    PatchNotePageQuery,
+    PatchNoteSyncResult,
+} from './patch-notes';
+
 // Pseudonymous player names (owner 2026-09-22). The digest→name half of the
 // derivation; api-time owns the HMAC that feeds it. No Google name reaches
 // another player on any surface — see the file header.
