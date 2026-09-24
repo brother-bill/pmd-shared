@@ -130,7 +130,7 @@ export const PmdRosterEntrySchema = z.object({
      * is a typo is refused instead of stored.
      */
     origin: z
-        .enum(['quiz', 'partner', 'wild', 'boss', 'raid', 'pond', 'vault', 'unfiled'])
+        .enum(['quiz', 'partner', 'wild', 'boss', 'raid', 'pond', 'vault', 'unfiled', 'brobot'])
         .optional(),
     /**
      * The guild seal (doc 28): true once the register has minted this entry,
@@ -246,6 +246,15 @@ export const SaveResponseSchema = z.object({
     savedAt: z.string().nullable(),
     schemaVersion: z.number().int().nullable(),
     blob: PmdSaveBlobSchema.nullable(),
+    /**
+     * PUT only: roster ids the server dropped from the stored blob because
+     * their register row is held by brobot — the Pokémon was sent back to the
+     * Twitch bot, possibly from another device (brobot migration plan §4).
+     * The client must remove these entries from its local roster too, or the
+     * next push carries them again. Absent (not empty) when nothing was
+     * dropped, and always absent on GET.
+     */
+    awayInBrobot: z.array(z.string()).optional(),
 });
 
 export type SaveResponse = z.infer<typeof SaveResponseSchema>;

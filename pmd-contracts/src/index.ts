@@ -331,3 +331,38 @@ export type {
     AttestationResponse,
     AttestedPokemon,
 } from './attestation';
+
+// Travelling Pokémon (brobot migration plan §3–§4): the player-facing
+// transfer routes and the brobot internal contract they are built on.
+export {
+    BrobotActiveGameSchema,
+    BrobotDepartRequestSchema,
+    BrobotPokemonListResponseSchema,
+    BrobotPokemonResponseSchema,
+    BrobotPokemonSchema,
+    BrobotReturnRequestSchema,
+    TRANSFER_CONFIG,
+    TRANSFER_ERRORS,
+    TransferBlockedReasonSchema,
+    TransferDirectionSchema,
+    TransferResponseSchema,
+    TravellingListResponseSchema,
+    TravellingPokemonSchema,
+    TravellingStateSchema,
+    pmdLevelFor,
+    pmdXpForLevel,
+} from './transfer';
+export type {
+    BrobotActiveGame,
+    BrobotDepartRequest,
+    BrobotPokemon,
+    BrobotPokemonListResponse,
+    BrobotPokemonResponse,
+    BrobotReturnRequest,
+    TransferBlockedReason,
+    TransferDirection,
+    TransferResponse,
+    TravellingListResponse,
+    TravellingPokemon,
+    TravellingState,
+} from './transfer';

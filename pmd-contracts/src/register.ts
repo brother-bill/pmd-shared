@@ -231,8 +231,13 @@ export function rankTierForRp(rankPoints: number): number {
  * party; `vault` is stored, and `listing`/`parcel` mean the market or the
  * post office is holding it (doc 19 §5) — which is why release refuses those
  * two: something else already has a claim on the row.
+ *
+ * `brobot` means the Pokémon is not in PMD at all: it came from the Twitch
+ * bot and has been sent back there (brobot migration plan §4). The row stays
+ * `active` — it is still this player's, and bringing it back reuses it — but
+ * a save that still lists it has its roster entry dropped on sync.
  */
-export const RegisterHolderSchema = z.enum(['roster', 'vault', 'listing', 'parcel']);
+export const RegisterHolderSchema = z.enum(['roster', 'vault', 'listing', 'parcel', 'brobot']);
 export type RegisterHolder = z.infer<typeof RegisterHolderSchema>;
 
 /**
@@ -240,7 +245,8 @@ export type RegisterHolder = z.infer<typeof RegisterHolderSchema>;
  * here names a path the server minted, and there is no value meaning "the
  * client said so". `filed` covers admin/support grants, `event` a future
  * distribution, `recruit` the field-report path (decision log 2026-09-09),
- * and `vault` a doc-24 vault deposit folded into this entity.
+ * `vault` a doc-24 vault deposit folded into this entity, and `brobot` a
+ * Pokémon brought over from the Twitch bot (`originKey` = its brobot uuid).
  */
 export const RegisterOriginSchema = z.enum([
     'starter',
@@ -250,6 +256,7 @@ export const RegisterOriginSchema = z.enum([
     'vault',
     'event',
     'filed',
+    'brobot',
 ]);
 export type RegisterOrigin = z.infer<typeof RegisterOriginSchema>;
 

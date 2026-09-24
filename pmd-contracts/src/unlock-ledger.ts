@@ -177,7 +177,14 @@ export const UnlockPrereqSnapshotSchema = z.object({
     regionIds: idList.default([]),
     beats: idList.default([]),
     rankPoints: z.number().int().nonnegative().max(100_000_000).default(0),
-    /** Home deeds owned (`HOME_TIERS` index); absent when there is no home. */
+    /**
+     * Home deeds owned (`HOME_TIERS` index). Three states, and the check reads
+     * all three: a number is the tier owned, `null` is a stated "no home yet",
+     * and ABSENT is "not stated". A `home-tier` purchase carries it; so does
+     * the `baseline`, which states it explicitly — a baseline that leaves it
+     * out (every one written before 2026-09-23) says nothing about the home,
+     * and the check must not read that silence as "owns none".
+     */
     homeTier: z.number().int().min(0).max(64).nullish(),
     /** Present on the run-derived kinds: `dungeon-clear` and prize `recruit`s. */
     run: UnlockRunRefSchema.nullish(),
@@ -335,17 +342,49 @@ interface GroundTruth {
     regions: Set<string>;
     beats: Set<string>;
     homeTier: number | null;
+    /**
+     * Whether anything has STATED the home yet — a baseline carrying
+     * `homeTier` (a number, or null for "none"), or a deed row. Separate from
+     * `homeTier === null` because that value means two things otherwise: "owns
+     * no home" and "nobody said", and only the first is evidence.
+     */
+    homeTierKnown: boolean;
     /** Whether the earliest baseline has been folded in yet. */
     seeded: boolean;
 }
 
 function seedFromBaseline(truth: GroundTruth, row: UnlockLedgerRow): void {
-    for (const id of row.snapshot.clearedIds) truth.cleared.add(id);
     for (const id of row.snapshot.unlockedIds) truth.unlocked.add(id);
+    absorbClaims(truth, row);
+    truth.seeded = true;
+}
+
+/**
+ * Fold a snapshot's CLAIMS into the ground truth — the three sets the general
+ * rule audits, plus the home tier it states.
+ *
+ * Run for every row once it has been judged, flagged or not, because the
+ * client's snapshot is CUMULATIVE: it is the whole save at grant time, not the
+ * handful of prerequisites this one unlock needed (`UnlockLedgerStore.snapshot`
+ * reads the entire progress doc and every set beat). A clear the ledger never
+ * saw is therefore repeated by every row the player writes afterwards. Judged
+ * but not absorbed, that one fact flagged every later row too — 24 flags for
+ * one honest account on 2026-09-23, which is the audit failing rather than the
+ * player. Absorbed, the FIRST row to claim it carries the flag and nothing
+ * downstream does, which is what `absorb` below already promised for a row's
+ * own fact.
+ */
+function absorbClaims(truth: GroundTruth, row: UnlockLedgerRow): void {
+    for (const id of row.snapshot.clearedIds) truth.cleared.add(id);
     for (const id of row.snapshot.regionIds) truth.regions.add(id);
     for (const id of row.snapshot.beats) truth.beats.add(id);
-    if (typeof row.snapshot.homeTier === 'number') truth.homeTier = row.snapshot.homeTier;
-    truth.seeded = true;
+    const tier = row.snapshot.homeTier;
+    if (tier !== undefined) {
+        truth.homeTierKnown = true;
+        // Max, never replace: a later baseline from a device with no home on
+        // it yet must not un-own the deeds the ledger already recorded.
+        if (typeof tier === 'number') truth.homeTier = Math.max(truth.homeTier ?? -1, tier);
+    }
 }
 
 /**
@@ -376,6 +415,7 @@ export function checkUnlockLedger(
         regions: new Set(),
         beats: new Set(),
         homeTier: null,
+        homeTierKnown: false,
         seeded: false,
     };
 
@@ -409,17 +449,24 @@ export function checkUnlockLedger(
 }
 
 /**
- * Fold a row's own fact into the ground truth the NEXT row is judged against.
+ * Fold a row's own fact — and the history its snapshot claimed — into the
+ * ground truth the NEXT row is judged against.
  *
  * Deliberately unconditional — a flagged row still happened, and suppressing
  * it would make one suspicious entry cascade into a flag on every legitimate
  * thing that followed it. The operator wants the first bad row named, not a
- * hundred rows downstream of it.
+ * hundred rows downstream of it. That holds for the claims as much as for the
+ * fact: see `absorbClaims`.
  */
 function absorb(truth: GroundTruth, row: UnlockLedgerRow): void {
+    if (row.kind !== 'baseline') absorbClaims(truth, row);
     switch (row.kind) {
         case 'dungeon-clear':
             truth.cleared.add(row.unlockId);
+            // A clear proves the door was open. Without this, a dungeon
+            // flagged `clear-without-unlock` once is flagged again on every
+            // revisit — `recordClear` audits repeat clears too.
+            truth.unlocked.add(row.unlockId);
             break;
         case 'dungeon-unlock':
             truth.unlocked.add(row.unlockId);
@@ -432,7 +479,10 @@ function absorb(truth: GroundTruth, row: UnlockLedgerRow): void {
             break;
         case 'home-tier': {
             const tier = Number(row.unlockId);
-            if (Number.isInteger(tier)) truth.homeTier = Math.max(truth.homeTier ?? -1, tier);
+            if (Number.isInteger(tier)) {
+                truth.homeTier = Math.max(truth.homeTier ?? -1, tier);
+                truth.homeTierKnown = true;
+            }
             break;
         }
         case 'baseline':
@@ -518,8 +568,13 @@ function kindReason(
             if (!Number.isInteger(tier) || tier < 0) return UNLOCK_FLAG_REASONS.homeTierSkipped;
             // Persian grants tier 0 with the plot; every deed after it is
             // `owned + 1` (`HomeDeedsService.buy` refuses anything else).
-            // An unseeded ledger has no "owned" to compare against.
-            if (!truth.seeded && truth.homeTier === null) return null;
+            // A ledger that nothing has told about the home — no baseline
+            // stating it, no earlier deed — has no "owned" to compare
+            // against. A seeded one does not know either when its baseline
+            // predates the baseline carrying `homeTier`: that silence is not
+            // "owns none", and reading it that way flagged the first deed
+            // every established home-owner bought (2026-09-23).
+            if (!truth.homeTierKnown) return null;
             const owned = truth.homeTier ?? -1;
             return tier <= owned + 1 ? null : UNLOCK_FLAG_REASONS.homeTierSkipped;
         }
