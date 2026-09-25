@@ -22,14 +22,23 @@ import { GameVersionSchema, PATCH_NOTE_ERRORS, PatchNoteTagSchema } from './patc
  * to nest visually has `parentId` to do it with; a client that does not can
  * render the flat list and lose nothing.
  *
- * **A deleted comment is a tombstone, not an absence.** `deleted: true` with
- * an empty `body` and an empty `authorName`, still occupying its place in the
- * page. Threads keep their shape that way (a reply to a removed comment still
- * reads as an answer to *something*), and paging stays honest: a list that
- * dropped rows would return short pages whose `hasMore` said otherwise, and a
- * client walking cursors could not tell "page exhausted" from "page filtered".
- * A client that would rather hide childless tombstones has `replyCount` to
- * decide with.
+ * **A player never sees that a deleted comment existed** (owner, 2026-09-24,
+ * from player feedback). The public reads leave deleted rows out, and every
+ * `replyCount` they carry counts live rows only. The filter is in the QUERY,
+ * so pages stay full and `hasMore` stays honest — a page thinned after the
+ * fetch would come back short with a `hasMore` that no longer described it.
+ * A deleted reply simply goes; its answers are already on the root's flat
+ * thread and read as answers to the thread. A deleted root goes with its
+ * thread when nothing live is left under it; when something is, the thread's
+ * OLDEST live reply is listed in its place (its `rootId` still names the
+ * thread, which is the id `…/:rootId/replies` takes) and is left off that
+ * thread's own list.
+ *
+ * Deletion is still soft. A deleted comment is a TOMBSTONE — `deleted: true`,
+ * empty `body` and `authorName` — in exactly two places: the moderation reads
+ * under `/admin/pmd/wiki` (`pmd:moderate`), which list every row with its
+ * place kept, and the answer to a `DELETE`, which tells the client which row
+ * to take off its page.
  */
 
 // ── tuning ──────────────────────────────────────────────────────────────────
@@ -191,13 +200,17 @@ export const WikiCommentSchema = z.object({
     isMine: z.boolean(),
     /** The comment, or `''` on a tombstone. */
     body: z.string(),
-    /** A deleted comment kept for the shape of its thread — render "[deleted]". */
+    /**
+     * A tombstone. Never true on a public read — only in the moderation view
+     * and in a `DELETE`'s answer (see the header).
+     */
     deleted: z.boolean(),
     /**
      * For a top-level comment, the size of its whole thread (every descendant,
-     * tombstones included, which is exactly what `…/:rootId/replies` will
-     * return). For a reply, its direct answers. Both are "what opens if you
-     * pull on this", which is the only question a count here is asked.
+     * which is exactly what `…/:rootId/replies` will return). For a reply, its
+     * direct answers. Both are "what opens if you pull on this", which is the
+     * only question a count here is asked. Live rows only on a public read;
+     * the moderation view counts tombstones too.
      */
     replyCount: z.number().int().nonnegative(),
     createdAt: z.string(),
