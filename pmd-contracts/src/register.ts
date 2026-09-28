@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EVOLUTION_EDGES } from './evolution-edges.generated';
 
 /**
  * The Guild Register (design doc 28; umbrella doc 19 §4–§5).
@@ -197,6 +198,52 @@ export function isStarterForNature(nature: string, species: string): boolean {
 /** True when `species` is on the one-time partner shortlist. */
 export function isPartnerCandidate(species: string): boolean {
     return PARTNER_CANDIDATES.includes(species);
+}
+
+/**
+ * The identity a registered Pokémon has once `registered` has evolved into
+ * `claimed`, or null when that is not an evolution.
+ *
+ * A registered Pokémon's species is the register's (doc 28 §2), and evolving
+ * at the Luminous Spring (doc 12) is the one legitimate way it changes — a
+ * change the register only ever hears about from the next synced save. So
+ * `putSave` accepts a different species exactly when this says yes, and
+ * adopts what this returns:
+ *
+ *  - **Forward only.** Charmander may come back as Charmeleon, or as
+ *    Charizard when a device evolved it twice between syncs. Never back to
+ *    Charmander, and never across to a sibling branch (Vaporeon → Jolteon).
+ *  - **Along the Spring's own edges**, generated from the client's dex into
+ *    `EVOLUTION_EDGES`. A Bulbasaur re-skinned into Rayquaza is not on any
+ *    of them, and is refused exactly as before.
+ *  - **The dex number is the table's**, not the save's, so the row never
+ *    learns an identity from a client payload.
+ *
+ * `Object.hasOwn`, as in `registerDexNo`: both names come straight off a
+ * request body.
+ */
+export function registerEvolution(
+    registered: string,
+    claimed: string,
+): { species: string; dexNo: number } | null {
+    if (!Object.hasOwn(EVOLUTION_EDGES, claimed)) return null;
+    const seen = new Set<string>();
+    let frontier = [claimed];
+    while (frontier.length > 0) {
+        const next: string[] = [];
+        for (const species of frontier) {
+            if (seen.has(species) || !Object.hasOwn(EVOLUTION_EDGES, species)) continue;
+            seen.add(species);
+            for (const from of EVOLUTION_EDGES[species].from) {
+                if (from === registered) {
+                    return { species: claimed, dexNo: EVOLUTION_EDGES[claimed].dexNo };
+                }
+                next.push(from);
+            }
+        }
+        frontier = next;
+    }
+    return null;
 }
 
 // ── the rank ladder, as much of it as the server needs ──────────────────────
