@@ -177,6 +177,7 @@ export {
     isStarterForNature,
     rankTierForRp,
     registerDexNo,
+    registerEvolution,
 } from './register';
 export type {
     ClaimRaidRequest,
@@ -190,6 +191,8 @@ export type {
     RegisteredPokemon,
     ReleaseResponse,
 } from './register';
+export { EVOLUTION_EDGES } from './evolution-edges.generated';
+export type { EvolutionEdge } from './evolution-edges.generated';
 
 // The unlock audit ledger (owner 2026-09-21). Detection and discoverability
 // only — nothing here refuses a request or gates play; `checkUnlockLedger` is

@@ -163,6 +163,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "gravelerock": { id: "gravelerock", category: "throwable", refBuy: 20, refSell: 4, vaultEligible: true, band: "common" },
     "grimy_food": { id: "grimy_food", category: "food", refBuy: 10, refSell: 2, vaultEligible: true, band: "common" },
     "ground_gummi": { id: "ground_gummi", category: "food", refBuy: 80, refSell: 20, vaultEligible: true, band: "common" },
+    "gummi_table": { id: "gummi_table", category: "furniture", refBuy: 2400, refSell: 600, vaultEligible: true, band: "unique" },
     "gyaradosite": { id: "gyaradosite", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
     "heal_seed": { id: "heal_seed", category: "seed", refBuy: 100, refSell: 30, vaultEligible: true, band: "uncommon" },
     "hedge": { id: "hedge", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
