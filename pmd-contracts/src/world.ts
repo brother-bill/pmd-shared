@@ -1,0 +1,337 @@
+import { z } from 'zod';
+import { utf8 } from './canonical-json';
+
+/**
+ * The Zosma world wire (design doc 50, pmd-online `docs/design/50-zosma-world-server.md`).
+ *
+ * The ONE contract shared by `apps/pmd-world` (the relay) and pmd-online's
+ * `WorldRoom` adapter. Every frame is one JSON text frame, validated here on
+ * both ends.
+ *
+ * The relay simulates nothing (doc 50 §6). It reads the envelope — kind,
+ * action, target, room — and for two actions one field each (`name` on
+ * `presence`, `k` on `chat`). Everything inside `d` is opaque to it: a bounded
+ * record of scalars, validated for *content* by the receiving client's
+ * unchanged `parse*` exactly as over P2P. So this file bounds `d` and says
+ * nothing about what is in it; it must not grow a presence or chat schema.
+ *
+ * Envelopes use `z.object`, which strips unknown keys, on purpose: a newer
+ * server adding an optional field must not break an older client. A change an
+ * older peer cannot ignore bumps `WORLD_PROTOCOL_VERSION`, and the server
+ * answers the old `hello` with `refuse{version}` (doc 50 §12).
+ */
+
+/** `hello.v`. A mismatch is `refuse{version}`, which the client shows as "Update to join Zosma". */
+export const WORLD_PROTOCOL_VERSION = 1;
+
+/** Players per world (doc 50 §4) — the server's `WORLD_CAPACITY` default. */
+export const WORLD_CAPACITY_DEFAULT = 50;
+
+/**
+ * The ceiling `WORLD_CAPACITY` may be configured to, and so the most peers one
+ * frame can name. It is here so the list-shaped server frames are bounded too;
+ * 50 is a social cap, not this one.
+ */
+export const WORLD_CAPACITY_MAX = 200;
+
+/** Presence coalescing interval (doc 50 §5.2): one `tick` per room every 100 ms, 10 Hz. */
+export const WORLD_TICK_MS = 100;
+
+/**
+ * Largest client→server frame, in UTF-8 bytes (doc 50 §10.1). Bigger is
+ * dropped with a strike. It does not bound server→client frames: a `peers`
+ * snapshot of a full room is ~50 whole presence records, far past 4 KB.
+ */
+export const WORLD_MAX_FRAME_BYTES = 4096;
+
+/** The stars of Leo, Zosma first (doc 50 §4). The server's `WORLD_NAMES` default; fill order is list order. */
+export const WORLD_NAMES_DEFAULT = [
+    'Zosma',
+    'Chertan',
+    'Denebola',
+    'Algieba',
+    'Adhafera',
+    'Rasalas',
+] as const;
+
+/**
+ * The public town rooms (doc 50 §5.1). A room is a presence location, and the
+ * server fans out only within one. `dungeon` and `plot` are deliberately
+ * absent: a player there is in no room, stays connected, and sends and
+ * receives nothing. pmd-online's `world-contract.spec.ts` pins this list as a
+ * subset of its `PRESENCE_LOCATIONS`.
+ */
+export const WORLD_PUBLIC_ROOMS = ['hub', 'north', 'south', 'club', 'restaurant'] as const;
+export const WorldRoomKeySchema = z.enum(WORLD_PUBLIC_ROOMS);
+export type WorldRoomKey = z.infer<typeof WorldRoomKeySchema>;
+
+/**
+ * How the relay treats an action (doc 50 §5.2).
+ *
+ *  - `state` — latest wins per sender. Clients send changed keys (plus a full
+ *    record each heartbeat), the server merges them and sends each room one
+ *    `tick` of per-peer deltas every `WORLD_TICK_MS`.
+ *  - `msg` — relayed at once to the sender's room (or one peer), never retained.
+ */
+export const WorldRelayKindSchema = z.enum(['state', 'msg']);
+export type WorldRelayKind = z.infer<typeof WorldRelayKindSchema>;
+
+/**
+ * The allow-list, and the phase gate (doc 50 §6): per phase, which of
+ * `PartySessionService`'s actions may ride the world, and as which kind.
+ * Anything else is dropped client-side by `WorldRoom` and, if it arrives
+ * anyway, dropped by the server with a strike — so party-only traffic
+ * (`runStart`, `intent`, `tblIntent`, `whereReq`, …) never leaves a browser in
+ * world mode. `rttProbe`/`rttReply` are O(n²) among 50 and stay off; the
+ * world's RTT is the socket's own ping.
+ *
+ * Names are real `PartySessionService` action names and so obey Trystero's
+ * 12-byte cap; pmd-online's `world-contract.spec.ts` pins both facts.
+ */
+export const WORLD_ACTIONS = {
+    1: {
+        presence: 'state',
+        chat: 'msg',
+        emote: 'msg',
+    },
+} as const satisfies Record<number, Record<string, WorldRelayKind>>;
+export type WorldPhase = keyof typeof WORLD_ACTIONS;
+
+/**
+ * Chat payload kinds (`ChatPayload.k` in pmd-online's `chat-protocol.ts`):
+ * `q` Quick Chat, `t` Team Talk (free text), `e` emote.
+ */
+export const WorldChatKindSchema = z.enum(['q', 't', 'e']);
+export type WorldChatKind = z.infer<typeof WorldChatKindSchema>;
+
+/**
+ * What strangers may send each other: Quick Chat and emotes, no free text
+ * (doc 50 §10.4, decided 2026-09-29: A). The server's `WORLD_CHAT_KINDS`
+ * default; it drops a `chat` whose `k` is not listed. Adding `t` is phase 2b
+ * and needs a client flag as well — never just a change here.
+ */
+export const WORLD_CHAT_KINDS_DEFAULT = ['q', 'e'] as const satisfies readonly WorldChatKind[];
+
+/** Trystero's action-name cap, which the world keeps so a name means the same on both transports. */
+export const WORLD_ACTION_NAME_MAX_BYTES = 12;
+
+/** Payload bounds. Presence is the widest record (~30 keys); these leave room without leaving it open. */
+export const WORLD_PAYLOAD_LIMITS = {
+    maxKeys: 64,
+    maxKeyChars: 32,
+    maxStringChars: 512,
+} as const;
+
+/** An action name: a short identifier, at most 12 UTF-8 bytes. */
+export const WorldActionNameSchema = z
+    .string()
+    .regex(/^[A-Za-z][A-Za-z0-9]*$/)
+    .refine(name => utf8(name).length <= WORLD_ACTION_NAME_MAX_BYTES, {
+        message: `action names are at most ${WORLD_ACTION_NAME_MAX_BYTES} bytes`,
+    });
+
+/** A connection's peer id, assigned by the server in `welcome`. Never an account id (doc 50 §8). */
+export const WorldPeerIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
+export type WorldPeerId = z.infer<typeof WorldPeerIdSchema>;
+
+/** A world id as the directory lists it. `'auto'` is reserved by `hello.world`. */
+export const WorldIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
+
+/**
+ * A payload `d`: a flat record of strings and finite numbers — the same
+ * index-signature rule presence and chat already follow — bounded in keys and
+ * length. No nesting, no booleans (flags ride as 0/1), no arrays.
+ */
+export const WorldPayloadSchema = z
+    .record(
+        z.string().min(1).max(WORLD_PAYLOAD_LIMITS.maxKeyChars),
+        z.union([z.string().max(WORLD_PAYLOAD_LIMITS.maxStringChars), z.number()]),
+    )
+    .refine(d => Object.keys(d).length <= WORLD_PAYLOAD_LIMITS.maxKeys, {
+        message: `a payload has at most ${WORLD_PAYLOAD_LIMITS.maxKeys} keys`,
+    });
+export type WorldPayload = z.infer<typeof WorldPayloadSchema>;
+
+// ── Client → server ──────────────────────────────────────────────────────────
+
+/**
+ * Opens (or resumes) a session. Exactly one of `ticket` (api-time's 60 s world
+ * ticket, doc 50 §8) or `resume` (the token from an earlier `welcome`). `v` is
+ * any positive integer, not the literal, so the server can answer a mismatch
+ * with `refuse{version}` instead of a malformed-frame strike.
+ */
+export const WorldHelloFrameSchema = z
+    .object({
+        t: z.literal('hello'),
+        v: z.number().int().positive(),
+        ticket: z.string().min(1).max(2048).optional(),
+        resume: z.string().min(1).max(2048).optional(),
+        world: z.union([z.literal('auto'), WorldIdSchema]),
+        build: z.string().min(1).max(64),
+    })
+    .refine(hello => (hello.ticket === undefined) !== (hello.resume === undefined), {
+        message: 'hello carries exactly one of ticket or resume',
+    });
+
+/** The sender's presence location changed. `null` is `dungeon`/`plot`: no room at all. */
+export const WorldRoomFrameSchema = z.object({
+    t: z.literal('room'),
+    key: WorldRoomKeySchema.nullable(),
+});
+
+/** A presence update: the changed keys, or the whole record with `full: 1` (the 3 s heartbeat). */
+export const WorldStateFrameSchema = z.object({
+    t: z.literal('state'),
+    a: z.literal('presence'),
+    d: WorldPayloadSchema,
+    full: z.literal(1).optional(),
+});
+
+/** A message to the sender's room, or to one peer in it with `to`. */
+export const WorldClientMsgFrameSchema = z.object({
+    t: z.literal('msg'),
+    a: WorldActionNameSchema,
+    d: WorldPayloadSchema,
+    to: WorldPeerIdSchema.optional(),
+});
+
+export const WorldClientFrameSchema = z.discriminatedUnion('t', [
+    WorldHelloFrameSchema,
+    WorldRoomFrameSchema,
+    WorldStateFrameSchema,
+    WorldClientMsgFrameSchema,
+]);
+export type WorldClientFrame = z.infer<typeof WorldClientFrameSchema>;
+
+// ── Server → client ──────────────────────────────────────────────────────────
+
+/** The session is open. `self` is this connection's peer id; `resume` is valid for 10 min. */
+export const WorldWelcomeFrameSchema = z.object({
+    t: z.literal('welcome'),
+    self: WorldPeerIdSchema,
+    world: z.object({
+        id: WorldIdSchema,
+        name: z.string().min(1).max(32),
+        capacity: z.number().int().positive().max(WORLD_CAPACITY_MAX),
+    }),
+    resume: z.string().min(1).max(2048),
+});
+
+export const WorldRefuseReasonSchema = z.enum(['auth', 'full', 'closed', 'version', 'banned']);
+export type WorldRefuseReason = z.infer<typeof WorldRefuseReasonSchema>;
+
+/** `hello` was not accepted; the socket closes after it. */
+export const WorldRefuseFrameSchema = z.object({
+    t: z.literal('refuse'),
+    reason: WorldRefuseReasonSchema,
+});
+
+/**
+ * Room membership. After a `room` frame the server sends the new room's full
+ * records once (`join`, with everyone from the old room in `leave`); after
+ * that, a single arrival or departure. `room` is `null` when the player has
+ * gone to no room, which is a `leave` of everyone and nothing else.
+ */
+export const WorldPeersFrameSchema = z.object({
+    t: z.literal('peers'),
+    room: WorldRoomKeySchema.nullable(),
+    join: z
+        .array(z.object({ id: WorldPeerIdSchema, d: WorldPayloadSchema }))
+        .max(WORLD_CAPACITY_MAX),
+    leave: z.array(WorldPeerIdSchema).max(WORLD_CAPACITY_MAX),
+});
+
+/** One coalesced presence tick: each peer's changed keys since the last tick. */
+export const WorldTickFrameSchema = z.object({
+    t: z.literal('tick'),
+    s: z
+        .record(WorldPeerIdSchema, WorldPayloadSchema)
+        .refine(s => Object.keys(s).length <= WORLD_CAPACITY_MAX, {
+            message: `a tick names at most ${WORLD_CAPACITY_MAX} peers`,
+        }),
+});
+
+/** A relayed message, stamped by the server with its sender. */
+export const WorldServerMsgFrameSchema = z.object({
+    t: z.literal('msg'),
+    a: WorldActionNameSchema,
+    d: WorldPayloadSchema,
+    from: WorldPeerIdSchema,
+});
+
+export const WorldByeReasonSchema = z.enum(['restart', 'moved', 'abuse', 'idle']);
+export type WorldByeReason = z.infer<typeof WorldByeReasonSchema>;
+
+/** The server is ending the session. `restart` means reconnect with `resume`; `moved` means another tab took over. */
+export const WorldByeFrameSchema = z.object({
+    t: z.literal('bye'),
+    reason: WorldByeReasonSchema,
+});
+
+export const WorldServerFrameSchema = z.discriminatedUnion('t', [
+    WorldWelcomeFrameSchema,
+    WorldRefuseFrameSchema,
+    WorldPeersFrameSchema,
+    WorldTickFrameSchema,
+    WorldServerMsgFrameSchema,
+    WorldByeFrameSchema,
+]);
+export type WorldServerFrame = z.infer<typeof WorldServerFrameSchema>;
+
+/**
+ * Decode one client→server text frame, or `null` for anything the server
+ * should drop with a strike: over `WORLD_MAX_FRAME_BYTES`, not JSON, or not a
+ * frame. The byte check comes first so an oversized frame is never parsed.
+ */
+export function parseWorldClientFrame(text: string): WorldClientFrame | null {
+    if (utf8(text).length > WORLD_MAX_FRAME_BYTES) return null;
+    const result = WorldClientFrameSchema.safeParse(parseJson(text));
+    return result.success ? result.data : null;
+}
+
+/** Decode one server→client text frame, or `null` if it is not one. */
+export function parseWorldServerFrame(text: string): WorldServerFrame | null {
+    const result = WorldServerFrameSchema.safeParse(parseJson(text));
+    return result.success ? result.data : null;
+}
+
+function parseJson(text: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return undefined;
+    }
+}
+
+// ── Auth and directory ───────────────────────────────────────────────────────
+
+/**
+ * The claims of api-time's world ticket (doc 50 §8): an HS256 JWT signed with
+ * `PMD_WORLD_TICKET_SECRET`, never `JWT_ACCESS_SECRET`. `alias` is the
+ * player's pseudonym, which the server writes over `presence.name` (doc 50 §9);
+ * `sub` never leaves the world server.
+ */
+export const WorldTicketClaimsSchema = z
+    .object({
+        sub: z.string().min(1).max(64),
+        alias: z.string().min(1).max(64),
+        aud: z.literal('pmd-world'),
+        iat: z.number().int().nonnegative(),
+        exp: z.number().int().nonnegative(),
+    })
+    .refine(claims => claims.exp > claims.iat, { message: 'exp must be after iat' });
+export type WorldTicketClaims = z.infer<typeof WorldTicketClaimsSchema>;
+
+/** One row of the public `GET /worlds` (doc 50 §4): "Zosma 23/50". */
+export const WorldDirectoryEntrySchema = z.object({
+    id: WorldIdSchema,
+    name: z.string().min(1).max(32),
+    population: z.number().int().nonnegative(),
+    capacity: z.number().int().positive().max(WORLD_CAPACITY_MAX),
+    open: z.boolean(),
+});
+export type WorldDirectoryEntry = z.infer<typeof WorldDirectoryEntrySchema>;
+
+/** The whole `GET /worlds` body. */
+export const WorldDirectorySchema = z.array(WorldDirectoryEntrySchema);
+export type WorldDirectory = z.infer<typeof WorldDirectorySchema>;
