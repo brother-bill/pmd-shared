@@ -9,8 +9,10 @@ import { utf8 } from './canonical-json';
  * both ends.
  *
  * The relay simulates nothing (doc 50 §6). It reads the envelope — kind,
- * action, target, room — and for two actions one field each (`name` on
- * `presence`, `k` on `chat`). Everything inside `d` is opaque to it: a bounded
+ * action, target, room — and a few payload fields: `name` and `pt` on
+ * `presence` (it stamps the one and copies the other into the roster), `k` on
+ * `chat`, and the key set of a `presence` record, which it projects onto
+ * `WORLD_PRESENCE_KEYS`. Everything else inside `d` is opaque to it: a bounded
  * record of scalars, validated for *content* by the receiving client's
  * unchanged `parse*` exactly as over P2P. So this file bounds `d` and says
  * nothing about what is in it; it must not grow a presence or chat schema.
@@ -21,7 +23,12 @@ import { utf8 } from './canonical-json';
  * answers the old `hello` with `refuse{version}` (doc 50 §12).
  */
 
-/** `hello.v`. A mismatch is `refuse{version}`, which the client shows as "Update to join Zosma". */
+/**
+ * `hello.v`. A mismatch is `refuse{version}`, which the client shows as "Update to join Zosma".
+ *
+ * Still 1 after #1114's party additions: they are all optional or new, and no
+ * world client had shipped when they landed (prod `worldUrl` was unset).
+ */
 export const WORLD_PROTOCOL_VERSION = 1;
 
 /** Players per world (doc 50 §4) — the server's `WORLD_CAPACITY` default. */
@@ -66,6 +73,48 @@ export const WorldRoomKeySchema = z.enum(WORLD_PUBLIC_ROOMS);
 export type WorldRoomKey = z.infer<typeof WorldRoomKeySchema>;
 
 /**
+ * An away marker (doc 50 §5.1, #1114): the dungeon id a peer in no room is
+ * running, e.g. `tiny-woods`, which the roster reads as "away — Tiny Woods".
+ */
+export const WORLD_AWAY_RE = /^[a-z0-9_-]{1,40}$/;
+export const WorldAwaySchema = z.string().regex(WORLD_AWAY_RE);
+
+/**
+ * A party tag (doc 50 §7a.3, #1114): three hex digits, 12 bits of a hash of
+ * the party code. Cosmetic, and too short to walk back to a joinable code;
+ * nothing reads it for membership. The server reads it off presence only to
+ * copy it into the roster.
+ */
+export const WORLD_PARTY_TAG_RE = /^[0-9a-f]{3}$/;
+export const WorldPartyTagSchema = z.string().regex(WORLD_PARTY_TAG_RE);
+
+/**
+ * The presence projection (doc 50 §6, #1114): the only keys a world `state`
+ * frame may carry. The world gets a *town* record, never the party one, so
+ * party-only fields (`floor`, `hp`, `st`/`stg`, `atk`…`spd`, `rc`,
+ * `homeOwner`, `homeRoom`) never reach strangers. The client sends only these
+ * and fills the rest with `parsePresence`'s defaults on receive; the server
+ * drops any other key.
+ */
+export const WORLD_PRESENCE_KEYS = [
+    'name',
+    'species',
+    'badge',
+    'rankTier',
+    'accessories',
+    'location',
+    'x',
+    'y',
+    'dir',
+    'mv',
+    'inCutscene',
+    'fs',
+    'vf',
+    'pt',
+] as const;
+export type WorldPresenceKey = (typeof WORLD_PRESENCE_KEYS)[number];
+
+/**
  * How the relay treats an action (doc 50 §5.2).
  *
  *  - `state` — latest wins per sender. Clients send changed keys (plus a full
@@ -77,24 +126,43 @@ export const WorldRelayKindSchema = z.enum(['state', 'msg']);
 export type WorldRelayKind = z.infer<typeof WorldRelayKindSchema>;
 
 /**
- * The allow-list, and the phase gate (doc 50 §6): per phase, which of
- * `PartySessionService`'s actions may ride the world, and as which kind.
- * Anything else is dropped client-side by `WorldRoom` and, if it arrives
- * anyway, dropped by the server with a strike — so party-only traffic
- * (`runStart`, `intent`, `tblIntent`, `whereReq`, …) never leaves a browser in
- * world mode. `rttProbe`/`rttReply` are O(n²) among 50 and stay off; the
- * world's RTT is the socket's own ping.
+ * One allow-listed action: its relay kind and, for `targeted` ones, the rule
+ * that it only ever goes to one peer. A targeted action sent without `to`,
+ * or with a `to` outside the sender's world, is dropped with a strike, so
+ * what it carries can never be broadcast, even by a modified client. Its
+ * `to` may be anywhere in the sender's world, not just their room: the world
+ * roster, where it starts, is world-wide.
+ */
+export interface WorldActionSpec {
+    readonly kind: WorldRelayKind;
+    readonly targeted?: true;
+}
+
+/**
+ * The allow-list, and the phase gate (doc 50 §6): per phase, which actions may
+ * ride the world, and how. Anything else is dropped client-side by `WorldRoom`
+ * and, if it arrives anyway, dropped by the server with a strike — so
+ * party-only traffic (`runStart`, `intent`, `tblIntent`, `whereReq`, …) never
+ * leaves a browser in world mode. `rttProbe`/`rttReply` are O(n²) among 50 and
+ * stay off; the world's RTT is the socket's own ping.
  *
- * Names are real `PartySessionService` action names and so obey Trystero's
- * 12-byte cap; pmd-online's `world-contract.spec.ts` pins both facts.
+ * `presence`, `chat` and `emote` are real `PartySessionService` action names.
+ * `pInvite` / `pInviteRe` (#1114, doc 50 §7a.2) exist only on the world: the
+ * party invite (`{ c: <share code>, v: 1 }`) and its answer (`{ r: 'accept' |
+ * 'decline' | 'busy' | 'full' }`). Their payloads are opaque here like every
+ * other; the receiving client parses them in pmd-online's `parse.ts`. Every
+ * name obeys Trystero's 12-byte cap, so it means the same on both transports;
+ * pmd-online's `world-contract.spec.ts` pins these facts.
  */
 export const WORLD_ACTIONS = {
     1: {
-        presence: 'state',
-        chat: 'msg',
-        emote: 'msg',
+        presence: { kind: 'state' },
+        chat: { kind: 'msg' },
+        emote: { kind: 'msg' },
+        pInvite: { kind: 'msg', targeted: true },
+        pInviteRe: { kind: 'msg', targeted: true },
     },
-} as const satisfies Record<number, Record<string, WorldRelayKind>>;
+} as const satisfies Record<number, Record<string, WorldActionSpec>>;
 export type WorldPhase = keyof typeof WORLD_ACTIONS;
 
 /**
@@ -173,10 +241,17 @@ export const WorldHelloFrameSchema = z
         message: 'hello carries exactly one of ticket or resume',
     });
 
-/** The sender's presence location changed. `null` is `dungeon`/`plot`: no room at all. */
+/**
+ * The sender's presence location changed. `null` is `dungeon`/`plot`: no room
+ * at all. With `key: null`, `away` is the dungeon being run (§5.1, #1114): the
+ * peer stays in the world roster as away, keeps its seat and is never
+ * idle-kicked. A plot sends no `away` and reads as "at home". `away` means
+ * nothing beside a room key, and the server ignores it there.
+ */
 export const WorldRoomFrameSchema = z.object({
     t: z.literal('room'),
     key: WorldRoomKeySchema.nullable(),
+    away: WorldAwaySchema.optional(),
 });
 
 /** A presence update: the changed keys, or the whole record with `full: 1` (the 3 s heartbeat). */
@@ -259,10 +334,41 @@ export const WorldServerMsgFrameSchema = z.object({
     from: WorldPeerIdSchema,
 });
 
+/**
+ * The world roster (§7a.2, #1114): everyone in this world, whichever room they
+ * are in. World-wide, not per room. A `full: 1` snapshot follows `welcome`;
+ * after that, deltas coalesced onto the tick: `set` adds or replaces whole
+ * entries, `drop` removes peers who left the world. `room: null` is a peer in
+ * no room — away in a dungeon when it has `away`, at home when it has not.
+ * `pt` is the party tag from the peer's world presence, absent when solo.
+ * `alias` is the pseudonym (§9); an account id never appears here.
+ */
+export const WorldRosterEntrySchema = z.object({
+    id: WorldPeerIdSchema,
+    alias: z.string().min(1).max(64),
+    room: WorldRoomKeySchema.nullable(),
+    away: WorldAwaySchema.optional(),
+    pt: WorldPartyTagSchema.optional(),
+});
+export type WorldRosterEntry = z.infer<typeof WorldRosterEntrySchema>;
+
+export const WorldRosterFrameSchema = z.object({
+    t: z.literal('roster'),
+    full: z.literal(1).optional(),
+    set: z.array(WorldRosterEntrySchema).max(WORLD_CAPACITY_MAX),
+    drop: z.array(WorldPeerIdSchema).max(WORLD_CAPACITY_MAX),
+});
+
 export const WorldByeReasonSchema = z.enum(['restart', 'moved', 'abuse', 'idle']);
 export type WorldByeReason = z.infer<typeof WorldByeReasonSchema>;
 
-/** The server is ending the session. `restart` means reconnect with `resume`; `moved` means another tab took over. */
+/**
+ * The server is ending the session. `restart` means reconnect with `resume`;
+ * `moved` means another tab took over. `idle` is only ever sent to a peer in a
+ * public room: an away peer (`room { key: null, away }`) is never idle-kicked,
+ * because a run can last an hour and its party must find its seats on return
+ * (§5.1, #1114).
+ */
 export const WorldByeFrameSchema = z.object({
     t: z.literal('bye'),
     reason: WorldByeReasonSchema,
@@ -274,6 +380,7 @@ export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldPeersFrameSchema,
     WorldTickFrameSchema,
     WorldServerMsgFrameSchema,
+    WorldRosterFrameSchema,
     WorldByeFrameSchema,
 ]);
 export type WorldServerFrame = z.infer<typeof WorldServerFrameSchema>;
