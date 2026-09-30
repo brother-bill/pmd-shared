@@ -110,6 +110,8 @@ export const WORLD_PRESENCE_KEYS = [
     'inCutscene',
     'fs',
     'vf',
+    // The leader's coat (0/1): a stranger's shiny is as public as its species.
+    'shiny',
     'pt',
 ] as const;
 export type WorldPresenceKey = (typeof WORLD_PRESENCE_KEYS)[number];
