@@ -437,3 +437,8 @@ export type {
     WorldServerFrame,
     WorldTicketClaims,
 } from './world';
+
+// Short-lived TURN credentials for the client's P2P sessions (pmd-online
+// doc 52 §2.4, #1230).
+export { TURN_UNCONFIGURED_CODE, TurnCredentialsSchema } from './turn';
+export type { TurnCredentials } from './turn';
