@@ -136,6 +136,8 @@ export const CaptureShotSchema = z
     .strictObject({
         id: shotId,
         setup: CaptureSetupSchema,
+        // Travel and staging happen before the take and have no take-time budget.
+        prepare: z.array(CaptureActionSchema).max(CAPTURE_LIMITS.actions).readonly().optional(),
         actions: z.array(CaptureActionSchema).max(CAPTURE_LIMITS.actions).default([]).readonly(),
         capture: CaptureSchema,
     })
