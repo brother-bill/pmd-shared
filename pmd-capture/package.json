@@ -1,0 +1,35 @@
+{
+    "name": "@singularity/pmd-capture",
+    "version": "0.0.1",
+    "private": true,
+    "description": "Capture recipe validation and shared PMD browser automation",
+    "main": "dist/index.js",
+    "types": "dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./automation": {
+            "types": "./dist/automation/index.d.ts",
+            "default": "./dist/automation/index.js"
+        }
+    },
+    "scripts": {
+        "lint": "eslint .",
+        "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.spec.json",
+        "test": "pnpm run build && tsc -p tsconfig.spec.json && node --test .test-dist/test/*.spec.js",
+        "build": "tsc -p tsconfig.json",
+        "clean": "rm -rf dist .test-dist"
+    },
+    "dependencies": {
+        "playwright": "^1.60.0",
+        "zod": "^4.0.0"
+    },
+    "devDependencies": {
+        "@types/node": "^22.0.0",
+        "eslint": "^9.8.0",
+        "typescript": "^5.9.3",
+        "typescript-eslint": "8.47.0"
+    }
+}
