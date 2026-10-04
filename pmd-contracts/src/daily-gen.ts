@@ -12,10 +12,13 @@ import { hashString, mulberry32, pick } from './rng';
  * day key, both sides must produce byte-identical content. Never introduce
  * Date.now()/locale calls in here; the date always arrives as an argument.
  *
- * The day is anchored to UTC, deliberately: it matches the daily board
- * ("boards reset at 00:00 UTC") and the ISO-week math of the weekly raid, so
- * every daily surface in the game rolls over at the same instant for every
- * player, regardless of the device's clock or timezone.
+ * Every generator here takes a day KEY, a calendar-date label, never an
+ * instant. Which key is "today" is game-day.ts's question: one game day for
+ * everything, starting 02:00 America/New_York (owner 2026-10-04), so every
+ * daily surface in the game rolls over at the same instant for every player,
+ * regardless of the device's clock or timezone. (Until then it was 00:00 UTC,
+ * which `utcDayKey` below still computes for the servers and clients that
+ * have not moved yet.)
  *
  * What is NOT here: the coin flip's win/lose outcome. Everything in this lib
  * is public and reproducible, so a deterministic flip would be a flip the
@@ -25,7 +28,13 @@ import { hashString, mulberry32, pick } from './rng';
  * advertise it offline.
  */
 
-/** UTC day key for an instant, e.g. `2026-09-08`. Days flip at 00:00 UTC. */
+/**
+ * UTC day key for an instant, e.g. `2026-09-08`. Days flip at 00:00 UTC.
+ *
+ * @deprecated The game day starts at 02:00 New York time (owner 2026-10-04):
+ * use `gameDayKey` from game-day.ts. Kept only while api-time and pmd-online
+ * still import it.
+ */
 export function utcDayKey(date: Date): string {
     return date.toISOString().slice(0, 10);
 }
@@ -37,13 +46,13 @@ export function utcDayKey(date: Date): string {
 export function parseDayKey(dayKey: string): Date | null {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return null;
     const date = new Date(`${dayKey}T00:00:00.000Z`);
-    if (Number.isNaN(date.getTime()) || utcDayKey(date) !== dayKey) return null;
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== dayKey) return null;
     return date;
 }
 
 // ── hub visitor ─────────────────────────────────────────────────────────────
 
-/** The special Pokémon hanging around the hub for one UTC day. */
+/** The special Pokémon hanging around the hub for one game day. */
 export interface HubVisitor {
     species: string;
     dexNo: number;
@@ -151,13 +160,22 @@ export function coinPrizeForDayKey(dayKey: string): CoinFlipPrize | null {
 
 /** GET /pmd/daily — the live day, resolved against the SERVER clock. */
 export const DailyResponseSchema = z.object({
-    /** UTC day, e.g. `2026-09-08`. */
+    /**
+     * The server's day, e.g. `2026-09-08`: the game day (`gameDayKey`) when
+     * `dayRule` is 1, the UTC day from an older server that omits it.
+     */
     dayKey: z.string(),
     /** Server time that produced it, so a client can measure its own skew. */
     serverTime: z.string(),
     visitor: HubVisitorSchema,
     /** What today's coin-flip winners receive. */
     coinPrize: CoinFlipPrizeSchema,
+    /**
+     * `1` when `dayKey` is a game day (02:00 New York boundary); absent from
+     * an older UTC server. Optional so both parse. The value is
+     * `GAME_DAY_RULE.version`.
+     */
+    dayRule: z.literal(1).optional(),
 });
 
 export type DailyResponse = z.infer<typeof DailyResponseSchema>;
@@ -170,7 +188,10 @@ export const ClaimDailyRequestSchema = z.object({
 export type ClaimDailyRequest = z.infer<typeof ClaimDailyRequestSchema>;
 
 export const ClaimDailyResponseSchema = z.object({
-    /** The UTC day the claim landed on, per the server's clock. */
+    /**
+     * The day the claim landed on, per the server's clock: the same day rule
+     * as the server's `DailyResponse.dayKey`.
+     */
     dayKey: z.string(),
     kind: DailyClaimKindSchema,
     won: z.boolean(),

@@ -59,8 +59,19 @@ export type {
     HubVisitor,
 } from './daily-gen';
 
-// The OTHER day boundary: device-local, for pacing caps only. day-key.ts
-// states the rule for choosing between the two.
+// The game day (owner 2026-10-04): ONE boundary for shared content and pacing
+// caps alike, 02:00 America/New_York. game-day.ts states the rule.
+export {
+    GAME_DAY_RULE,
+    gameCivilMinutes,
+    gameDayKey,
+    gameWeekKey,
+    healGameDayStamp,
+    nextGameDayRollover,
+} from './game-day';
+
+// Deprecated: the device-local boundary pacing caps used before the game day.
+// Kept while api-time and pmd-online still import it.
 export { healDayKey, localDayKey } from './day-key';
 
 export {

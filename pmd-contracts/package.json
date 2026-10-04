@@ -13,7 +13,9 @@
     },
     "scripts": {
         "build": "tsc --project tsconfig.json",
-        "clean": "rm -rf dist"
+        "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.spec.json",
+        "test": "tsc -p tsconfig.spec.json && node --test .test-dist/test/*.spec.js",
+        "clean": "rm -rf dist .test-dist"
     },
     "dependencies": {
         "zod": "^4.0.0"

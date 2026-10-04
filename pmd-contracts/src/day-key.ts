@@ -1,24 +1,21 @@
 /**
- * The two day boundaries this game has, and the one rule for choosing
- * between them.
+ * One day boundary for everything: the game day, 02:00 America/New_York
+ * (owner decision 2026-10-04, #1453). `gameDayKey` in game-day.ts is THE
+ * day — for shared content and pacing caps alike — and `healGameDayStamp`
+ * is the heal for a stored cap stamp.
  *
- * - **UTC — `utcDayKey` (daily-gen.ts). SHARED CONTENT.** The daily board,
- *   the hub visitor, the coin-flip prize, the pond's contest species. Every
- *   client and api-time has to name the same day at the same instant or the
- *   content diverges, so these can never read a device clock.
- * - **Local — `localDayKey` (here). PACING CAPS.** The dojo's ticket earn
- *   cap, the Play Yard's, the pond's. A cap exists to pace ONE player, and
- *   "today" for a player is their own calendar day: a cap that rolls over at
- *   17:00 is a cap the player cannot explain (doc 25 §5 sells "one ledger,
- *   one cap" in so many words).
+ * This file is what is left of the two boundaries that came before it, kept
+ * only because api-time and pmd-online are separate repositories that still
+ * import these helpers:
  *
- * Before this module the split was made per ticket rather than per purpose —
- * the yard and the pond stamped UTC while the dojo and sparring stamped
- * local, so one save carried two clocks and a player west of UTC collected a
- * second full allowance hours early, every day. Everything that caps a
- * player now stamps `localDayKey`; everything that generates shared content
- * still stamps `utcDayKey`. A ledger field's doc comment says which, and
- * there is no third answer.
+ * - UTC, `utcDayKey` (daily-gen.ts), which keyed the shared content;
+ * - device-local, `localDayKey` (here), which keyed the pacing caps, so a cap
+ *   rolled at the player's own midnight.
+ *
+ * Two boundaries meant one save carried two clocks, and a ticket had to pick
+ * between them per purpose. One boundary, fixed to a zone rather than to the
+ * device, removes that choice: a cap and the content it paces now roll at
+ * the same instant for every player. Do not stamp anything new with these.
  */
 
 /**
@@ -28,6 +25,9 @@
  * seed generated content with this, or two clients in different time zones
  * generate different days. Total and offline-safe — it reads the clock it
  * was handed and cannot throw or block.
+ *
+ * @deprecated Stamp pacing caps with `gameDayKey` from game-day.ts: one game
+ * day for everything (owner 2026-10-04).
  */
 export function localDayKey(at: Date = new Date()): string {
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -59,6 +59,10 @@ export function localDayKey(at: Date = new Date()): string {
  *   save — and the alternative, accepting a stale-looking stamp as today,
  *   would collide with a genuine yesterday stamp and cap that player
  *   permanently. Bounded and one-way is the right trade.
+ *
+ * @deprecated Use `healGameDayStamp(stored, gameDayKey(at))` from
+ * game-day.ts: the same clamp, against the game day rather than a device
+ * clock.
  */
 export function healDayKey(stored: string | undefined, at: Date = new Date()): string | undefined {
     if (!stored) return stored;

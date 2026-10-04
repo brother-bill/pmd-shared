@@ -44,6 +44,12 @@ export const RaidResponseSchema = z.object({
     serverTime: z.string(),
     raid: RaidWeekSchema,
     floors: z.number().int().positive(),
+    /**
+     * `1` when `weekKey` is the game week (`gameWeekKey`, rolling Monday 02:00
+     * New York); absent from an older server that still keys the UTC week.
+     * Optional so both parse. The value is `GAME_DAY_RULE.version`.
+     */
+    dayRule: z.literal(1).optional(),
 });
 
 export type RaidResponse = z.infer<typeof RaidResponseSchema>;
@@ -74,11 +80,12 @@ export const RAID_SCHEDULE: readonly RaidWeek[] = [
 const MS_PER_DAY = 86_400_000;
 
 /**
- * ISO-8601 week number and week-numbering year, in UTC.
+ * ISO-8601 week number and week-numbering year of a date's UTC calendar day.
  *
- * UTC deliberately: party members in different timezones must agree on which
- * raid is live, and a local-time week boundary would put two players on
- * different bosses for up to a day.
+ * Read in UTC so the answer never depends on the device's zone: party members
+ * in different timezones must agree on which raid is live. `gameWeekKey`
+ * hands it the UTC midnight its game day's key names (`parseDayKey`), so the
+ * week the calendar date falls in is the week returned.
  */
 function isoWeek(date: Date): { year: number; week: number } {
     // Shift to the Thursday of this week — ISO weeks are numbered by the year
@@ -96,10 +103,25 @@ function isoWeek(date: Date): { year: number; week: number } {
     return { year, week };
 }
 
-/** Stable identifier for a raid week, e.g. `2026-W31`. */
-export function raidWeekKey(date: Date): string {
+/**
+ * `YYYY-Www` for the UTC calendar day of `date`. Not exported from the
+ * package: game-day.ts's `gameWeekKey` is the public way in.
+ */
+export function isoWeekKey(date: Date): string {
     const { year, week } = isoWeek(date);
     return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+/**
+ * Stable identifier for a raid week, e.g. `2026-W31`, with the week rolling
+ * at Monday 00:00 UTC.
+ *
+ * @deprecated The game week rolls on Monday at 02:00 New York time (owner
+ * 2026-10-04): use `gameWeekKey` from game-day.ts. Kept only while api-time
+ * and pmd-online still import it.
+ */
+export function raidWeekKey(date: Date): string {
+    return isoWeekKey(date);
 }
 
 /** Parse a `YYYY-Www` key back to its rotation index (invalid → null). */
@@ -120,7 +142,11 @@ function rotationIndex(year: number, week: number): number {
     return (year * 53 + week) % RAID_SCHEDULE.length;
 }
 
-/** The legendary headlining the week containing `date`. */
+/**
+ * The legendary headlining the UTC week containing `date`.
+ *
+ * @deprecated Reads the UTC week. Use `raidForWeekKey(gameWeekKey(date))`.
+ */
 export function raidForWeek(date: Date): RaidWeek {
     const { year, week } = isoWeek(date);
     return RAID_SCHEDULE[rotationIndex(year, week)];
