@@ -17,6 +17,10 @@
 //   vaultEligible = !megaStone && !evolutionItem && id !== 'poke_money'
 //   band          = refBuy < 100 ? common : < 500 ? uncommon : < 2000 ? rare : unique
 //
+// Crafting materials and tools have no row at all (pmd-online doc 53 §1.4):
+// the owner ruled them off the market for good, and an absent row keeps the
+// Import stall and the board's reward pools exactly as they were.
+//
 // "Vault-eligible" is a WHITELIST OF WHAT THE SERVER ITSELF CREATES, not a
 // filter on anything a client sends — nothing enters the vault from a client
 // payload (doc 24 §2.2). Mega stones and evolution items are excluded because
@@ -690,7 +694,6 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "warp_seed": { id: "warp_seed", category: "seed", refBuy: 70, refSell: 20, vaultEligible: true, band: "common" },
     "water_gummi": { id: "water_gummi", category: "food", refBuy: 80, refSell: 20, vaultEligible: true, band: "common" },
     "water_stone": { id: "water_stone", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
-    "watering_can": { id: "watering_can", category: "held", refBuy: 400, refSell: 0, vaultEligible: false, band: "uncommon" },
     "weeds": { id: "weeds", category: "furniture", refBuy: 50, refSell: 12, vaultEligible: true, band: "common" },
     "well": { id: "well", category: "furniture", refBuy: 2400, refSell: 600, vaultEligible: true, band: "unique" },
     "window": { id: "window", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
