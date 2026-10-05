@@ -1,5 +1,5 @@
 import { TRADE_RULES } from './market-items.generated';
-import type { TradeBand } from './market-items.generated';
+import type { TradeBand, TradeRule } from './market-items.generated';
 import { pick } from './rng';
 
 /**
@@ -85,8 +85,16 @@ interface BoardRewardTuning {
  * every other respect (doc 22 §5.1) and is 80% of the eligible id space, so
  * left in it would swamp the pools and answer "rescue this Pichu" with a
  * wallpaper.
+ *
+ * `material` and `tool` are crafting items (pmd-online design doc 53 §9),
+ * excluded for the same reason: about 35 common-band ids would swamp the
+ * pools, and answer the same Pichu with a stack of sand. Today the generator
+ * keeps those rows out of `TRADE_RULES` entirely (doc 53 §1.4), so this is a
+ * no-op. It holds the line on the day that filter is deleted, because adding
+ * ids to a pool reorders it, and the pool order is part of the determinism
+ * contract between this client and api-time.
  */
-const EXCLUDED_REWARD_CATEGORIES: readonly string[] = ['furniture'];
+const EXCLUDED_REWARD_CATEGORIES: readonly string[] = ['furniture', 'material', 'tool'];
 
 /**
  * The reward pools, derived from the mirrored item registry rather than a
@@ -101,14 +109,24 @@ const EXCLUDED_REWARD_CATEGORIES: readonly string[] = ['furniture'];
  * Sorted by id: the pools are indexed by a seeded draw, so their ORDER is
  * part of the determinism contract between this client and api-time.
  */
-export const BOARD_REWARD_POOLS: Readonly<Record<TradeBand, readonly string[]>> = (() => {
+export const BOARD_REWARD_POOLS: Readonly<Record<TradeBand, readonly string[]>> =
+    buildBoardRewardPools(TRADE_RULES);
+
+/**
+ * The derivation behind `BOARD_REWARD_POOLS`, over any `TRADE_RULES`-shaped
+ * table. Exported for the spec, which feeds it rows the generated file does
+ * not hold yet.
+ */
+export function buildBoardRewardPools(
+    rules: Readonly<Record<string, TradeRule>>,
+): Readonly<Record<TradeBand, readonly string[]>> {
     const pools: Record<TradeBand, string[]> = {
         common: [],
         uncommon: [],
         rare: [],
         unique: [],
     };
-    for (const rule of Object.values(TRADE_RULES)) {
+    for (const rule of Object.values(rules)) {
         if (!rule.vaultEligible) continue;
         if (EXCLUDED_REWARD_CATEGORIES.includes(rule.category)) continue;
         pools[rule.band].push(rule.id);
@@ -117,7 +135,7 @@ export const BOARD_REWARD_POOLS: Readonly<Record<TradeBand, readonly string[]>> 
         pools[band].sort();
     }
     return Object.freeze(pools);
-})();
+}
 
 /**
  * Draws `rollBoardReward` takes off the stream, ALWAYS — the item draws
