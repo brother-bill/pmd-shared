@@ -17,9 +17,10 @@
 //   vaultEligible = !megaStone && !evolutionItem && id !== 'poke_money'
 //   band          = refBuy < 100 ? common : < 500 ? uncommon : < 2000 ? rare : unique
 //
-// Crafting materials and tools have no row at all (pmd-online doc 53 §1.4):
-// the owner ruled them off the market for good, and an absent row keeps the
-// Import stall and the board's reward pools exactly as they were.
+// Crafting materials, tools and crafted-only furniture have no row at all
+// (pmd-online doc 53 §1.4): the owner ruled them off the market for good, and
+// an absent row keeps the Import stall and the board's reward pools exactly
+// as they were.
 //
 // "Vault-eligible" is a WHITELIST OF WHAT THE SERVER ITSELF CREATES, not a
 // filter on anything a client sends — nothing enters the vault from a client
@@ -134,6 +135,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "cottage_log_stool": { id: "cottage_log_stool", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
     "cottage_mushroom_stool": { id: "cottage_mushroom_stool", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
     "craft_barrel_of_wood": { id: "craft_barrel_of_wood", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
+    "crafting_table": { id: "crafting_table", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
     "crate": { id: "crate", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
     "crystal_cluster": { id: "crystal_cluster", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
     "crystal_geode": { id: "crystal_geode", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
