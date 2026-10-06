@@ -152,9 +152,17 @@ export interface WorldActionSpec {
  * `pInvite` / `pInviteRe` (#1114, doc 50 §7a.2) exist only on the world: the
  * party invite (`{ c: <share code>, v: 1 }`) and its answer (`{ r: 'accept' |
  * 'decline' | 'busy' | 'full' }`). Their payloads are opaque here like every
- * other; the receiving client parses them in pmd-online's `parse.ts`. Every
- * name obeys Trystero's 12-byte cap, so it means the same on both transports;
- * pmd-online's `world-contract.spec.ts` pins these facts.
+ * other; the receiving client parses them in pmd-online's `parse.ts`.
+ *
+ * `rhythm` is the Stadium's one action, the party's `RHYTHM_ACTIONS.message`
+ * (the Stadium is the public `club` room). It is room-scoped, not targeted:
+ * the coordinator's state and score updates go to the room, and clock
+ * replies and hellos to one peer through `to`, which must be in the same
+ * room. The relay simulates nothing: Stadium payloads are opaque here and
+ * parsed by the client (`rhythm-protocol.ts`).
+ *
+ * Every name obeys Trystero's 12-byte cap, so it means the same on both
+ * transports; pmd-online's `world-contract.spec.ts` pins these facts.
  */
 export const WORLD_ACTIONS = {
     1: {
@@ -163,6 +171,7 @@ export const WORLD_ACTIONS = {
         emote: { kind: 'msg' },
         pInvite: { kind: 'msg', targeted: true },
         pInviteRe: { kind: 'msg', targeted: true },
+        rhythm: { kind: 'msg' },
     },
 } as const satisfies Record<number, Record<string, WorldActionSpec>>;
 export type WorldPhase = keyof typeof WORLD_ACTIONS;
