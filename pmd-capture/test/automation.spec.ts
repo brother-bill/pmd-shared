@@ -100,6 +100,183 @@ void test('closed-loop walking reaches waypoints and honors tolerance', async ()
     assert.equal(fake.state.events.length, before);
 });
 
+void test('a tighter arrival band still commands correction inside the usual axis dead zone', async () => {
+    const at = await walkTo(fake.page, { x: 2.5, y: 0 }, 'precise waypoint', 1);
+    assert.ok(Math.hypot(at.x - 2.5, at.y) <= 1);
+    assert.equal(fake.state.waits.length, 1);
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('key-up latency cannot widen arrival tolerance on a feasible corrective approach', async () => {
+    fake.state.keyUpLatencyMs = 250;
+    fake.state.serverKeyUpLatencyMs = 250;
+    const at = await walkTo(fake.page, { x: 74, y: 0 }, 'contended entrance');
+    assert.ok(Math.hypot(at.x - 74, at.y) <= 20);
+    // The fourth burst teaches a minimal step above 20px, but stops 23px away.
+    // Arrival needs the fifth, correcting burst rather than a widened band.
+    assert.equal(fake.state.waits.length, 5);
+    assert.ok(fake.state.waits[3] <= 25);
+    assert.equal(fake.state.events.at(-2), 'press:ArrowRight');
+    assert.equal(fake.state.events.at(-1), 'up:ArrowRight');
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('an impossible latency-limited approach fails within the existing progress bound', async () => {
+    fake.state.keyUpLatencyMs = 250;
+    fake.state.serverKeyUpLatencyMs = 250;
+    await assert.rejects(
+        walkTo(fake.page, { x: 65, y: 0 }, 'unreachable alignment'),
+        /no closer after 8 bursts.*unreachable alignment.*trail.*scene HubWorldScene.*clock.*input/,
+    );
+    assert.ok(Math.abs(fake.state.position!.x - 65) > 20);
+    assert.equal(fake.state.waits.length, 12);
+    assert.equal(fake.state.held.size, 0);
+    assert.equal(fake.state.events.filter(e => e.startsWith('press:')).length, 12);
+    assert.equal(fake.state.events.filter(e => e.startsWith('up:')).length, 12);
+});
+
+void test('the fixture moves both held axes before the first release and only the remaining axis afterwards', async () => {
+    fake.state.keyDownLatencyMs = 150;
+    fake.state.keyUpLatencyMs = 150;
+    await fake.page.keyboard.down('ArrowLeft');
+    await fake.page.keyboard.down('ArrowUp');
+    assert.deepEqual(fake.state.position, { x: -24, y: 0 });
+    await fake.page.waitForTimeout(20);
+    await fake.page.keyboard.up('ArrowLeft');
+    assert.deepEqual(fake.state.position, { x: -51.2, y: -27.2 });
+    await fake.page.keyboard.up('ArrowUp');
+    assert.deepEqual(fake.state.position, { x: -51.2, y: -51.2 });
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('contended diagonal correction reaches the path with a single server chord', async () => {
+    fake.state.scene = 'DistrictSouthScene';
+    fake.state.position = { x: 314, y: 373 };
+    fake.state.keyDownLatencyMs = 150;
+    fake.state.keyUpLatencyMs = 100;
+    const at = await walkTo(fake.page, { x: 252, y: 360 }, 'back onto the path');
+    assert.ok(Math.hypot(at.x - 252, at.y - 360) <= 20);
+    assert.equal(at.y, 360);
+    assert.equal(fake.state.events[0], 'press:ArrowLeft+ArrowUp');
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('contended correction aligns both axes with a trusted server chord', async () => {
+    fake.state.keyDownLatencyMs = 150;
+    fake.state.keyUpLatencyMs = 150;
+    const at = await walkTo(fake.page, { x: 74, y: 74 }, 'diagonal approach');
+    assert.ok(Math.hypot(at.x - 74, at.y - 74) <= 20);
+    assert.equal(fake.state.held.size, 0);
+    assert.equal(fake.state.events[0], 'press:ArrowRight+ArrowDown');
+    assert.equal(fake.state.waits.length, 1);
+});
+
+void test('a server chord excludes separate client round trips from its held duration', async () => {
+    fake.state.keyDownLatencyMs = 150;
+    fake.state.keyUpLatencyMs = 150;
+    await fake.page.keyboard.press('ArrowLeft+ArrowUp', { delay: 20 });
+    assert.deepEqual(fake.state.position, { x: -3.2, y: -3.2 });
+    assert.deepEqual(fake.state.events, ['press:ArrowLeft+ArrowUp']);
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('minor-axis steering opens a narrow corridor while the major axis is still far away', async () => {
+    fake.state.position = { x: 513, y: 300 };
+    fake.state.corridor = true;
+    fake.state.keyDownLatencyMs = 150;
+    fake.state.keyUpLatencyMs = 100;
+    const at = await walkRoute(fake.page, [
+        { point: { x: 524, y: 300 }, label: 'align with the road' },
+        { point: { x: 524, y: 620 }, label: 'mouth of the road' },
+    ]);
+    assert.ok(Math.hypot(at.x - 524, at.y - 620) <= 20);
+    assert.equal(at.x, 524);
+    assert.equal(fake.state.events[0], 'press:ArrowRight+ArrowDown');
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('collision fixture ignores held non-directional keys when moving the body', async () => {
+    await fake.page.keyboard.down('KeyE');
+    await fake.page.keyboard.press('ArrowRight', { delay: 100 });
+    assert.deepEqual(fake.state.position, { x: 16, y: 0 });
+    await fake.page.keyboard.up('KeyE');
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('rectangle collision uses the 16px feet box and permits motion along a touching edge', async () => {
+    fake.state.position = { x: 736, y: 286 };
+    fake.state.obstacles = [{ x: 744, y: 272, width: 56, height: 16 }];
+    await fake.page.keyboard.press('ArrowRight', { delay: 100 });
+    assert.deepEqual(fake.state.position, { x: 736, y: 286 });
+    await fake.page.keyboard.press('ArrowDown', { delay: 12.5 });
+    assert.deepEqual(fake.state.position, { x: 736, y: 288 });
+    await fake.page.keyboard.press('ArrowRight', { delay: 100 });
+    assert.deepEqual(fake.state.position, { x: 752, y: 288 });
+    // Sweep a long hold into the rectangle rather than tunnelling through it.
+    fake.state.position = { x: 700, y: 286 };
+    await fake.page.keyboard.press('ArrowRight', { delay: 1000 });
+    assert.deepEqual(fake.state.position, { x: 736, y: 286 });
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('a blocked counter approach corrects its nonzero dead-zone y offset before moving east', async () => {
+    fake.state.position = { x: 736, y: 286 };
+    fake.state.obstacles = [{ x: 744, y: 272, width: 56, height: 16 }];
+    const at = await walkTo(fake.page, { x: 773, y: 288 }, 'counter front', 24);
+    assert.ok(Math.hypot(at.x - 773, at.y - 288) <= 24);
+    assert.ok(at.y >= 288);
+    assert.deepEqual(fake.state.events.slice(0, 4), [
+        'press:ArrowRight', 'up:ArrowRight', 'press:ArrowDown', 'up:ArrowDown',
+    ]);
+    assert.equal(fake.state.waits.length, 3);
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('a mirrored blocked approach corrects its dead-zone y offset before moving west', async () => {
+    fake.state.position = { x: 808, y: 286 };
+    fake.state.obstacles = [{ x: 744, y: 272, width: 56, height: 16 }];
+    const at = await walkTo(fake.page, { x: 771, y: 288 }, 'mirrored counter front', 24);
+    assert.ok(Math.hypot(at.x - 771, at.y - 288) <= 24);
+    assert.ok(at.y >= 288);
+    assert.deepEqual(fake.state.events.slice(0, 4), [
+        'press:ArrowLeft', 'up:ArrowLeft', 'press:ArrowDown', 'up:ArrowDown',
+    ]);
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('a blocked vertical approach corrects its nonzero dead-zone x offset', async () => {
+    fake.state.position = { x: 284, y: 736 };
+    fake.state.obstacles = [{ x: 262, y: 752, width: 16, height: 56 }];
+    const at = await walkTo(fake.page, { x: 286, y: 773 }, 'vertical edge', 24);
+    assert.ok(Math.hypot(at.x - 286, at.y - 773) <= 24);
+    assert.ok(at.x >= 286);
+    assert.deepEqual(fake.state.events.slice(0, 4), [
+        'press:ArrowDown', 'up:ArrowDown', 'press:ArrowRight', 'up:ArrowRight',
+    ]);
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('dead-zone correction cannot turn an impossible rectangle approach into arrival', async () => {
+    fake.state.position = { x: 736, y: 286 };
+    fake.state.obstacles = [{ x: 744, y: 272, width: 56, height: 100 }];
+    await assert.rejects(
+        walkTo(fake.page, { x: 773, y: 288 }, 'solid wall', 24),
+        /no closer after 8 bursts.*solid wall.*trail.*scene HubWorldScene.*clock.*input/,
+    );
+    assert.ok(Math.hypot(fake.state.position!.x - 773, fake.state.position!.y - 288) > 24);
+    assert.equal(fake.state.waits.length, 7);
+    assert.equal(fake.state.held.size, 0);
+});
+
+void test('slow-host walking keeps progressing with longer commanded holds', async () => {
+    fake.state.walkPxPerMs = 0.03;
+    const at = await walkTo(fake.page, { x: 450, y: 0 }, 'slow road');
+    assert.ok(Math.hypot(at.x - 450, at.y) <= 20);
+    assert.ok(fake.state.waits.some(ms => ms > 2000));
+    assert.ok(fake.state.waits.every(ms => ms <= 2500));
+    assert.equal(fake.state.held.size, 0);
+});
+
 void test('blocked walking fails with waypoint, trail, scene and input diagnostics', async () => {
     fake.state.blocked = true;
     await assert.rejects(
@@ -125,8 +302,7 @@ void test('walking and leaning release every pressed key on burst failure', asyn
     await assert.rejects(walkTo(fake.page, { x: 100, y: 100 }, 'corner'), /burst failure/);
     assert.equal(fake.state.held.size, 0);
     assert.deepEqual(fake.state.events, [
-        'down:ArrowRight',
-        'down:ArrowDown',
+        'press:ArrowRight+ArrowDown',
         'up:ArrowRight',
         'up:ArrowDown',
     ]);

@@ -116,25 +116,14 @@ const MAX_BURST_PX = 64;
 const MAX_BURST_MS = 2_500;
 
 /**
- * How precisely a real key press can place the walker: about 32px, and NO
- * CALLER MAY ASSERT TIGHTER (job-608).
+ * Historical minimum step with separate client key commands: about 32px.
  *
- * A burst is `keyboard.down`, a wait, `keyboard.up` — and the key stays down
- * across the CDP round trip of that last call, which is latency no burst
- * length can undercut. On a 2-core runner that round trip is ~150ms, and
- * 150ms at the walker's 160px/s is 24px; measured 25–30px per minimal burst
- * on two pinned cores, against 4–8px on a 24-core box.
- *
- * So a leg asked to land within 10px of a point cannot converge on a slow
- * box: every burst overshoots and the walk oscillates across its own target
- * until the budget runs out. That is not a slow walk, it is an impossible
- * one, and the guild-grounds spec's ±10px alignment assert was failing two
- * runs in three on two cores for exactly this reason while passing on 24.
- *
- * `walkTo` therefore treats "within one measured step" as arrived, and specs
- * that need a tight position assert something the GEOMETRY guarantees — that
- * the walker threaded a 32px gap, say — rather than a number the input layer
- * cannot deliver.
+ * Separate client `keyboard.down` / wait / `keyboard.up` commands measured
+ * 25–30px per minimal burst on a contended runner, because keys stayed held
+ * across client round trips. `walkTo` now uses one server-side keyboard.press
+ * command for the chord and its delay. Browser dispatch and frame timing can
+ * still affect the step, so this remains route guidance, never an arrival
+ * allowance. An impossible approach fails the existing progress bound.
  */
 export const INPUT_STEP_PX = 32;
 
@@ -144,11 +133,9 @@ const WALK_SPEED_PX_PER_S = 160;
 /**
  * How close counts as arrived.
  *
- * 20px, not 8: a burst cannot be shorter than the CDP `keyboard.up` round
- * trip, so on a loaded box the walker's smallest possible step is ~25px and a
- * tighter band is a target it steps over in both directions forever. Callers
- * assert on the 56px walk-up radius, and approach points sit 30px out — so
- * 30 + 20 still clears it.
+ * The default is 20px. Key-up latency can make a minimum step larger than
+ * this, but never widens the arrival band. Callers assert on the 56px walk-up
+ * radius, and approach points sit 30px out — so 30 + 20 still clears it.
  */
 const ARRIVED_PX = 20;
 
@@ -358,12 +345,9 @@ export async function walkTo(
     let idle = 0;
     /** Measured px per commanded ms — starts at the walker's nominal speed. */
     let pxPerMs = WALK_SPEED_PX_PER_S / 1000;
-    /**
-     * …and how far the SHORTEST possible burst actually moved, measured on
-     * this box rather than assumed (see `INPUT_STEP_PX`). A leg cannot land
-     * closer to its target than this, so it is the floor under `tolerance`.
-     */
-    let stepPx = 0;
+
+    let blockedX = false;
+    let blockedY = false;
 
     const give = async (why: string, at: Point) => {
         throw new Error(
@@ -380,10 +364,9 @@ export async function walkTo(
         const dx = target.x - at.x;
         const dy = target.y - at.y;
         const away = Math.hypot(dx, dy);
-        // Arrived, or as close as one key press can put us — asking for
-        // better than the input layer's own granularity is asking the walk to
-        // oscillate until it gives up.
-        if (away <= Math.max(tolerance, stepPx)) return at;
+        // Only the requested band counts as arrival. A minimum step larger
+        // than it may need correction, or may fail the progress bound below.
+        if (away <= tolerance) return at;
 
         // The bound. A burst that closed the gap resets it; one that did not
         // — a collider, a cutscene holding the keys, a target the input layer
@@ -396,41 +379,34 @@ export async function walkTo(
             await give(`no closer after ${idle} bursts (best ${Math.round(best)}px)`, at);
         }
 
-        // Per-axis dead zone well under the radial tolerance: at 4px each axis
-        // can still be inside its own dead zone while the diagonal is outside
-        // `tolerance`, and then no key gets pressed and the walk "stalls" on
-        // open ground.
+        // Keep the dead zone inside even a caller's tighter radial band,
+        // so an out-of-band position always has an axis left to correct.
+        const axisDeadZone = Math.min(3, tolerance / 2);
+        // A dead-zone offset can still overlap a collider. After an observed
+        // blocked major-axis burst, correct that nonzero minor offset alone
+        // before pushing forward again. This is target-directed correction,
+        // not a detour, and it spends the same no-progress bound.
+        const freeX: boolean =
+            blockedX && Math.abs(dx) > axisDeadZone && dy !== 0 && Math.abs(dy) <= axisDeadZone;
+        const freeY: boolean =
+            blockedY && Math.abs(dy) > axisDeadZone && dx !== 0 && Math.abs(dx) <= axisDeadZone;
+        const correctX: boolean = freeY || (!freeX && Math.abs(dx) > axisDeadZone);
+        const correctY: boolean = freeX || (!freeY && Math.abs(dy) > axisDeadZone);
         const keys: string[] = [];
-        if (Math.abs(dx) > 3) keys.push(dx > 0 ? 'ArrowRight' : 'ArrowLeft');
-        if (Math.abs(dy) > 3) keys.push(dy > 0 ? 'ArrowDown' : 'ArrowUp');
+        // Normally correct every axis outside the dead zone, even far away.
+        // A small x offset can block the entire y leg at a narrow road mouth;
+        // choosing only the farther axis would keep pressing into that wall.
+        if (correctX) keys.push(dx > 0 ? 'ArrowRight' : 'ArrowLeft');
+        if (correctY) keys.push(dy > 0 ? 'ArrowDown' : 'ArrowUp');
 
-        // Aim the burst at the remaining distance — but at the rate the walker
-        // MEASURABLY moves at, not at its nominal 160px/s. A burst is
-        // `keyboard.down`, a wait, `keyboard.up`, and the key stays down across
-        // the CDP round trip on that last call: on a loaded box that is another
-        // ~200ms of walking, so a burst commanded for 30px travels 60 and the
-        // walk oscillates across its own target instead of converging.
-        // Dividing by what the last burst actually achieved folds the latency
-        // in and the steps shrink as they should.
-        //
-        // …and cap it by DISTANCE (`MAX_BURST_PX`), not by a flat number of
-        // milliseconds: the cap is there to keep the loop closed, and "two
-        // tiles" is that, where "220ms" is two tiles on a healthy clock and
-        // six pixels on a runner in slow motion.
-        //
-        // The distance it is aimed at is the NEAREST AXIS's, not the radial
-        // one, and that is the whole difference between a walk that converges
-        // and a walk that thrashes. Both keys are held for the whole burst,
-        // so a burst aimed at a 320px diagonal walks the axis that only had
-        // 10px left 300px past its target — measured on this box, a leg that
-        // wanted (524,620) from (534,300) arrived at (440,392) in ONE burst
-        // and wedged in the hedge row, and another oscillated 504↔542 across
-        // its own x until it ran out of bursts. Committing only as far as the
-        // first axis to be satisfied keeps every burst inside the geometry
-        // the loop has actually looked at.
+        // Aim at the nearer commanded axis, then re-read at rest. The chord
+        // shares one server-side delay, so the minor correction does not stay
+        // held across separate client down/up round trips. Cap by distance so
+        // slow clocks buy longer holds. The measured rate guides commands but
+        // never changes arrival.
         const toFirstAxis = Math.min(
-            Math.abs(dx) > 3 ? Math.abs(dx) : Infinity,
-            Math.abs(dy) > 3 ? Math.abs(dy) : Infinity,
+            keys.some(key => key === 'ArrowRight' || key === 'ArrowLeft') ? Math.abs(dx) : Infinity,
+            keys.some(key => key === 'ArrowDown' || key === 'ArrowUp') ? Math.abs(dy) : Infinity,
         );
         const burst = Math.min(
             MAX_BURST_MS,
@@ -438,13 +414,10 @@ export async function walkTo(
         );
         const from = at;
         try {
-            for (const key of keys) await page.keyboard.down(key);
-            // The ONE duration in this file, and it is a COMMAND rather than
-            // a wait: "hold this key for `burst` ms" is what a burst is, and
-            // the length was computed above from the rate the walker was
-            // measured moving at. Nothing is being waited ON here — the
-            // reading that follows is `walkerSettled`.
-            await page.waitForTimeout(burst);
+            // Playwright dispatches trusted downs, delays, then releases in
+            // reverse order inside one keyboardPress server command. Multiple
+            // Arrow tokens form a chord; no client wait extends its hold.
+            await page.keyboard.press(keys.join('+'), { delay: burst });
         } finally {
             // A leg that throws must not leave a key held into the next one.
             for (const key of keys) await page.keyboard.up(key);
@@ -454,6 +427,8 @@ export async function walkTo(
         const afterBurst = await currentScene(page);
         if (afterBurst !== onMap) await give(`the walk left ${onMap} for ${afterBurst}`, from);
         const to = await walkerSettled(page, label);
+        blockedX = correctX && to.x === from.x;
+        blockedY = correctY && to.y === from.y;
         // Per AXIS (chebyshev), not radial: the walker's body takes a
         // velocity on each axis, so a diagonal burst covers `moved` on BOTH
         // of them and its hypotenuse is √2 times what either key achieved.
@@ -463,14 +438,6 @@ export async function walkTo(
         // Only learn from a burst that actually moved: a burst spent against a
         // collider would teach the walk that it is infinitely slow.
         if (moved > 4) pxPerMs = moved / burst;
-        // The floor is learned only from bursts commanded AT the floor: those
-        // are the ones whose distance is all latency, which is the quantity
-        // `tolerance` cannot go under. A burst cut short by a collider is not
-        // evidence about latency, and letting it in here would teach the walk
-        // that it can place the player within 2px of anything.
-        if (burst <= MIN_BURST_MS + 5 && moved > 1) {
-            stepPx = stepPx ? Math.min(stepPx, moved) : moved;
-        }
     }
     await give('never arrived', await requirePlayerPos(page, label));
     throw new Error('unreachable'); // `give` always throws; this is for TS
@@ -572,10 +539,10 @@ export async function walkRoute(page: Page, legs: readonly Leg[]): Promise<Point
  *
  * One key walks one line, so the exit has to lie on that line from ANYWHERE
  * the leg before could have stopped: `walkTo` calls a leg arrived within
- * `ARRIVED_PX`, or within one measured step when that is more
- * (`INPUT_STEP_PX`, ~32px on a loaded box). The café's first spec
+ * its requested tolerance (`ARRIVED_PX` by default). The café's first spec
  * (5106df59) aimed a leg at the Diner's aisle, one 16px row, and then held
- * ArrowRight at its door. It failed 1 run in 2: the leg "arrived" at
+ * ArrowRight at its door. Under the former measured-step arrival allowance,
+ * it failed 1 run in 2: the leg "arrived" at
  * (216,104), 32px above the aisle's (216,136), and the walker slid
  * along row 6 into the east wall at (360,104) for the full timeout. That walk
  * was removed in 811a0ada. So aim this at a road or a gap wider than that
