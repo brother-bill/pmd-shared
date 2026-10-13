@@ -14,8 +14,36 @@ export {
 } from './save-schema';
 export type { PmdSaveBlob, PmdStoryRecord, SaveResponse } from './save-schema';
 
-export { MissionSchema, MissionTypeSchema, DEFAULT_BOARD_DUNGEONS } from './mission';
-export type { Mission, MissionType, BoardDungeon } from './mission';
+export {
+    BoardResponseSchema,
+    CompleteBoardMissionRequestSchema,
+    CompleteBoardMissionResponseSchema,
+    MissionSchema,
+    MissionTypeSchema,
+    DEFAULT_BOARD_DUNGEONS,
+} from './mission';
+export type {
+    BoardResponse,
+    CompleteBoardMissionRequest,
+    CompleteBoardMissionResponse,
+    Mission,
+    MissionType,
+    BoardDungeon,
+} from './mission';
+
+// Player rescues: the SOS board's HTTP shapes.
+export {
+    PostRescueRequestSchema,
+    RescueJobSchema,
+    RescueJobStatusSchema,
+    RescueJobsListResponseSchema,
+} from './rescue';
+export type {
+    PostRescueRequest,
+    RescueJob,
+    RescueJobStatus,
+    RescueJobsListResponse,
+} from './rescue';
 
 export { generateDailyBoard } from './board-gen';
 
@@ -448,6 +476,10 @@ export type {
     WorldServerFrame,
     WorldTicketClaims,
 } from './world';
+
+// The world ticket api-time issues; its claims are WorldTicketClaimsSchema above.
+export { WorldTicketResponseSchema } from './world-ticket';
+export type { WorldTicketResponse } from './world-ticket';
 
 // Short-lived TURN credentials for the client's P2P sessions (pmd-online
 // doc 52 §2.4, #1230).

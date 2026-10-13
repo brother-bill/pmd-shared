@@ -153,3 +153,25 @@ export const MissionSchema = z.object({
     expiresAt: z.string().optional(),
 });
 export type Mission = z.infer<typeof MissionSchema>;
+
+/** GET /pmd/board — the daily board the server generated for its game day. */
+export const BoardResponseSchema = z.object({
+    date: z.string(),
+    missions: z.array(MissionSchema),
+});
+export type BoardResponse = z.infer<typeof BoardResponseSchema>;
+
+/** POST /pmd/board/complete — one notice from that board, by its id. */
+export const CompleteBoardMissionRequestSchema = z.object({
+    boardDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    missionId: z.string().max(64),
+});
+export type CompleteBoardMissionRequest = z.infer<typeof CompleteBoardMissionRequestSchema>;
+
+/** What completing it paid; `alreadyCompleted` replays pay nothing. */
+export const CompleteBoardMissionResponseSchema = z.object({
+    rpAwarded: z.number().int(),
+    moneyAwarded: z.number().int(),
+    alreadyCompleted: z.boolean(),
+});
+export type CompleteBoardMissionResponse = z.infer<typeof CompleteBoardMissionResponseSchema>;
