@@ -55,12 +55,15 @@ export const DEFAULT_STARTER = { nature: 'Docile', species: 'Charmander' } as co
  * the keys a probe is pressing. Spending them up front is what every spec
  * that drives the square used to do by hand, one `markStoryBeat` at a time.
  *
+ * `act1.tutorial` becomes due after awakening and partner recruitment. Spend
+ * it for ordinary fixtures; tutorial specs explicitly omit it via `beats`.
+ *
  * `square.chat` is not a cutscene: it remembers chat's Charter row, which a
  * fresh save does not have until the guild induction. Spending it keeps the
  * chat widget, the emote wheel and `sendChat` up for every spec, as they were
  * before chat was gated; a spec about the gate itself passes its own beats.
  */
-export const HUB_ENTRY_BEATS = ['square.pond', 'act1.awakening', 'square.chat'] as const;
+export const HUB_ENTRY_BEATS = ['square.pond', 'act1.awakening', 'act1.tutorial', 'square.chat'] as const;
 
 export interface BootOptions {
     /** Extra query parameters; `title=0` always comes along. */

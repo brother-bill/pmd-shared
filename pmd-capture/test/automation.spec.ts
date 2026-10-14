@@ -4,6 +4,9 @@ import {
     APP_URL,
     appUrl,
     openApp,
+    bootToHub,
+    playFromMenu,
+    HUB_ENTRY_BEATS,
     enterDungeon,
     waitForFloor,
     waitForHub,
@@ -49,6 +52,36 @@ void test('relative app URLs keep the existing query behavior and bounded API bo
     await openApp(fake.page);
     assert.deepEqual(fake.state.events, ['goto:/?title=0', 'selector:app-root']);
     assert.equal(fake.state.predicates[0].timeout, 15_000);
+});
+
+void test('ordinary hub boot spends the tutorial plea before Play', async () => {
+    Object.assign(fake.page, { getByRole: (role: string, options: { name: RegExp }) => {
+        assert.equal(role, 'option');
+        assert.ok(options.name.test('Play'));
+        return { click: async () => {
+            assert.ok(fake.state.events.includes('beat:act1.tutorial'));
+            fake.state.events.push('play');
+        } };
+    } });
+    await bootToHub(fake.page);
+    assert.equal(fake.state.events.filter(event => event === 'beat:act1.tutorial').length, 1);
+    assert.ok(fake.state.events.indexOf('beat:act1.awakening') < fake.state.events.indexOf('beat:act1.tutorial'));
+    assert.ok(fake.state.events.indexOf('beat:act1.tutorial') < fake.state.events.indexOf('play'));
+    assert.ok(fake.state.events.includes('beat:square.chat'));
+});
+
+void test('tutorial opt-in menu replay preserves the unspent plea and explicit beat list', async () => {
+    Object.assign(fake.page, { getByRole: () => ({ click: async () => {
+        assert.ok(!fake.state.events.includes('beat:act1.tutorial'));
+        fake.state.events.push('play');
+    } }) });
+    // Same explicit opt-in as tutorial-rescue; menu replay also serves reset.
+    const beats = [...HUB_ENTRY_BEATS.filter(beat => String(beat) !== 'act1.tutorial'), 'home.arrival'];
+    await playFromMenu(fake.page, { beats });
+    assert.deepEqual(fake.state.events.filter(event => event.startsWith('beat:')), [
+        'beat:square.pond', 'beat:act1.awakening', 'beat:square.chat', 'beat:home.arrival',
+    ]);
+    assert.equal(fake.state.events.at(-1), 'play');
 });
 
 void test('pins seed before launch, never through startRun; refuses a failed launch', async () => {
