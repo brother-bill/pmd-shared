@@ -42,10 +42,7 @@ import { canonicalJson, fromBase64, utf8 } from './canonical-json';
  * here — a server signing with a key nobody can verify is a battle surface
  * that fails for every player at once, and it should fail at deploy instead.
  */
-// Annotated `string`, not left to infer the empty literal: an operator edits
-// this value, so every reader has to treat it as "some key, possibly none"
-// rather than as the constant `''` a compiler would otherwise fold away.
-export const PMD_REGISTRY_PUBLIC_KEY: string = '';
+export const PMD_REGISTRY_PUBLIC_KEY = '';
 
 /** How long an attestation is good for (owner's brief: +24h). */
 export const ATTESTATION_TTL_MS = 24 * 60 * 60 * 1000;
