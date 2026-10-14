@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+/** Recommended maximum Poké thank-you; shared by client and API. */
+export const RESCUE_LIMITS = Object.freeze({ thanksPokeCap: 1_000 });
+export const RESCUE_THANKS_POKE_CAP = RESCUE_LIMITS.thanksPokeCap;
+
 /**
  * Player rescues: an SOS a fallen team posts so another player can finish the
  * floor for them (`/pmd/rescues`). The seed and floor are the fallen run's, so
@@ -54,16 +58,21 @@ export const RescueJobsListResponseSchema = z.object({
 });
 export type RescueJobsListResponse = z.infer<typeof RescueJobsListResponseSchema>;
 
-/** A thank-you chosen after the rescue, rather than attached when posting. */
+/** A thank-you chosen after the rescue, rather than attached when posting.
+ * This is the backwards-compatible wire shape. Validate item membership with
+ * isRescueGiftItemId, not the market whitelist (which excludes crafting goods).
+ */
 export const RescueThanksGiftSchema = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('item'), itemId: z.string().max(64) }),
-    z.object({ kind: z.literal('poke'), amount: z.number().int().min(1) }),
+    z.strictObject({ kind: z.literal('item'), itemId: z.string().min(1).max(64) }),
+    z.strictObject({ kind: z.literal('poke'), amount: z.number().int().min(1) }),
 ]);
 export type RescueThanksGift = z.infer<typeof RescueThanksGiftSchema>;
 
 /** POST /pmd/rescues/:id/thanks. */
 export const SendRescueThanksRequestSchema = z.object({
     gift: RescueThanksGiftSchema,
+    /** Persist before HTTP and reuse on recovery; absent for legacy clients. */
+    requestId: z.uuid().optional(),
 });
 export type SendRescueThanksRequest = z.infer<typeof SendRescueThanksRequestSchema>;
 
@@ -93,3 +102,101 @@ export const RESCUE_ERROR_CODES = [
     'bad-gift',
 ] as const;
 export type RescueErrorCode = (typeof RESCUE_ERROR_CODES)[number];
+
+/** Sender-only durable proof, returned only after authenticating the SOS poster.
+ * A null requestId identifies an old send and cannot authorize a new local debit.
+ * Neither this receipt nor its nonce belongs in recipient or public responses.
+ */
+export const RescueThanksReceiptSchema = z.strictObject({
+    jobId: z.number().int().positive(),
+    thanksId: z.number().int().positive(),
+    requestId: z.uuid().nullable(),
+    gift: RescueThanksGiftSchema,
+});
+export type RescueThanksReceipt = z.infer<typeof RescueThanksReceiptSchema>;
+
+/** Authenticated GET /pmd/rescues/:id/thanks; API must enforce poster ownership. */
+export const RescueThanksReceiptResponseSchema = z.object({
+    receipt: RescueThanksReceiptSchema.nullable(),
+});
+export type RescueThanksReceiptResponse = z.infer<typeof RescueThanksReceiptResponseSchema>;
+
+const journalCommon = {
+    jobId: z.number().int().positive(),
+    gift: RescueThanksGiftSchema,
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+};
+
+/** Exact owned stack saved before a one-item debit. Any other quantity fails closed. */
+const itemDebitSchema = z.strictObject({
+    bagRowId: z.string().min(1),
+    beforeQty: z.number().int().nonnegative(),
+    afterQty: z.number().int().nonnegative(),
+}).refine(row => row.beforeQty === row.afterQty + 1, 'An item gift debits exactly one item');
+
+const itemDeliverySchema = z.strictObject({
+    grantId: z.string().min(1),
+    destination: z.enum(['bag', 'storage']),
+    rowId: z.string().min(1),
+    beforeQty: z.number().int().nonnegative(),
+    afterQty: z.number().int().nonnegative(),
+}).refine(row => row.afterQty === row.beforeQty + 1, 'An item gift delivers exactly one item');
+
+/** Durable frontend recovery state. Unknown/newer fields or phases fail closed.
+ * Keep completed receipts permanently; the profile owns this journal, while
+ * PendingGrantStore implements item placement. Goods and applied state must be
+ * checkpointed together before collect. These receipts do not provide a global
+ * lease between distinct devices with independently active profiles.
+ */
+export const RescueThanksJournalEntrySchema = z.discriminatedUnion('direction', [
+    z.strictObject({
+        ...journalCommon,
+        direction: z.literal('send'),
+        requestId: z.uuid(),
+        thanksId: z.number().int().positive().nullable(),
+        phase: z.enum(['intent', 'accepted', 'debiting', 'debited']),
+        itemDebit: itemDebitSchema.optional(),
+    }),
+    z.strictObject({
+        ...journalCommon,
+        direction: z.literal('receive'),
+        thanksId: z.number().int().positive(),
+        fromName: z.string(),
+        teamName: z.string(),
+        phase: z.enum(['queued', 'delivering', 'applied', 'collected']),
+        itemDelivery: itemDeliverySchema.optional(),
+    }),
+]).superRefine((entry, ctx) => {
+    if (entry.direction === 'send') {
+        if ((entry.phase === 'intent') !== (entry.thanksId === null)) {
+            ctx.addIssue({ code: 'custom', message: 'Only an intent has no accepted thanks ID' });
+        }
+        if (entry.itemDebit && entry.gift.kind !== 'item') {
+            ctx.addIssue({ code: 'custom', message: 'Poké cannot carry an item debit' });
+        }
+        if (entry.gift.kind === 'item' && ['debiting', 'debited'].includes(entry.phase) && !entry.itemDebit) {
+            ctx.addIssue({ code: 'custom', message: 'An item debit requires its exact stack receipt' });
+        }
+    } else {
+        if (entry.itemDelivery && (entry.gift.kind !== 'item' ||
+            entry.itemDelivery.grantId !== `rescue-thanks:${entry.thanksId}`)) {
+            ctx.addIssue({ code: 'custom', message: 'Item delivery must match this thank-you grant' });
+        }
+        if (entry.gift.kind === 'item' && entry.phase !== 'queued' && !entry.itemDelivery) {
+            ctx.addIssue({ code: 'custom', message: 'Item delivery requires its retained stack receipt' });
+        }
+    }
+});
+export type RescueThanksJournalEntry = z.infer<typeof RescueThanksJournalEntrySchema>;
+
+/** Namespaced independently of vault integer receipt IDs; never prune completed entries. */
+export const RescueThanksJournalSchema = z.record(z.string(), RescueThanksJournalEntrySchema)
+    .superRefine((journal, ctx) => {
+        for (const [key, entry] of Object.entries(journal)) {
+            const expected = entry.direction === 'send'
+                ? `send:${entry.jobId}:${entry.requestId}` : `receive:${entry.thanksId}`;
+            if (key !== expected) ctx.addIssue({ code: 'custom', path: [key], message: 'Receipt key does not match its entry' });
+        }
+    });
+export type RescueThanksJournal = z.infer<typeof RescueThanksJournalSchema>;

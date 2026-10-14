@@ -34,6 +34,12 @@ export type {
 // Player rescues: the SOS board's HTTP shapes.
 export {
     RESCUE_ERROR_CODES,
+    RESCUE_LIMITS,
+    RESCUE_THANKS_POKE_CAP,
+    RescueThanksReceiptSchema,
+    RescueThanksReceiptResponseSchema,
+    RescueThanksJournalEntrySchema,
+    RescueThanksJournalSchema,
     PendingRescueThanksResponseSchema,
     PostRescueRequestSchema,
     RescueJobSchema,
@@ -51,6 +57,10 @@ export type {
     RescueJobsListResponse,
     RescueErrorCode,
     RescueThanksGift,
+    RescueThanksReceipt,
+    RescueThanksReceiptResponse,
+    RescueThanksJournalEntry,
+    RescueThanksJournal,
     RescueThanks,
     SendRescueThanksRequest,
 } from './rescue';
@@ -533,3 +543,5 @@ export type {
     MyDeedsResponse,
     FriendPlotErrorCode,
 } from './home';
+
+export { RESCUE_GIFT_ITEM_IDS, isRescueGiftItemId } from './rescue-gift-items.generated';

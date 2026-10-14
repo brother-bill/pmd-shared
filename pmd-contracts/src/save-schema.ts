@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { REGISTER_CONFIG } from './register';
+import { RescueThanksJournalSchema } from './rescue';
 
 /**
  * Snapshot save blob (design doc 09 §2). The client is authoritative;
@@ -72,6 +73,9 @@ export const PmdProfileSchema = z.object({
     heroRosterId: z.string().nullish(),
     /** The one-time post-quiz partner pick (doc 13 §13). Added in v2. */
     partnerRosterId: z.string().nullish(),
+    /** Durable rescue gift recovery and permanent receipts. Absent = empty on
+     * the client; preserve absence on the wire for older saves (no version bump). */
+    rescueThanksJournal: RescueThanksJournalSchema.optional(),
     settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
     updatedAt: z.string(),
 });
