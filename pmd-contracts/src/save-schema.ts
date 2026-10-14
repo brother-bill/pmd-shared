@@ -157,6 +157,9 @@ export const PmdStorageEntrySchema = z.object({
     itemId: z.string(),
     qty: z.number().int().min(0),
     lockedQty: z.number().int().min(0).optional(),
+    /** Pending collapse credits: stamped atomically with this item's quantity.
+     * Kept even on an empty stack until the profile's completed receipt lands. */
+    collapseReceipts: z.record(z.string(), z.boolean()).optional(),
 });
 
 export const PmdProgressSchema = z.object({

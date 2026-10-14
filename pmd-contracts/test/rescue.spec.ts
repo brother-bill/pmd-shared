@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import {
     RESCUE_ERROR_CODES,
+    PmdStorageEntrySchema,
     PendingRescueThanksResponseSchema,
     PostRescueRequestSchema,
     RescueJobSchema,
@@ -23,6 +24,20 @@ const thanks = {
 };
 
 async function runTests(): Promise<void> {
+    await it('retains pending collapse receipts on empty and credited storage rows', () => {
+        for (const qty of [0, 2]) {
+            const row = { itemId: 'oran_berry', qty, lockedQty: 0,
+                collapseReceipts: { 'frozen-instance-a': true, 'frozen-instance-b': false } };
+            assert.deepEqual(PmdStorageEntrySchema.parse(row), row);
+        }
+        const legacy = { itemId: 'oran_berry', qty: 0 };
+        assert.deepEqual(PmdStorageEntrySchema.parse(legacy), legacy);
+        assert.deepEqual(PmdStorageEntrySchema.parse({ ...legacy, collapseReceipts: {} }),
+            { ...legacy, collapseReceipts: {} });
+        for (const collapseReceipts of [null, [], true, 'receipt', { run: 1 }, { run: 'true' }]) {
+            assert.equal(PmdStorageEntrySchema.safeParse({ ...legacy, collapseReceipts }).success, false);
+        }
+    });
     await it('keeps older jobs and posting-time rewards valid', () => {
         assert.deepEqual(PostRescueRequestSchema.parse(post), post);
         assert.deepEqual(RescueJobSchema.parse(job), job);
