@@ -8,7 +8,11 @@ import { pageOf } from './paging';
  * The server holds a *copy* so a friend can walk through it while the owner is
  * offline — that is the whole reason this shape is shared. The server is not
  * authoritative for any of it: it validates the shape and the size, stores the
- * blob verbatim, and hands it back. Nothing here unlocks anything, and a
+ * blob verbatim, and hands it back. The server validates shape, not value.
+ * Friend-plot deeds are paid in local Poké; the server only records
+ * `pricePaid` for refunds. Items are never transferred: they are on loan,
+ * derived from the deeds. Zosma carries none of this.
+ * Nothing here unlocks anything, and a
  * player whose upload never lands still has their house exactly as they left
  * it, because the local document is the real one.
  *
@@ -49,12 +53,8 @@ export const HOME_LIMITS = {
 /**
  * Who may walk through the house.
  *
- * `friends` is in the vocabulary from the start even though api-time has no
- * friends table yet, because the alternative — shipping `public | private` and
- * widening the enum later — would silently reinterpret every row a player had
- * already set. Until a friends table exists the server reads `friends` as "not
- * public", so those homes are simply not visitable by anyone but their owner.
- * That errs closed, which is the right direction to be wrong about a door.
+ * `friends` is now honoured: accepted mutual friends may visit. Private
+ * homes still block visits, including visits by friend-plot deed holders.
  */
 export const HomeVisibilitySchema = z.enum(['public', 'friends', 'private']);
 export type HomeVisibility = z.infer<typeof HomeVisibilitySchema>;
@@ -269,3 +269,98 @@ export type HomeDirectoryEntry = z.infer<typeof HomeDirectoryEntrySchema>;
 
 /** `GET /pmd/homes?cursor&limit` — public homes only, newest-updated first. */
 export const HomeDirectoryPageSchema = pageOf(HomeDirectoryEntrySchema);
+
+/** Friend-plot ceilings (doc 22 §6.4); consumers share these exact bounds. */
+export const FRIEND_PLOT_CONFIG = {
+    maxPlotsPerHome: 3,
+    maxDeedsPerPlayer: 3,
+    maxDeedsPerHostPerPlayer: 1,
+    maxPlacedPerPlot: 40,
+    /** Tile coordinates are 0..plotSize-1; the client clamps to the authored footprint. */
+    plotSize: 32,
+    /** Local Poké: the cheapest Persian tier deed (doc 22 §1.1, §9). */
+    deedPrice: 800,
+} as const;
+
+export const FriendPlotSlotSchema = z.number().int().min(0)
+    .max(FRIEND_PLOT_CONFIG.maxPlotsPerHome - 1);
+export type FriendPlotSlot = z.infer<typeof FriendPlotSlotSchema>;
+
+/** Home placement vocabulary, bounded to plot-local tiles rather than room tiles. */
+const FriendPlotPlacementSchema = HomePlacementSchema.extend({
+    x: z.number().int().min(0).max(FRIEND_PLOT_CONFIG.plotSize - 1),
+    y: z.number().int().min(0).max(FRIEND_PLOT_CONFIG.plotSize - 1),
+});
+const FriendPlotPlacedSchema = z.array(FriendPlotPlacementSchema)
+    .max(FRIEND_PLOT_CONFIG.maxPlacedPerPlot);
+
+export const FriendPlotSchema = z.object({
+    slot: FriendPlotSlotSchema,
+    /** Unsold slots have no owner. */
+    owner: PlayerCardSchema.nullable(),
+    mayDecorate: z.boolean(),
+    placed: FriendPlotPlacedSchema,
+    version: z.number().int().nonnegative(),
+    updatedAt: z.string(),
+});
+export type FriendPlot = z.infer<typeof FriendPlotSchema>;
+
+/** GET /pmd/homes/:userId/plots; every slot is present, including unsold slots. */
+export const FriendPlotsResponseSchema = z.object({
+    plots: z.array(FriendPlotSchema).length(FRIEND_PLOT_CONFIG.maxPlotsPerHome)
+        .refine(plots => new Set(plots.map(plot => plot.slot)).size === plots.length, {
+            message: 'each friend-plot slot appears exactly once',
+        }),
+    viewer: z.object({
+        isFriend: z.boolean(),
+        canBuy: z.boolean(),
+        ownedSlot: FriendPlotSlotSchema.nullable(),
+    }),
+});
+export type FriendPlotsResponse = z.infer<typeof FriendPlotsResponseSchema>;
+
+/** Optimistic concurrency: the server refuses a stale baseVersion. */
+export const PutFriendPlotLayoutRequestSchema = z.object({
+    placed: FriendPlotPlacedSchema,
+    baseVersion: z.number().int().nonnegative(),
+});
+export type PutFriendPlotLayoutRequest = z.infer<typeof PutFriendPlotLayoutRequestSchema>;
+
+/** Permission starts off; only the host grants it. */
+export const SetPlotPermissionRequestSchema = z.object({ mayDecorate: z.boolean() });
+export type SetPlotPermissionRequest = z.infer<typeof SetPlotPermissionRequestSchema>;
+
+/** Pack up and give up remain available even when the host's home is private. */
+export const MyDeedsResponseSchema = z.object({
+    deeds: z.array(z.object({
+        host: PlayerCardSchema,
+        slot: FriendPlotSlotSchema,
+        mayDecorate: z.boolean(),
+        placed: FriendPlotPlacedSchema,
+        version: z.number().int().nonnegative(),
+    })).max(FRIEND_PLOT_CONFIG.maxDeedsPerPlayer),
+    /** Only host-caused eviction refunds pricePaid; voluntary departure does not. */
+    refunds: z.array(z.object({
+        id: z.number().int(),
+        host: PlayerCardSchema,
+        amount: z.number().int().nonnegative(),
+        reason: z.enum(['evicted', 'unfriended']),
+    })),
+});
+export type MyDeedsResponse = z.infer<typeof MyDeedsResponseSchema>;
+
+export const FRIEND_PLOT_ERROR_CODES = [
+    'not-friends',
+    'own-home',
+    'home-gone',
+    'plot-gone',
+    'slot-taken',
+    'deed-limit',
+    'already-owns-plot',
+    'not-plot-owner',
+    'not-home-owner',
+    'decoration-forbidden',
+    'version-conflict',
+    'rate-limited',
+] as const;
+export type FriendPlotErrorCode = (typeof FRIEND_PLOT_ERROR_CODES)[number];

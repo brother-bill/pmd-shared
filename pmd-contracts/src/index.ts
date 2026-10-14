@@ -485,3 +485,41 @@ export type { WorldTicketResponse } from './world-ticket';
 // doc 52 §2.4, #1230).
 export { TURN_UNCONFIGURED_CODE, TurnCredentialsSchema } from './turn';
 export type { TurnCredentials } from './turn';
+
+// Account friends and friend-plot deeds (doc 19 §4 / doc 22 §6.4).
+export {
+    FRIEND_LIMITS,
+    FRIEND_ERROR_CODES,
+    FriendSchema,
+    FriendRequestSchema,
+    FriendsResponseSchema,
+    FriendRequestsResponseSchema,
+    SendFriendRequestSchema,
+} from './friends';
+export type {
+    Friend,
+    FriendRequest,
+    FriendsResponse,
+    FriendRequestsResponse,
+    SendFriendRequest,
+    FriendErrorCode,
+} from './friends';
+export {
+    FRIEND_PLOT_CONFIG,
+    FRIEND_PLOT_ERROR_CODES,
+    FriendPlotSlotSchema,
+    FriendPlotSchema,
+    FriendPlotsResponseSchema,
+    PutFriendPlotLayoutRequestSchema,
+    SetPlotPermissionRequestSchema,
+    MyDeedsResponseSchema,
+} from './home';
+export type {
+    FriendPlotSlot,
+    FriendPlot,
+    FriendPlotsResponse,
+    PutFriendPlotLayoutRequest,
+    SetPlotPermissionRequest,
+    MyDeedsResponse,
+    FriendPlotErrorCode,
+} from './home';
