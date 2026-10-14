@@ -92,7 +92,7 @@ export const AttestationResponseSchema = z.object({
 export type AttestationResponse = z.infer<typeof AttestationResponseSchema>;
 
 /** Canonical bytes for a payload — what gets signed, and what gets verified. */
-export function attestationBytes(payload: AttestationPayload): Uint8Array {
+export function attestationBytes(payload: AttestationPayload): Uint8Array<ArrayBuffer> {
     return utf8(canonicalJson(payload));
 }
 
@@ -121,8 +121,8 @@ export async function verifyAttestation(
 ): Promise<AttestationCheck> {
     if (!publicKeyBase64) return { ok: false, reason: 'no-key' };
 
-    let signed: Uint8Array;
-    let signature: Uint8Array;
+    let signed: Uint8Array<ArrayBuffer>;
+    let signature: Uint8Array<ArrayBuffer>;
     let payload: AttestationPayload;
     try {
         signed = fromBase64(response.payload);

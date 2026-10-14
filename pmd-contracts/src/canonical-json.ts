@@ -93,15 +93,13 @@ export function toHex(bytes: Uint8Array): string {
 
 /** Base64 of a byte array, in both a browser and Node. */
 export function toBase64(bytes: Uint8Array): string {
-    if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
     let binary = '';
     for (const byte of bytes) binary += String.fromCharCode(byte);
     return btoa(binary);
 }
 
 /** Bytes back from base64, in both a browser and Node. */
-export function fromBase64(base64: string): Uint8Array {
-    if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(base64, 'base64'));
+export function fromBase64(base64: string): Uint8Array<ArrayBuffer> {
     const binary = atob(base64);
     const out = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
@@ -109,7 +107,7 @@ export function fromBase64(base64: string): Uint8Array {
 }
 
 /** UTF-8 bytes of a string. */
-export function utf8(text: string): Uint8Array {
+export function utf8(text: string): Uint8Array<ArrayBuffer> {
     return new TextEncoder().encode(text);
 }
 

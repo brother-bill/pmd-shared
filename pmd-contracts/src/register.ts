@@ -178,20 +178,21 @@ export const REGISTER_SPECIES_DEX: Readonly<Record<string, number>> = {
 /**
  * Dex number for a mintable species, or null when it is not one.
  *
- * `Object.hasOwn` rather than a plain lookup, and the same on the starter
- * table below: these read strings straight off a request body, and every
+ * `Object.prototype.hasOwnProperty.call` works with ES2020 libraries and
+ * guards this and the starter table below: these read strings straight off
+ * a request body, and every
  * JavaScript object answers to `constructor`, `toString` and `__proto__` with
  * something truthy. A lookup that trusted `?? null` would let
  * `{ species: 'constructor' }` past the check that is supposed to decide
  * whether a species is real.
  */
 export function registerDexNo(species: string): number | null {
-    return Object.hasOwn(REGISTER_SPECIES_DEX, species) ? REGISTER_SPECIES_DEX[species] : null;
+    return Object.prototype.hasOwnProperty.call(REGISTER_SPECIES_DEX, species) ? REGISTER_SPECIES_DEX[species] : null;
 }
 
 /** True when `species` is one of the two `nature` may claim from the quiz. */
 export function isStarterForNature(nature: string, species: string): boolean {
-    if (!Object.hasOwn(NATURE_STARTERS, nature)) return false;
+    if (!Object.prototype.hasOwnProperty.call(NATURE_STARTERS, nature)) return false;
     return NATURE_STARTERS[nature].includes(species);
 }
 
@@ -219,20 +220,20 @@ export function isPartnerCandidate(species: string): boolean {
  *  - **The dex number is the table's**, not the save's, so the row never
  *    learns an identity from a client payload.
  *
- * `Object.hasOwn`, as in `registerDexNo`: both names come straight off a
- * request body.
+ * `Object.prototype.hasOwnProperty.call`, as in `registerDexNo`, keeps this
+ * compatible with ES2020: both names come straight off a request body.
  */
 export function registerEvolution(
     registered: string,
     claimed: string,
 ): { species: string; dexNo: number } | null {
-    if (!Object.hasOwn(EVOLUTION_EDGES, claimed)) return null;
+    if (!Object.prototype.hasOwnProperty.call(EVOLUTION_EDGES, claimed)) return null;
     const seen = new Set<string>();
     let frontier = [claimed];
     while (frontier.length > 0) {
         const next: string[] = [];
         for (const species of frontier) {
-            if (seen.has(species) || !Object.hasOwn(EVOLUTION_EDGES, species)) continue;
+            if (seen.has(species) || !Object.prototype.hasOwnProperty.call(EVOLUTION_EDGES, species)) continue;
             seen.add(species);
             for (const from of EVOLUTION_EDGES[species].from) {
                 if (from === registered) {

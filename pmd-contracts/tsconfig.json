@@ -3,8 +3,8 @@
         "target": "ES2022",
         "module": "commonjs",
         "lib": ["ES2022"],
-        // Only the ambient types src/ uses (Buffer, TextEncoder, atob). Left
-        // unset, tsc loads every dir under node_modules/@types, and one stray
+        // Ambient types for the Node build (TextEncoder, btoa, atob). Left unset,
+        // tsc loads every dir under node_modules/@types, and one stray
         // entry (a nested @types/@types was seen locally) fails the build
         // with TS2688.
         "types": ["node"],
