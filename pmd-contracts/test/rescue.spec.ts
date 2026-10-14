@@ -52,6 +52,22 @@ async function runTests(): Promise<void> {
             assert.equal(RescueJobSchema.safeParse({ ...job, [field]: 42 }).success, false);
         }
     });
+    await it('preserves an optional private mine ownership hint without guessing old ownership', () => {
+        for (const postedByMe of [true, false]) {
+            const mine = { ...job, postedByMe };
+            assert.deepEqual(RescueJobSchema.parse(mine), mine);
+            assert.deepEqual(RescueJobsListResponseSchema.parse({ jobs: [mine] }), { jobs: [mine] });
+        }
+        const legacy = RescueJobSchema.parse(job);
+        assert.deepEqual(legacy, job);
+        assert.equal(Object.hasOwn(legacy, 'postedByMe'), false);
+        assert.deepEqual(RescueJobSchema.parse({ ...job, postedByMe: undefined }),
+            { ...job, postedByMe: undefined });
+        for (const postedByMe of [null, 0, 1, 'true', 'false', [], {}]) {
+            assert.equal(RescueJobSchema.safeParse({ ...job, postedByMe }).success, false);
+            assert.equal(RescueJobsListResponseSchema.safeParse({ jobs: [{ ...job, postedByMe }] }).success, false);
+        }
+    });
     await it('round-trips item and Poke gifts in sends, thanks and pending responses', () => {
         for (const gift of [
             { kind: 'item', itemId: 'oran_berry' },

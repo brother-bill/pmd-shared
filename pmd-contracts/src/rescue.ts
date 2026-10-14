@@ -24,6 +24,13 @@ export const RescueJobSchema = z.object({
     claimExpiresAt: z.string().nullable().optional(),
     /** Claimer's pseudonym, never an account name; filled only on GET /pmd/rescues/mine. */
     claimedByName: z.string().nullable().optional(),
+    /**
+     * Private ownership hint, only on authenticated GET /pmd/rescues/mine.
+     * True for the caller's own SOS, false for a rescue they claimed.
+     * Omitted from all other responses; older servers may omit it on mine.
+     * Contains no account identifiers or names.
+     */
+    postedByMe: z.boolean().optional(),
     createdAt: z.string(),
 });
 export type RescueJob = z.infer<typeof RescueJobSchema>;
