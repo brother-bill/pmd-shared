@@ -33,16 +33,26 @@ export type {
 
 // Player rescues: the SOS board's HTTP shapes.
 export {
+    RESCUE_ERROR_CODES,
+    PendingRescueThanksResponseSchema,
     PostRescueRequestSchema,
     RescueJobSchema,
     RescueJobStatusSchema,
     RescueJobsListResponseSchema,
+    RescueThanksGiftSchema,
+    RescueThanksSchema,
+    SendRescueThanksRequestSchema,
 } from './rescue';
 export type {
+    PendingRescueThanksResponse,
     PostRescueRequest,
     RescueJob,
     RescueJobStatus,
     RescueJobsListResponse,
+    RescueErrorCode,
+    RescueThanksGift,
+    RescueThanks,
+    SendRescueThanksRequest,
 } from './rescue';
 
 export { generateDailyBoard } from './board-gen';
