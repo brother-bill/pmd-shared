@@ -54,6 +54,7 @@ export const DEFAULT_STARTER = { nature: 'Docile', species: 'Charmander' } as co
  * The hub's own ENTRY cutscenes, which own the input while they run and eat
  * the keys a probe is pressing. Spending them up front is what every spec
  * that drives the square used to do by hand, one `markStoryBeat` at a time.
+ * The tutorial rescue is a hub beat that owns input; specs about it pass their own `beats`.
  *
  * `act1.tutorial` becomes due after awakening and partner recruitment. Spend
  * it for ordinary fixtures; tutorial specs explicitly omit it via `beats`.
