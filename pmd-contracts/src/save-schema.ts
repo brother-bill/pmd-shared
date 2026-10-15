@@ -136,6 +136,9 @@ export const PmdRosterEntrySchema = z.object({
     origin: z
         .enum(['quiz', 'partner', 'wild', 'boss', 'raid', 'pond', 'vault', 'unfiled', 'brobot'])
         .optional(),
+    /** Historical vault withdrawal identity, not proof of registration. Preserve
+     * it across cloud saves without defaulting absent values or granting a seal. */
+    vaultId: z.string().min(1).max(64).optional(),
     /**
      * The guild seal (doc 28): true once the register has minted this entry,
      * at which point `id` IS the register uuid. Carried in the blob because a
