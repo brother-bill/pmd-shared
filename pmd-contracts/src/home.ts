@@ -180,7 +180,7 @@ export const HomeTerrainSchema = z.string().min(1).max(32);
 export const HomeStructureSchema = z.string().min(1).max(32);
 
 /** The `pmdHome` document, as the client stores it and the server mirrors it. */
-export const PmdHomeSchema = z.object({
+const LegacyPmdHomeSchema = z.object({
     tier: z.number().int().min(1).max(HOME_LIMITS.maxTier),
     visibility: HomeVisibilitySchema,
     /**
@@ -190,12 +190,93 @@ export const PmdHomeSchema = z.object({
      */
     terrain: HomeTerrainSchema.optional(),
     house: HomeStructureSchema.optional(),
-    rooms: z.array(HomeRoomSchema).min(1).max(HOME_LIMITS.maxRooms),
+    rooms: z.array(HomeRoomSchema.extend({
+        // A malformed visitor room must not fall through this legacy arm and
+        // silently lose its drawable dimensions or furniture.
+        id: z.never().optional(), w: z.never().optional(), h: z.never().optional(), placed: z.never().optional(),
+    })).min(1).max(HOME_LIMITS.maxRooms),
     placed: z.array(HomePlacementSchema).max(HOME_LIMITS.maxPlaced),
     /** Roster ids of the Pokémon shown at home. */
     residents: z.array(z.string().min(1).max(64)).max(HOME_LIMITS.maxResidents),
     updatedAt: z.string(),
 });
+/**
+ * Render-only visitor layout. Rooms carry their own local geometry/furniture;
+ * residents carry species pictures, never private roster identifiers. Surface
+ * absence means the client's authored default. Keep this arm FIRST: an older
+ * surface-only shape must never strip an otherwise valid visitor room.
+ */
+const VisitorRoomSchema = z.object({
+    id: z.enum(['main', 'ext', 'yard']),
+    w: z.number().int().min(1).max(16),
+    h: z.number().int().min(1).max(16),
+    wallpaper: HomeSurfaceSchema.optional(),
+    floor: HomeSurfaceSchema.optional(),
+    placed: z.array(HomePlacementSchema).max(HOME_LIMITS.maxPlaced),
+}).superRefine((room, ctx) => {
+    room.placed.forEach((piece, index) => {
+        if (piece.x >= room.w || piece.y >= room.h) {
+            ctx.addIssue({ code: 'custom', path: ['placed', index], message: 'Placement lies outside its room' });
+        }
+    });
+});
+const VisitorPmdHomeSchema = z.object({
+    tier: z.number().int().min(1).max(HOME_LIMITS.maxTier),
+    visibility: HomeVisibilitySchema,
+    terrain: HomeTerrainSchema.optional(),
+    house: HomeStructureSchema.optional(),
+    // Actual buildable tiers have at most main + ext + yard; largest
+    // native room is 12x8 and tier-four yard 13x13 (client placement.ts).
+    rooms: z.array(VisitorRoomSchema).min(1).max(3),
+    // Forbidden rather than ignored: no mixed legacy/visitor room assignment.
+    placed: z.never().optional(),
+    residents: z.array(z.object({
+        species: z.string().min(1).max(32), shiny: z.boolean(),
+    }).strict()).max(HOME_LIMITS.maxResidents),
+    teamName: z.string().max(32),
+    leaderSpecies: z.string().max(32),
+    badge: z.string().max(16),
+    rankTier: z.number().int().min(0).max(10),
+    updatedAt: z.string().max(32),
+}).superRefine((home, ctx) => {
+    const ids = home.rooms.map(room => room.id);
+    if (!ids.includes('main') || new Set(ids).size !== ids.length) {
+        ctx.addIssue({ code: 'custom', path: ['rooms'], message: 'A home needs one main room and unique room identities' });
+    }
+    if (home.rooms.reduce((total, room) => total + room.placed.length, 0) > HOME_LIMITS.maxPlaced) {
+        ctx.addIssue({ code: 'custom', path: ['rooms'], message: 'Total home placements exceed the shared limit' });
+    }
+});
+
+/**
+ * A bounded object output supports both Nest DTO class declarations and Zod's
+ * JSON-schema producer. The FIRST input union above enforces correlated native
+ * or legacy shapes; this output describes their fields independently and does
+ * not assert that every field combination is valid input. No field is added,
+ * defaulted or transformed. Runtime input validation remains authoritative for
+ * cross-field/aggregate rules that JSON Schema cannot represent here.
+ */
+const HomeWireOutputSchema = z.object({
+    tier: VisitorPmdHomeSchema.shape.tier,
+    visibility: HomeVisibilitySchema,
+    terrain: HomeTerrainSchema.optional(),
+    house: HomeStructureSchema.optional(),
+    rooms: z.union([VisitorPmdHomeSchema.shape.rooms, LegacyPmdHomeSchema.shape.rooms]),
+    placed: LegacyPmdHomeSchema.shape.placed.optional(),
+    residents: z.union([VisitorPmdHomeSchema.shape.residents, LegacyPmdHomeSchema.shape.residents]),
+    teamName: VisitorPmdHomeSchema.shape.teamName.optional(),
+    leaderSpecies: VisitorPmdHomeSchema.shape.leaderSpecies.optional(),
+    badge: VisitorPmdHomeSchema.shape.badge.optional(),
+    rankTier: VisitorPmdHomeSchema.shape.rankTier.optional(),
+    updatedAt: LegacyPmdHomeSchema.shape.updatedAt,
+});
+export const PmdHomeSchema = z.union([VisitorPmdHomeSchema, LegacyPmdHomeSchema])
+    // Zod's pipe type requires the fieldwise object input. This exact identity
+    // stage has an inferred output shape, no cast and no independent wire use;
+    // JSON Schema sees the first validated union as input and last object as
+    // output, never an unrepresentable transform as the endpoint.
+    .transform((layout): z.input<typeof HomeWireOutputSchema> => layout)
+    .pipe(HomeWireOutputSchema);
 export type PmdHome = z.infer<typeof PmdHomeSchema>;
 
 /** `PUT /pmd/homes/mine` request body. */
