@@ -234,6 +234,7 @@ export {
     ReleaseResponseSchema,
     isPartnerCandidate,
     isStarterForNature,
+    mirrorOf,
     rankTierForRp,
     registerDexNo,
     registerEvolution,
@@ -245,6 +246,7 @@ export type {
     MintStarterRequest,
     RegisterHolder,
     RegisterMirror,
+    RegisterMirrorSource,
     RegisterOrigin,
     RegisterStatus,
     RegisteredPokemon,
@@ -380,6 +382,7 @@ export type { CanonicalValue } from './canonical-json';
 
 export {
     ATTESTATION_TTL_MS,
+    AttestationHolderSchema,
     AttestationPayloadSchema,
     AttestationResponseSchema,
     AttestedPokemonSchema,
@@ -389,6 +392,7 @@ export {
 } from './attestation';
 export type {
     AttestationCheck,
+    AttestationHolder,
     AttestationPayload,
     AttestationResponse,
     AttestedPokemon,

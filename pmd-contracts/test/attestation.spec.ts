@@ -105,6 +105,45 @@ async function runTests(): Promise<void> {
             }
         });
 
+        await it('returns a signed holder key, and still verifies a payload without one', async () => {
+            const key = signer();
+            // An ephemeral device key, encoded the way the client sends it.
+            const device = signer().publicKey;
+            const withHolder = makePayload({ holder: { alg: 'Ed25519', key: device } });
+            const check = await verifyAttestation(key.payload(withHolder), key.publicKey, NOW);
+            assert.deepEqual(check, { ok: true, payload: withHolder });
+            assert.deepEqual(check.payload.holder, { alg: 'Ed25519', key: device });
+
+            const legacy = makePayload();
+            assert.equal('holder' in legacy, false);
+            const legacyCheck = await verifyAttestation(key.payload(legacy), key.publicKey, NOW);
+            assert.deepEqual(legacyCheck, { ok: true, payload: legacy });
+            assert.equal(legacyCheck.payload.holder, undefined);
+        });
+
+        await it('refuses a holder key the signature covers but tampering changed', async () => {
+            const key = signer();
+            const response = key.payload(makePayload({ holder: { alg: 'Ed25519', key: signer().publicKey } }));
+            const swapped = toBase64(attestationBytes(makePayload({ holder: { alg: 'Ed25519', key: signer().publicKey } })));
+            assert.deepEqual(await verifyAttestation({ ...response, payload: swapped }, key.publicKey, NOW), { ok: false, reason: 'bad-signature' });
+        });
+
+        await it('treats a signed but malformed holder as malformed', async () => {
+            const key = signer();
+            const device = signer().publicKey;
+            for (const holder of [
+                { alg: 'ed25519', key: device },
+                { alg: 'Ed25519' },
+                { alg: 'Ed25519', key: toBase64(new Uint8Array(31)) },
+                { alg: 'Ed25519', key: toBase64(new Uint8Array(33)) },
+                { alg: 'Ed25519', key: device.slice(0, -1) },
+                { alg: 'Ed25519', key: `${device.slice(0, -2)}!=` },
+            ]) {
+                const bytes = utf8(JSON.stringify({ ...makePayload(), holder }));
+                assert.deepEqual(await verifyAttestation(key.bytes(bytes), key.publicKey, NOW), { ok: false, reason: 'malformed' });
+            }
+        });
+
         await it('reports a forged expired payload as bad-signature before expiry', async () => {
             const key = signer();
             const response = key.payload(makePayload());

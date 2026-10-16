@@ -65,6 +65,26 @@ export const AttestedPokemonSchema = z.object({
 });
 export type AttestedPokemon = z.infer<typeof AttestedPokemonSchema>;
 
+/**
+ * A device public key the server signed into an attestation (doc 62 §3).
+ *
+ * What it means, exactly: whoever held this account's login at `issuedAt`
+ * registered this device key. That is account control plus the server's
+ * snapshot of the roster beside it — not proof that anyone fought, won or
+ * played anything, and not revocable inside the attestation's 24 h.
+ *
+ * Unrelated to `RegisteredPokemonSchema.holder`, which says where a register
+ * row currently sits (roster, vault, …). Same word, different question.
+ *
+ * `key` is base64 of the raw 32 bytes, the same encoding as
+ * `PMD_REGISTRY_PUBLIC_KEY`; 32 bytes is always 43 characters and one `=`.
+ */
+export const AttestationHolderSchema = z.object({
+    alg: z.literal('Ed25519'),
+    key: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
+});
+export type AttestationHolder = z.infer<typeof AttestationHolderSchema>;
+
 /** The statement that gets signed. */
 export const AttestationPayloadSchema = z.object({
     user: z.number().int(),
@@ -73,6 +93,13 @@ export const AttestationPayloadSchema = z.object({
     issuedAt: z.string(),
     expiresAt: z.string(),
     pokemon: z.array(AttestedPokemonSchema),
+    /**
+     * Optional, and additive: `GET /pmd/registry/attestation` never sets it,
+     * and a payload without it verifies exactly as before. Only the holder-key
+     * POST signs one in. See `AttestationHolderSchema` for what it does and
+     * does not prove.
+     */
+    holder: AttestationHolderSchema.optional(),
 });
 export type AttestationPayload = z.infer<typeof AttestationPayloadSchema>;
 

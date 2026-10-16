@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { EVOLUTION_EDGES } from './evolution-edges.generated';
+// Type-only: save-schema imports REGISTER_CONFIG from here at runtime.
+import type { PmdSaveBlob } from './save-schema';
 
 /**
  * The Guild Register (design doc 28; umbrella doc 19 §4–§5).
@@ -336,6 +338,48 @@ export const RegisterMirrorSchema = z.object({
     }),
 });
 export type RegisterMirror = z.infer<typeof RegisterMirrorSchema>;
+
+/**
+ * The roster fields a mirror is built from. Structural rather than the whole
+ * save entry, so the client can pass its own `PmdRosterEntry` verbatim and
+ * api-time a parsed save-blob entry, and both reach the same function.
+ */
+export type RegisterMirrorSource = Pick<
+    PmdSaveBlob['roster'][number],
+    'level' | 'xp' | 'moves' | 'iq' | 'heldItem' | 'statBoosts'
+>;
+
+/**
+ * A roster entry's mutable state, normalised into the mirror's shape.
+ *
+ * Normalised, not copied: the save schema leaves `iq`, `statBoosts` and each
+ * of its six stats optional, so the same Pokémon can arrive spelled several
+ * ways. The mirror is hashed (`canonicalHash`) and the hash goes into a
+ * signed attestation, so two spellings of one state must not produce two
+ * hashes — absent means zero, once, here.
+ *
+ * Shared, not restated: api-time hashes this to sign `mirrorHash`, and the
+ * client hashes it to check a peer's Pokémon against that signature (doc 62
+ * §3). The golden vector in `test/register-mirror.spec.ts` pins the bytes.
+ */
+export function mirrorOf(entry: RegisterMirrorSource): RegisterMirror {
+    const boosts = entry.statBoosts ?? {};
+    return {
+        level: entry.level,
+        xp: entry.xp,
+        moves: [...entry.moves],
+        iq: entry.iq ?? 0,
+        heldItem: entry.heldItem ?? null,
+        statBoosts: {
+            atk: boosts.atk ?? 0,
+            def: boosts.def ?? 0,
+            spAtk: boosts.spAtk ?? 0,
+            spDef: boosts.spDef ?? 0,
+            speed: boosts.speed ?? 0,
+            maxHp: boosts.maxHp ?? 0,
+        },
+    };
+}
 
 /** A registered Pokémon as the API returns it. */
 export const RegisteredPokemonSchema = z.object({
