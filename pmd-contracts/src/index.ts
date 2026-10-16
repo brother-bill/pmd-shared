@@ -549,3 +549,17 @@ export type {
 } from './home';
 
 export { RESCUE_GIFT_ITEM_IDS, isRescueGiftItemId } from './rescue-gift-items.generated';
+export {
+    ACQUISITION_CATALOG,
+    ACQUISITION_CATALOG_VERSION,
+    acquisitionDungeon,
+    acquisitionSpecies,
+    isAcquisitionPoolMember,
+} from './acquisition-catalog.generated';
+export type {
+    AcquisitionCatalog,
+    AcquisitionDungeon,
+    AcquisitionGender,
+    AcquisitionPoolEntry,
+    AcquisitionSpecies,
+} from './acquisition-catalog.generated';

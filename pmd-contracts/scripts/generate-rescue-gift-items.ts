@@ -1,18 +1,19 @@
-import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
-import { runInNewContext } from 'node:vm';
-import ts from 'typescript';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+    createModuleLoader,
+    readGit,
+    sameGeneratedCatalog,
+    showCommitted,
+    verifyCanonicalSource,
+    type GitReader,
+} from './pmd-source';
+
+export { sameGeneratedCatalog, type GitReader };
 
 const REGISTRY = 'src/app/shared/config/item-registry.ts';
 const OUTPUT = resolve(__dirname, '../../src/rescue-gift-items.generated.ts');
 const ROOT = resolve(__dirname, '../../../..');
-
-export type GitReader = (source: string, args: readonly string[], timeout?: number) => string;
-
-const readGit: GitReader = (source, args, timeout) =>
-    execFileSync('git', ['-C', source, ...args], { encoding: 'utf8', timeout }).trim();
 
 function git(source: string, ...args: string[]): string {
     return readGit(source, args);
@@ -20,75 +21,13 @@ function git(source: string, ...args: string[]): string {
 
 /** Read only committed canonical inputs, never a working-tree catalog. */
 export function generateRescueGiftItems(sourceArgument: string, read: GitReader = readGit): string {
-    const source = realpathSync(sourceArgument);
-    if (realpathSync(read(source, ['rev-parse', '--show-toplevel'])) !== source) {
-        throw new Error('Source must be the PMD repository root');
-    }
-    const origin = read(source, ['remote', 'get-url', 'origin']);
-    if (
-        !/^(https:\/\/github\.com\/|git@github\.com:)brother-bill\/pmd-online(?:\.git)?$/.test(
-            origin,
-        )
-    ) {
-        throw new Error('Source is not the canonical PMD repository');
-    }
-    let remote: string;
-    try {
-        remote = read(source, ['ls-remote', '--exit-code', 'origin', 'refs/heads/main'], 15_000);
-    } catch (cause) {
-        throw new Error('Cannot verify current canonical PMD origin/main', { cause });
-    }
-    const match = /^([a-f0-9]{40})\trefs\/heads\/main$/.exec(remote);
-    if (!match) throw new Error('Missing or malformed canonical PMD origin/main');
-    const commit = read(source, ['rev-parse', '--verify', 'refs/remotes/origin/main^{commit}']);
-    if (commit !== match[1]) {
-        throw new Error('Local origin/main is stale; explicitly fetch the canonical PMD repository first');
-    }
-    if (read(source, ['status', '--porcelain', '--untracked-files=all'])) {
-        throw new Error('Source checkout must be clean');
-    }
-    return evaluateRegistry(commit, path =>
-        execFileSync('git', ['-C', source, 'show', `${commit}:${path}`], { encoding: 'utf8' }),
-    );
+    const { source, commit } = verifyCanonicalSource(sourceArgument, read);
+    return evaluateRegistry(commit, path => showCommitted(source, commit, path));
 }
 
 /** Evaluate all runtime imports; exported for deterministic input-integrity tests. */
 export function evaluateRegistry(commit: string, read: (path: string) => string): string {
-    const hashes = new Map<string, string>();
-    const modules = new Map<string, Record<string, unknown>>();
-    const load = (path: string): Record<string, unknown> => {
-        if (!path.startsWith('src/app/shared/') || path.includes('..')) {
-            throw new Error(`Unsupported registry dependency: ${path}`);
-        }
-        const cached = modules.get(path);
-        if (cached) return cached;
-        const text = read(path);
-        if (!text.trim()) throw new Error(`Empty registry input: ${path}`);
-        hashes.set(path, createHash('sha256').update(text).digest('hex'));
-        const result = ts.transpileModule(text, {
-            fileName: path,
-            reportDiagnostics: true,
-            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-        });
-        if (result.diagnostics?.some(d => d.category === ts.DiagnosticCategory.Error)) {
-            throw new Error(`Invalid or truncated TypeScript: ${path}`);
-        }
-        const exports: Record<string, unknown> = {};
-        modules.set(path, exports);
-        runInNewContext(
-            result.outputText,
-            {
-                exports,
-                require: (specifier: string) => {
-                    if (!specifier.startsWith('.'))
-                        throw new Error(`Unsupported import: ${specifier}`);
-                    return load(relative('/', resolve('/', dirname(path), `${specifier}.ts`)));
-                },
-            },
-            { filename: path, timeout: 5000 },
-        );
-        return exports;
-    };
+    const { load, hashes } = createModuleLoader(read, 'registry');
     const { ITEM_REGISTRY: registry, POKE_MONEY_ITEM_ID: currency } = load(REGISTRY);
     if (!registry || typeof registry !== 'object' || currency !== 'poke_money') {
         throw new Error('Missing complete ITEM_REGISTRY or currency definition');
@@ -131,20 +70,6 @@ export function evaluateRegistry(commit: string, read: (path: string) => string)
         '}',
         '',
     ].join('\n');
-}
-
-/** Ignore only the recorded generation SHA; input hashes and every other byte remain authoritative. */
-export function sameGeneratedCatalog(recorded: string, current: string): boolean {
-    const normalize = (text: string): string => {
-        const prefix = '// Canonical PMD origin/main commit: ';
-        const lines = text.split('\n');
-        const metadata = lines.filter(line => line.startsWith(prefix));
-        if (metadata.length !== 1 || !/^\/\/ Canonical PMD origin\/main commit: [a-f0-9]{40}$/.test(metadata[0])) {
-            throw new Error('Missing, duplicate or malformed recorded generation commit');
-        }
-        return lines.map(line => line === metadata[0] ? `${prefix}<recorded-generation>` : line).join('\n');
-    };
-    return normalize(recorded) === normalize(current);
 }
 
 export function main(args: string[]): void {
