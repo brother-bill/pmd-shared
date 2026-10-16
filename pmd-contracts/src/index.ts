@@ -563,3 +563,39 @@ export type {
     AcquisitionPoolEntry,
     AcquisitionSpecies,
 } from './acquisition-catalog.generated';
+
+// Wild-recruit acquisition protocol v1 (pmd-online doc 28 §3.1).
+export {
+    ACQUISITION_PROTOCOL_VERSION,
+    ACQUISITION_SOURCES,
+    ACQUISITION_CONFIG,
+    ACQUISITION_LIMITS,
+    ACQUISITION_ERRORS,
+    ACQUISITION_ERROR_CODES,
+    AcquisitionSourceSchema,
+    AcquisitionRunKeySchema,
+    AcquisitionSlotKeySchema,
+    AcquisitionKeySchema,
+    AcquisitionCatalogVersionSchema,
+    OpenAcquisitionRunRequestSchema,
+    AcquisitionRunGrantSchema,
+    AcquisitionRunParamsSchema,
+    ReserveAcquisitionSlotRequestSchema,
+    AcquisitionSlotGrantSchema,
+    RedeemAcquisitionRequestSchema,
+    RedeemAcquisitionResponseSchema,
+    acquisitionEligibility,
+} from './acquisition';
+export type {
+    AcquisitionSource,
+    AcquisitionErrorCode,
+    OpenAcquisitionRunRequest,
+    AcquisitionRunGrant,
+    AcquisitionRunParams,
+    ReserveAcquisitionSlotRequest,
+    AcquisitionSlotGrant,
+    RedeemAcquisitionRequest,
+    RedeemAcquisitionResponse,
+    AcquisitionEligibilityQuery,
+    AcquisitionEligibility,
+} from './acquisition';

@@ -58,3 +58,48 @@ void describe('vault withdrawal save history', () => {
         }
     });
 });
+
+void describe('wild recruit acquisition key', () => {
+    const key = '9e8d7c6b-5a49-4382-a170-6f5e4d3c2b1a';
+    const roundTrip = (entry: Record<string, unknown>) => {
+        const sent = PutSaveRequestSchema.parse(save(entry));
+        const restored = SaveResponseSchema.parse(JSON.parse(JSON.stringify({
+            savedAt: stamp, schemaVersion: SAVE_SCHEMA_VERSION, blob: sent,
+        }))).blob;
+        assert.ok(restored);
+        return restored.roster[0];
+    };
+
+    void it('keeps a granted acquisitionKey across a cloud round-trip, without granting a seal', () => {
+        const entry = { ...ordinary, id: key, origin: 'wild', acquisitionKey: key, gender: 'F' };
+        const restored = roundTrip(entry);
+        assert.deepEqual(restored, entry);
+        const granted: string | undefined = restored.acquisitionKey;
+        assert.equal(granted, key);
+        assert.equal(Object.hasOwn(restored, 'registered'), false);
+        assert.equal(SAVE_SCHEMA_VERSION, 2);
+    });
+
+    void it('leaves acquisitionKey absent on every historical entry shape', () => {
+        const historical = [
+            ordinary,
+            { ...ordinary, origin: 'wild' },
+            { ...ordinary, id: uuid, origin: 'vault', registered: false },
+            { ...ordinary, id: uuid, origin: 'vault', vaultId: uuid, registered: false },
+            { ...ordinary, id: uuid, origin: 'quiz', registered: true, registeredAt: stamp },
+        ];
+        for (const entry of historical) {
+            const restored = roundTrip(entry);
+            assert.deepEqual(restored, entry);
+            assert.equal(Object.hasOwn(restored, 'acquisitionKey'), false);
+            assert.equal(Object.hasOwn(PmdRosterEntrySchema.parse(entry), 'acquisitionKey'), false);
+        }
+    });
+
+    void it('refuses an acquisitionKey that is not a uuid', () => {
+        for (const acquisitionKey of ['', 'pikachu-local', `${key}0`, key.replace(/-/g, ''), 1, null, false, {}]) {
+            assert.equal(PmdRosterEntrySchema.safeParse({ ...ordinary, acquisitionKey }).success, false);
+            assert.equal(PmdSaveBlobSchema.safeParse(save({ ...ordinary, acquisitionKey })).success, false);
+        }
+    });
+});

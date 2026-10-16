@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AcquisitionKeySchema } from './acquisition';
 import { REGISTER_CONFIG } from './register';
 import { RescueThanksJournalSchema } from './rescue';
 
@@ -139,6 +140,15 @@ export const PmdRosterEntrySchema = z.object({
     /** Historical vault withdrawal identity, not proof of registration. Preserve
      * it across cloud saves without defaulting absent values or granting a seal. */
     vaultId: z.string().min(1).max(64).optional(),
+    /**
+     * The register uuid a server-granted wild recruit was reserved under
+     * (doc 28 §3.1.4, acquisition protocol v1). Set only from a slot grant,
+     * so its absence means what it meant on every historical entry: no grant.
+     * It is not a seal (that is `registered`) and not evidence on its own;
+     * redemption names the grant by its keys. Declared so a cloud round-trip
+     * cannot strip it; optional, so this is not a schema-version bump.
+     */
+    acquisitionKey: AcquisitionKeySchema.optional(),
     /**
      * The guild seal (doc 28): true once the register has minted this entry,
      * at which point `id` IS the register uuid. Carried in the blob because a
