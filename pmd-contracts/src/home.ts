@@ -48,6 +48,11 @@ export const HOME_LIMITS = {
     maxResidents: 32,
     /** Highest buildable tier; one tier per room, hence the same number. */
     maxTier: 4,
+    /**
+     * The tier-0 tent's interior, the ceiling a visitor `tent` room may claim.
+     * Mirrors the client's `BALANCE.homeTentSize`; change the two together.
+     */
+    tentSize: { w: 8, h: 6 },
 } as const;
 
 /**
@@ -206,7 +211,7 @@ const LegacyPmdHomeSchema = z.object({
  * absence means the client's authored default. Keep this arm FIRST: an older
  * surface-only shape must never strip an otherwise valid visitor room.
  */
-const VisitorRoomSchema = z.object({
+const VisitorSavedRoomSchema = z.object({
     id: z.enum(['main', 'ext', 'yard']),
     w: z.number().int().min(1).max(16),
     h: z.number().int().min(1).max(16),
@@ -220,13 +225,27 @@ const VisitorRoomSchema = z.object({
         }
     });
 });
+/**
+ * The tier-0 campsite's interior (doc 22 §3.3). A tier-0 save has no editable
+ * room, so this is the client's transient geometry (`tentRoom()`), sent as it
+ * is rather than dressed up as a saved `main`: no surfaces, nothing placed.
+ */
+const VisitorTentRoomSchema = z.object({
+    id: z.literal('tent'),
+    w: z.number().int().min(1).max(HOME_LIMITS.tentSize.w),
+    h: z.number().int().min(1).max(HOME_LIMITS.tentSize.h),
+    placed: z.array(HomePlacementSchema).max(0),
+});
+const VisitorRoomSchema = z.discriminatedUnion('id', [VisitorSavedRoomSchema, VisitorTentRoomSchema]);
 const VisitorPmdHomeSchema = z.object({
-    tier: z.number().int().min(1).max(HOME_LIMITS.maxTier),
+    /** 0 is the free campsite: its one room is the tent (see superRefine). */
+    tier: z.number().int().min(0).max(HOME_LIMITS.maxTier),
     visibility: HomeVisibilitySchema,
     terrain: HomeTerrainSchema.optional(),
     house: HomeStructureSchema.optional(),
     // Actual buildable tiers have at most main + ext + yard; largest
     // native room is 12x8 and tier-four yard 13x13 (client placement.ts).
+    // Tier 0 has the tent alone.
     rooms: z.array(VisitorRoomSchema).min(1).max(3),
     // Forbidden rather than ignored: no mixed legacy/visitor room assignment.
     placed: z.never().optional(),
@@ -240,8 +259,12 @@ const VisitorPmdHomeSchema = z.object({
     updatedAt: z.string().max(32),
 }).superRefine((home, ctx) => {
     const ids = home.rooms.map(room => room.id);
-    if (!ids.includes('main') || new Set(ids).size !== ids.length) {
-        ctx.addIssue({ code: 'custom', path: ['rooms'], message: 'A home needs one main room and unique room identities' });
+    if (home.tier === 0) {
+        if (ids.length !== 1 || ids[0] !== 'tent') {
+            ctx.addIssue({ code: 'custom', path: ['rooms'], message: 'A tier-0 home is exactly its tent' });
+        }
+    } else if (!ids.includes('main') || ids.includes('tent') || new Set(ids).size !== ids.length) {
+        ctx.addIssue({ code: 'custom', path: ['rooms'], message: 'A home needs one main room, no tent and unique room identities' });
     }
     if (home.rooms.reduce((total, room) => total + room.placed.length, 0) > HOME_LIMITS.maxPlaced) {
         ctx.addIssue({ code: 'custom', path: ['rooms'], message: 'Total home placements exceed the shared limit' });
@@ -343,7 +366,7 @@ export type VisitHomeResponse = z.infer<typeof VisitHomeResponseSchema>;
  */
 export const HomeDirectoryEntrySchema = z.object({
     owner: PlayerCardSchema,
-    tier: z.number().int().min(1).max(HOME_LIMITS.maxTier),
+    tier: VisitorPmdHomeSchema.shape.tier,
     updatedAt: z.string(),
 });
 export type HomeDirectoryEntry = z.infer<typeof HomeDirectoryEntrySchema>;

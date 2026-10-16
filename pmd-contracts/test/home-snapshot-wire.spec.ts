@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { describe, it } from 'node:test';
-import { HOME_LIMITS, PutHomeRequestSchema, VisitHomeResponseSchema } from '../src';
+import { HOME_LIMITS, HomeDirectoryEntrySchema, PutHomeRequestSchema, VisitHomeResponseSchema } from '../src';
 
 const piece = { furnitureId: 'crate', x: 1, y: 1, rot: 0, layer: 'object', instanceId: 'crate-1' };
 const room = { id: 'main', w: 8, h: 6, placed: [piece] };
@@ -12,6 +12,8 @@ const snapshot = {
     leaderSpecies: 'Bidoof', badge: '', rankTier: 1, updatedAt: '',
 };
 const owner = { userId: 42, teamName: 'Team Bidoof', alias: 'Brave Bidoof #42', aliasAvatar: 'Bidoof', leaderSpecies: 'Bidoof', rankTier: 1 };
+const tent = { id: 'tent', ...HOME_LIMITS.tentSize, placed: [] };
+const campsite = { ...snapshot, tier: 0, house: 'tent_pikachu', rooms: [tent] };
 const legacy = { tier: 1, visibility: 'public', rooms: [{ wallpaper: { tileset: 'wood', variant: 'oak' }, floor: { tileset: 'stone', variant: 'grey' } }], placed: [piece], residents: ['legacy-mon'], updatedAt: '' };
 
 void describe('home visitor wire geometry', () => {
@@ -59,6 +61,36 @@ void describe('home visitor wire geometry', () => {
             assert.equal(PutHomeRequestSchema.safeParse({ ...snapshot, rooms }).success, false);
             assert.equal(PutHomeRequestSchema.safeParse({ ...snapshot, rooms, placed: [], residents: [] }).success, false);
         }
+    });
+    void it('accepts a tier-0 home as its tent alone, and keeps every tier-1 rule', () => {
+        const cases: [string, unknown, boolean][] = [
+            ['tier 0, tent', campsite, true],
+            ['tier 0, smaller tent', { ...campsite, rooms: [{ ...tent, w: 1, h: 1 }] }, true],
+            ['tier 0, main room', { ...campsite, rooms: [room] }, false],
+            ['tier 0, tent and main', { ...campsite, rooms: [tent, room] }, false],
+            ['tier 0, two tents', { ...campsite, rooms: [tent, tent] }, false],
+            ['tier 0, no rooms', { ...campsite, rooms: [] }, false],
+            ['tier 0, tent wider than authored', { ...campsite, rooms: [{ ...tent, w: HOME_LIMITS.tentSize.w + 1 }] }, false],
+            ['tier 0, tent taller than authored', { ...campsite, rooms: [{ ...tent, h: HOME_LIMITS.tentSize.h + 1 }] }, false],
+            ['tier 0, furnished tent', { ...campsite, rooms: [{ ...tent, placed: [piece] }] }, false],
+            ['tier 0, legacy shape', { ...legacy, tier: 0 }, false],
+            ['tier -1, tent', { ...campsite, tier: -1 }, false],
+            ['tier 1, main and yard', snapshot, true],
+            ['tier 1, tent', { ...snapshot, rooms: [tent] }, false],
+            ['tier 1, main and tent', { ...snapshot, rooms: [room, tent] }, false],
+            ['tier 1, legacy shape', legacy, true],
+        ];
+        for (const [label, input, ok] of cases) {
+            assert.equal(PutHomeRequestSchema.safeParse(input).success, ok, label);
+        }
+    });
+    void it('round-trips a tier-0 tent through the request, visit and directory schemas unchanged', () => {
+        const request = PutHomeRequestSchema.parse(JSON.parse(JSON.stringify(campsite)));
+        assert.deepEqual(request, campsite);
+        const visit = VisitHomeResponseSchema.parse(JSON.parse(JSON.stringify({ owner, layout: request, updatedAt: '' })));
+        assert.deepEqual(visit.layout, campsite);
+        assert.deepEqual(HomeDirectoryEntrySchema.parse({ owner, tier: 0, updatedAt: '' }), { owner, tier: 0, updatedAt: '' });
+        assert.equal(HomeDirectoryEntrySchema.safeParse({ owner, tier: -1, updatedAt: '' }).success, false);
     });
     void it('enforces the aggregate placement limit across rooms', () => {
         const entries = Array.from({ length: HOME_LIMITS.maxPlaced / 2 }, (_, i) => ({ ...piece, instanceId: `piece-${i}` }));
