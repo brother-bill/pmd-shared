@@ -133,9 +133,13 @@ export const PmdRosterEntrySchema = z.object({
      * is the same silent-loss bug that cost the story record and the bank
      * balance before v2. Closed rather than `z.string()`, so an origin that
      * is a typo is refused instead of stored.
+     *
+     * Closed also means an older api-time REFUSES a blob carrying a value it
+     * has not heard of: `'gift'` (a player gift accepted, gifts.ts) must be
+     * deployed on api-time before any client sends it.
      */
     origin: z
-        .enum(['quiz', 'partner', 'wild', 'boss', 'raid', 'pond', 'vault', 'unfiled', 'brobot'])
+        .enum(['quiz', 'partner', 'wild', 'boss', 'raid', 'pond', 'vault', 'unfiled', 'brobot', 'gift'])
         .optional(),
     /** Historical vault withdrawal identity, not proof of registration. Preserve
      * it across cloud saves without defaulting absent values or granting a seal. */
@@ -258,8 +262,41 @@ export const PmdSaveBlobSchema = z.object({
 export type PmdSaveBlob = z.infer<typeof PmdSaveBlobSchema>;
 export type PmdStoryRecord = z.infer<typeof PmdStoryRecordSchema>;
 
-/** PUT /api/pmd/save request body. */
-export const PutSaveRequestSchema = PmdSaveBlobSchema;
+/**
+ * Save revisions: the adoption handshake (parent #2662).
+ *
+ * The server keeps a revision counter per save. It advances on every stored
+ * PUT, and also when the server itself replaces the save (an admin restore,
+ * or a reset to a null blob). Every response carries the revision it reflects.
+ *
+ * The rule: a PUT whose `basedOnRevision` (absent = 0) is BELOW the server's
+ * revision is refused 409 with `SAVE_ERRORS.superseded`. The client does not
+ * retry its push; it GETs and adopts the server copy, which replaces its local
+ * save. A null `blob` at a newer revision means "start over": the client
+ * clears its local save rather than pushing it back.
+ *
+ * Absent means 0 on both sides, so a save the server never replaced (and an
+ * older client that sends no revision) keeps working unchanged.
+ */
+export const SaveRevisionSchema = z.number().int().nonnegative();
+
+/**
+ * PUT /api/pmd/save request body: the blob itself, plus the revision the
+ * client last adopted. `basedOnRevision` is a top-level sibling of the blob's
+ * keys so a pre-revision client's body still parses; it is request metadata,
+ * not part of the save, and the server stores the blob without it.
+ */
+export const PutSaveRequestSchema = PmdSaveBlobSchema.extend({
+    basedOnRevision: SaveRevisionSchema.optional(),
+});
+export type PutSaveRequest = z.infer<typeof PutSaveRequestSchema>;
+
+/** Keyed i18n codes the save routes refuse with (the `ACQUISITION_ERRORS` convention). */
+export const SAVE_ERRORS = {
+    /** 409: the PUT's `basedOnRevision` is below the server's; adopt the server copy. */
+    superseded: 'save.superseded',
+} as const;
+export type SaveErrorCode = (typeof SAVE_ERRORS)[keyof typeof SAVE_ERRORS];
 
 /** GET/PUT /api/pmd/save response. */
 export const SaveResponseSchema = z.object({
@@ -275,6 +312,8 @@ export const SaveResponseSchema = z.object({
      * dropped, and always absent on GET.
      */
     awayInBrobot: z.array(z.string()).optional(),
+    /** The save revision this response reflects; absent = 0 (see `SaveRevisionSchema`). */
+    revision: SaveRevisionSchema.optional(),
 });
 
 export type SaveResponse = z.infer<typeof SaveResponseSchema>;

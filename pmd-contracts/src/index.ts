@@ -10,9 +10,34 @@ export {
     PmdMissionDocSchema,
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
+    SAVE_ERRORS,
     SaveResponseSchema,
+    SaveRevisionSchema,
 } from './save-schema';
-export type { PmdSaveBlob, PmdStoryRecord, SaveResponse } from './save-schema';
+export type { PmdSaveBlob, PmdStoryRecord, PutSaveRequest, SaveErrorCode, SaveResponse } from './save-schema';
+
+// Player gifts (parent #2662): the mailbox an admin's gift waits in.
+export {
+    AcceptGiftResponseSchema,
+    DeclineGiftResponseSchema,
+    GIFT_ERRORS,
+    GIFT_ERROR_CODES,
+    GIFT_LIMITS,
+    GIFT_STATUSES,
+    GiftPokemonSpecSchema,
+    GiftStatusSchema,
+    GiftsResponseSchema,
+    PlayerGiftSchema,
+} from './gifts';
+export type {
+    AcceptGiftResponse,
+    DeclineGiftResponse,
+    GiftErrorCode,
+    GiftPokemonSpec,
+    GiftStatus,
+    GiftsResponse,
+    PlayerGift,
+} from './gifts';
 
 export {
     BoardResponseSchema,
