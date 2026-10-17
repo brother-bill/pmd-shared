@@ -1,14 +1,28 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import {
+    canonical,
+    compare,
     createModuleLoader,
+    genderOf,
+    installedPackages,
+    PINNED_PACKAGES,
     readGit,
     sameGeneratedCatalog,
     showCommitted,
     verifyCanonicalSource,
+    type Gender,
     type GitReader,
+    type PackageLoader,
+} from './pmd-source';
+
+export {
+    installedPackages,
+    lockedPackage,
+    PINNED_PACKAGES,
+    type PackageLoader,
+    type PinnedPackage,
 } from './pmd-source';
 
 /**
@@ -24,9 +38,6 @@ const SPAWN_TABLES = 'src/app/shared/config/dungeon-spawn-tables.generated.ts';
 const BALANCE_CONFIG = 'src/app/shared/config/balance.config.ts';
 const SPECIES_ADAPTER = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
 const GENERATIONS = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
-/** The species data `pmd-generations.ts` wraps; resolved only at the version the root lockfile pins. */
-export const PINNED_PACKAGES: readonly string[] = ['@pkmn/data', '@pkmn/dex'];
-const PMD_IMPORTER = 'apps/pmd-online';
 /** The registry holds 104 dungeons; far fewer means a truncated input, not content. */
 const MIN_DUNGEONS = 100;
 /** `getPMDSpriteInfo`'s Substitute id: a species `buildEnemyPool` drops. */
@@ -35,14 +46,6 @@ const SUBSTITUTE_SPRITE_ID = '0000';
 const OUTPUT = resolve(__dirname, '../../src/acquisition-catalog.generated.ts');
 const ROOT = resolve(__dirname, '../../../..');
 
-export interface PinnedPackage {
-    /** `<version> <lockfile integrity>`, recorded and hashed like an input file. */
-    readonly pin: string;
-    readonly exports: unknown;
-}
-export type PackageLoader = (name: string) => PinnedPackage;
-
-type Gender = 'N' | 'M' | 'F' | { male: number };
 interface PoolEntry {
     species: string;
     floors: [number, number] | null;
@@ -66,56 +69,6 @@ export function generateAcquisitionCatalog(
         path => showCommitted(source, commit, path),
         packages ?? installedPackages(source, lockfile),
     );
-}
-
-/**
- * The version and integrity the root lockfile pins for one of pmd-online's
- * dependencies. A plain-text read: the lockfile layout is pnpm's v9 format.
- */
-export function lockedPackage(
-    lockfile: string,
-    name: string,
-): { version: string; integrity: string } {
-    const lines = lockfile.split('\n');
-    const importer = lines.indexOf(`  ${PMD_IMPORTER}:`);
-    if (importer < 0) throw new Error(`Lockfile has no ${PMD_IMPORTER} importer`);
-    let version: string | undefined;
-    for (let i = importer + 1; i < lines.length && !/^ {0,2}\S/.test(lines[i]); i++) {
-        if (lines[i] !== `      '${name}':`) continue;
-        const pinned = /^ {8}version: ([0-9][0-9A-Za-z.+-]*)$/.exec(lines[i + 2] ?? '');
-        if (!/^ {8}specifier: /.test(lines[i + 1] ?? '') || !pinned) {
-            throw new Error(`Malformed lockfile pin for ${name}`);
-        }
-        version = pinned[1];
-        break;
-    }
-    if (!version) throw new Error(`${PMD_IMPORTER} does not pin ${name}`);
-    const at = lines.indexOf(`  '${name}@${version}':`);
-    const integrity = /^ {4}resolution: \{integrity: (sha512-[A-Za-z0-9+/]+={0,2})\}$/.exec(
-        lines[at + 1] ?? '',
-    );
-    if (at < 0 || !integrity) throw new Error(`Lockfile has no integrity for ${name}@${version}`);
-    return { version, integrity: integrity[1] };
-}
-
-/** The PMD checkout's installed packages, refused unless each is the locked version. */
-export function installedPackages(source: string, lockfile: string): PackageLoader {
-    const requireFromSource = createRequire(join(source, 'package.json'));
-    return name => {
-        if (!PINNED_PACKAGES.includes(name)) throw new Error(`Unsupported import: ${name}`);
-        const locked = lockedPackage(lockfile, name);
-        const manifest = JSON.parse(
-            readFileSync(requireFromSource.resolve(`${name}/package.json`), 'utf8'),
-        ) as { version?: unknown };
-        if (manifest.version !== locked.version) {
-            throw new Error(
-                `Installed ${name}@${String(manifest.version)} is not the locked ${
-                    locked.version
-                }; run pnpm install`,
-            );
-        }
-        return { pin: `${locked.version} ${locked.integrity}`, exports: requireFromSource(name) };
-    };
 }
 
 const own = (record: object, key: string): boolean =>
@@ -257,37 +210,8 @@ export function evaluateCatalog(
     return render(commit, inputs, version, catalog);
 }
 
-/** `rollGender`'s reading of the same species data (doc 16). */
-function genderOf(
-    species: string,
-    data: { gender?: unknown; genderRatio?: { M?: unknown } },
-): Gender {
-    if (data.gender === 'N' || data.gender === 'M' || data.gender === 'F') return data.gender;
-    const male = data.genderRatio?.M ?? 0.5;
-    if (typeof male !== 'number' || !(male > 0 && male < 1)) {
-        throw new Error(`Invalid gender ratio for ${species}`);
-    }
-    return { male };
-}
-
-function compare(a: string, b: string): number {
-    return a < b ? -1 : a > b ? 1 : 0;
-}
-
 function sortedRecord<T>(record: Record<string, T>): Record<string, T> {
     return Object.fromEntries(Object.entries(record).sort(([a], [b]) => compare(a, b)));
-}
-
-/** Sorted keys, no whitespace: the bytes the version hashes. */
-function canonical(value: unknown): string {
-    if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-    if (value && typeof value === 'object') {
-        return `{${Object.entries(value)
-            .sort(([a], [b]) => compare(a, b))
-            .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
-            .join(',')}}`;
-    }
-    return JSON.stringify(value);
 }
 
 function render(

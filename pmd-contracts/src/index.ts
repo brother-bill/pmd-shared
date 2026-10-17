@@ -14,7 +14,13 @@ export {
     SaveResponseSchema,
     SaveRevisionSchema,
 } from './save-schema';
-export type { PmdSaveBlob, PmdStoryRecord, PutSaveRequest, SaveErrorCode, SaveResponse } from './save-schema';
+export type {
+    PmdSaveBlob,
+    PmdStoryRecord,
+    PutSaveRequest,
+    SaveErrorCode,
+    SaveResponse,
+} from './save-schema';
 
 // Player gifts (parent #2662): the mailbox an admin's gift waits in.
 export {
@@ -38,6 +44,17 @@ export type {
     GiftsResponse,
     PlayerGift,
 } from './gifts';
+// The catalogue an admin-composed gift is checked against.
+export {
+    GIFT_CATALOG,
+    GIFT_CATALOG_VERSION,
+    giftSpecies,
+    isGiftItem,
+    isGiftMove,
+} from './gift-catalog.generated';
+export type { GiftCatalog, GiftGender, GiftSpecies } from './gift-catalog.generated';
+export { GIFT_SPEC_PROBLEMS, GIFT_SPEC_PROBLEM_CODES, giftSpecProblems } from './gift-catalog';
+export type { GiftSpecCheck, GiftSpecProblem, GiftSpecProblemCode } from './gift-catalog';
 
 export {
     BoardResponseSchema,
