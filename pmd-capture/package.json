@@ -19,7 +19,7 @@
         "lint": "eslint .",
         "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.spec.json",
         "test": "pnpm run build && tsc -p tsconfig.spec.json && node --test .test-dist/test/*.spec.js .test-dist/src/*.spec.js",
-        "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+        "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && node ../../scripts/library-build-receipt.mjs build --package @singularity/pmd-capture -- tsc -p tsconfig.json",
         "clean": "rm -rf dist .test-dist"
     },
     "dependencies": {
