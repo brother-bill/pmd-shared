@@ -59,6 +59,62 @@ const LANDED_TIMEOUT = 3_000;
  */
 const REPROMPT_TIMEOUT = 5_000;
 
+/**
+ * How long the turn loop may sit at one stage, short of the player's own
+ * prompt, before the prompt wait stops waiting and reports instead.
+ *
+ * A build with `__pmdTestApi.turnDiagnostics()` says where its round loop
+ * is (`engine.stage`) and how long it has been there. Every stage a round
+ * passes through is bounded by animation awaits of 2s or a few Phaser-timed
+ * flashes, so ten seconds at one stage is a loop that has stopped, not a
+ * slow one. Giving up then, rather than at the end of the opening budget,
+ * is what puts the report inside the test's own 90s: a stall that began
+ * mid-test used to run the test out first, and the dump was lost with the
+ * page (tutorial-skip, 2026-10-17).
+ */
+const STALL_MS = 10_000;
+
+/**
+ * Everything a stalled prompt wait can say about why, read in ONE evaluate:
+ * the game's own account (`turnDiagnostics`, absent on older builds), the
+ * store's phase and turn, and what is open on the page over the canvas.
+ */
+async function stalledTurnReport(page: Page) {
+    return page.evaluate(() => {
+        const api = (window as unknown as TestApiWindow).__pmdTestApi;
+        const s = api.dungeonState();
+        const label = (el: Element) =>
+            [el.getAttribute('role'), el.getAttribute('aria-label'), el.textContent.trim().slice(0, 80)]
+                .filter(Boolean)
+                .join(' | ');
+        const doc = typeof document === 'undefined' ? null : document;
+        const focused = doc?.activeElement ?? null;
+        return {
+            active: s.dungeonActive,
+            phase: s.phase,
+            turnNumber: s.turnNumber,
+            promptReady: api.playerPromptReady(),
+            promptOpen: api.playerPromptOpen?.() ?? null,
+            game: (() => {
+                try {
+                    return api.turnDiagnostics?.() ?? null;
+                } catch (error) {
+                    return { unreadable: String(error) };
+                }
+            })(),
+            overlays: doc ? Array.from(doc.querySelectorAll('.cdk-overlay-pane'), label) : [],
+            storyBox: !!doc?.querySelector('app-story-text-dialog'),
+            focused: focused ? label(focused) || focused.tagName : null,
+        };
+    });
+}
+
+function turnNumber(page: Page): Promise<number> {
+    return page.evaluate(
+        () => (window as unknown as TestApiWindow).__pmdTestApi.dungeonState().turnNumber,
+    );
+}
+
 /** Where the leader is standing, in tiles. */
 export async function leaderTile(page: Page): Promise<Tile> {
     return page.evaluate(() => {
@@ -97,15 +153,40 @@ export async function takeTurn(page: Page, act: () => Promise<void>): Promise<bo
         // every later one is waiting for a round to resolve, which is orders
         // of magnitude less. Spending the opening budget six times is what
         // made this call's worst case longer than the test that contains it.
+        //
+        // The prompt is the leader's OPEN prompt, not the phase: `phase`
+        // reads 'player' for the whole of the leader's own action, so a
+        // re-press used to go in while that action was still resolving.
+        // A hook without `playerPromptOpen` (an older build) keeps the
+        // phase alone.
+        //
+        // And a retry first asks whether the LAST press landed after all. A
+        // round that outlives LANDED_TIMEOUT (a fight's animations on a
+        // loaded box) still spends its turn, and pressing again then spent a
+        // second turn nobody asked for (tutorial-skip, 2026-10-17: the extra
+        // turn walked the leader into the stairs room, the coach's Journal
+        // tip took the prompt, and the spec waited on a floor that never
+        // came).
         const prompted = await page
             .waitForFunction(
-                () =>
-                    (window as unknown as TestApiWindow).__pmdTestApi.dungeonState().phase ===
-                    'player',
-                undefined,
+                ({ t, retry, stallMs }: { t: number; retry: boolean; stallMs: number }) => {
+                    const api = (window as unknown as TestApiWindow).__pmdTestApi;
+                    const s = api.dungeonState();
+                    if (retry && s.turnNumber > t) return 'prompt';
+                    if (s.phase === 'player' && (api.playerPromptOpen?.() ?? true)) return 'prompt';
+                    // A diagnostics read that throws must never fail the wait.
+                    let stage: { label: string; ms: number } | undefined;
+                    try {
+                        stage = api.turnDiagnostics?.()?.engine?.stage;
+                    } catch {
+                        stage = undefined;
+                    }
+                    return stage && stage.label !== 'player-prompt' && stage.ms > stallMs ? 'stalled' : false;
+                },
+                { t: before, retry: attempt > 0, stallMs: STALL_MS },
                 { timeout: attempt === 0 ? PROMPT_TIMEOUT : REPROMPT_TIMEOUT },
             )
-            .then(() => true)
+            .then(async handle => (await handle.jsonValue()) === 'prompt')
             .catch(() => false);
         if (!prompted) {
             // The prompt not coming back means one of two very different
@@ -115,16 +196,15 @@ export async function takeTurn(page: Page, act: () => Promise<void>): Promise<bo
             // `secondary-terrain`'s walk absorbs, so it answers
             // false. A live floor that stopped taking actions is the bug this
             // helper exists to surface, so it throws and names itself.
-            const active = await page.evaluate(
-                () =>
-                    (window as unknown as TestApiWindow).__pmdTestApi.dungeonState().dungeonActive,
-            );
-            if (!active) return false;
+            const report = await stalledTurnReport(page);
+            if (!report.active) return false;
             throw new Error(
                 'the floor is live but never returned to the player prompt — ' +
-                    'the engine is not taking actions',
+                    'the engine is not taking actions\n' +
+                    JSON.stringify(report, null, 1),
             );
         }
+        if (attempt > 0 && (await turnNumber(page)) > before) return true;
         await act();
         const landed = await page
             .waitForFunction(

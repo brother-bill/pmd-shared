@@ -373,6 +373,33 @@ void test('turn retries are bounded, ended runs return false, live stalled engin
     assert.equal(fake.state.events.filter(e => e === 'press:ArrowRight').length, 6);
 });
 
+void test('a press that lands after its window is not pressed again', async () => {
+    fake.state.active = true;
+    fake.state.lateTurns = true;
+    assert.equal(await takeTurn(fake.page, () => fake.page.keyboard.press('ArrowRight')), true);
+    assert.equal(fake.state.events.filter(e => e === 'press:ArrowRight').length, 1);
+    assert.equal(fake.state.turn, 1);
+});
+
+void test('a turn loop stuck short of the prompt is reported with the game diagnostics', async () => {
+    fake.state.active = true;
+    fake.state.phase = 'enemy';
+    fake.state.stage = { label: 'enemy-attack:wild-2', ms: 12_000 };
+    await assert.rejects(
+        takeTurn(fake.page, async () => {
+            assert.fail('a stalled floor must not receive input');
+        }),
+        (error: Error) =>
+            /engine is not taking actions/.test(error.message) &&
+            error.message.includes('enemy-attack:wild-2') &&
+            error.message.includes('"phase": "enemy"'),
+    );
+    // A long wait AT the player's prompt is the player's, not a stall.
+    fake.state.phase = 'player';
+    fake.state.stage = { label: 'player-prompt', ms: 60_000 };
+    assert.equal(await takeTurn(fake.page, () => fake.page.keyboard.press('ArrowUp')), true);
+});
+
 void test('dungeon deltas expand to one settled turn per tile', async () => {
     fake.state.active = true;
     fake.state.scene = 'DungeonScene';

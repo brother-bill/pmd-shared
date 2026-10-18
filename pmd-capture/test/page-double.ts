@@ -29,6 +29,12 @@ export function pageDouble() {
         burstError: false,
         changeScene: false,
         dropTurns: false,
+        // A press whose round outlives the landed window: its turn shows up
+        // only after that window has timed out.
+        lateTurns: false,
+        lateTurn: false,
+        // The game's own account of its turn loop (`turnDiagnostics`).
+        stage: null as { label: string; ms: number } | null,
         waits: [] as number[],
         events: [] as string[],
         held: new Set<string>(),
@@ -51,6 +57,9 @@ export function pageDouble() {
             return state.launched;
         },
         playerPromptReady: () => state.prompt,
+        playerPromptOpen: () => state.prompt,
+        turnDiagnostics: () =>
+            state.stage ? { engine: { stage: { ...state.stage } } } : null,
         dungeonState: () => ({
             dungeonActive: state.active,
             phase: state.phase,
@@ -112,7 +121,15 @@ export function pageDouble() {
         ) => {
             const result = fn(arg);
             state.predicates.push({ result, timeout: options?.timeout });
-            if (!result) throw new Error('controlled predicate timeout');
+            if (!result) {
+                if (state.lateTurn) {
+                    state.lateTurn = false;
+                    state.turn++;
+                }
+                throw new Error('controlled predicate timeout');
+            }
+            // Playwright resolves with a handle on the truthy value.
+            return { jsonValue: async () => result };
         },
         waitForTimeout: async (ms: number) => {
             state.waits.push(ms);
@@ -155,7 +172,9 @@ export function pageDouble() {
                         state.held.delete(token);
                     }
                 }
-                if (state.active && !state.dropTurns) {
+                if (state.active && state.lateTurns) {
+                    state.lateTurn = true;
+                } else if (state.active && !state.dropTurns) {
                     state.turn++;
                     if (!state.blocked) {
                         if (key === 'ArrowRight') state.tile.x++;

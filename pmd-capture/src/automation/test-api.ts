@@ -10,6 +10,13 @@ export interface TestApiWindow {
         pinNextRunSeed(seed: number): unknown;
         enterDungeon(id: string): boolean;
         playerPromptReady(): boolean;
+        /** The leader is at an open action prompt (absent on older builds). */
+        playerPromptOpen?(): boolean;
+        /**
+         * Why the prompt is or is not open (absent on older builds). Only
+         * `engine.stage` is read here; the rest is reported as it comes.
+         */
+        turnDiagnostics?(): { engine?: { stage?: { label: string; ms: number } } | null } | null;
         dungeonState(): {
             dungeonActive: boolean;
             phase: string;
