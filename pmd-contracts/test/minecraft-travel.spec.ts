@@ -1,0 +1,350 @@
+import assert from 'node:assert/strict';
+import { createHash, createHmac } from 'node:crypto';
+import { describe, it } from 'node:test';
+import {
+    MINECRAFT_TRAVEL_HEADERS,
+    MINECRAFT_TRAVEL_LIMITS,
+    MINECRAFT_TRAVEL_MAX_CLOCK_SKEW_SECONDS,
+    MINECRAFT_TRAVEL_NONCE_RETENTION_SECONDS,
+    MINECRAFT_TRAVEL_PATHS,
+    MINECRAFT_TRAVEL_SIGNATURE_VERSION,
+    MinecraftClaimDeliveriesRequestSchema,
+    MinecraftClaimDeliveriesResponseSchema,
+    MinecraftConfirmDeliveryRequestSchema,
+    MinecraftDeliverySchema,
+    MinecraftDepositRequestSchema,
+    MinecraftDepositResponseSchema,
+    MinecraftPokemonSummarySchema,
+    MinecraftReleaseRequestSchema,
+    MinecraftTravelListResponseSchema,
+    MinecraftTravelResponseSchema,
+    PmdRosterEntrySchema,
+    RegisterHolderSchema,
+    RegisterOriginSchema,
+    SaveResponseSchema,
+    TransferBlockedReasonSchema,
+    TravellingStateSchema,
+    minecraftTravelSigningString,
+    type MinecraftTravelSigningFields,
+} from '../src';
+import { summary } from './travel.fixtures';
+
+/**
+ * The `minecraft-travel-v1` vector. The Minecraft mod's own test signs this
+ * exact body with this exact key and fields and must produce these digests;
+ * change any of them only together with the mod.
+ *
+ * HMAC key (test-only, unusable in production): `test-only-travel-secret`.
+ */
+const VECTOR = {
+    secret: 'test-only-travel-secret',
+    body: '{"transferId":"3f2504e0-4f89-41d3-9a0c-0305e82c3301","playerUuid":"069a79f4-44e9-4726-a5be-fca90e38aaf5","registerId":null,"pokemon":{"uuid":"c0bb1e00-1234-4abc-8def-0123456789ab","showdownId":"raichualola","dexNo":26,"aspects":["alolan"],"level":42,"shiny":false,"gender":"F","nature":"timid","ability":"surgesurfer","moves":["thunderbolt","psychic"],"ivs":{"hp":31,"atk":0,"def":31,"spa":31,"spd":31,"spe":31},"evs":{"hp":0,"atk":0,"def":0,"spa":252,"spd":4,"spe":252},"friendship":120,"heldItem":null,"ball":"cobblemon:poke_ball","nickname":"Sparky"},"native":{"Species":"cobblemon:raichu"}}',
+    bodySha256: '324f3bc9e371c25d0121651e3968a8a8fc284e804498aa6b044c8b765306d3bd',
+    signature: '9849e2eec0413d4bffec50ae0265ebaf647d11dec68c155baf0b54206cacfddf',
+    fields: {
+        path: '/internal/minecraft/travel/deposits',
+        serverId: 'survival',
+        keyId: 'travel-2026',
+        timestamp: '1792065600',
+        nonce: '4d1b8f6a-9c2e-4f3a-8b7d-6e5f4a3b2c1d',
+        bodySha256: '324f3bc9e371c25d0121651e3968a8a8fc284e804498aa6b044c8b765306d3bd',
+    } as MinecraftTravelSigningFields,
+};
+
+const digest = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+const mac = (value: string, key = VECTOR.secret) =>
+    createHmac('sha256', key).update(value).digest('hex');
+const accepts = (schema: { safeParse(v: unknown): { success: boolean } }, value: unknown) =>
+    assert.equal(schema.safeParse(value).success, true, JSON.stringify(value));
+const refuses = (schema: { safeParse(v: unknown): { success: boolean } }, value: unknown) =>
+    assert.equal(schema.safeParse(value).success, false, JSON.stringify(value));
+
+const uuid = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
+
+void describe('minecraft-travel-v1 signing', () => {
+    void it('the published vector: exact body bytes, signing string and HMAC', () => {
+        assert.equal(digest(VECTOR.body), VECTOR.bodySha256);
+        const signing = minecraftTravelSigningString(VECTOR.fields);
+        assert.equal(
+            signing,
+            [
+                'minecraft-travel-v1',
+                'POST',
+                '/internal/minecraft/travel/deposits',
+                'survival',
+                'travel-2026',
+                '1792065600',
+                '4d1b8f6a-9c2e-4f3a-8b7d-6e5f4a3b2c1d',
+                VECTOR.bodySha256,
+            ].join('\n'),
+        );
+        assert.equal(mac(signing), VECTOR.signature);
+        // The vector's body is a valid deposit, well inside the body limit.
+        accepts(MinecraftDepositRequestSchema, JSON.parse(VECTOR.body));
+        assert.ok(Buffer.byteLength(VECTOR.body) < MINECRAFT_TRAVEL_LIMITS.maxBodyBytes);
+    });
+
+    void it('pins the protocol constants', () => {
+        assert.equal(MINECRAFT_TRAVEL_SIGNATURE_VERSION, 'minecraft-travel-v1');
+        assert.equal(MINECRAFT_TRAVEL_LIMITS.maxBodyBytes, 64 * 1024);
+        assert.equal(MINECRAFT_TRAVEL_MAX_CLOCK_SKEW_SECONDS, 60);
+        assert.ok(
+            MINECRAFT_TRAVEL_NONCE_RETENTION_SECONDS > 2 * MINECRAFT_TRAVEL_MAX_CLOCK_SKEW_SECONDS,
+        );
+        assert.deepEqual(MINECRAFT_TRAVEL_HEADERS, {
+            signatureVersion: 'X-Minecraft-Travel-Signature-Version',
+            serverId: 'X-Minecraft-Travel-Server-Id',
+            keyId: 'X-Minecraft-Travel-Key-Id',
+            timestamp: 'X-Minecraft-Travel-Timestamp',
+            nonce: 'X-Minecraft-Travel-Nonce',
+            contentSha256: 'X-Minecraft-Travel-Content-SHA256',
+            signature: 'X-Minecraft-Travel-Signature',
+        });
+        assert.deepEqual(Object.values(MINECRAFT_TRAVEL_PATHS), [
+            '/internal/minecraft/travel/deposits',
+            '/internal/minecraft/travel/deliveries/claim',
+            '/internal/minecraft/travel/deliveries/confirm',
+            '/internal/minecraft/travel/releases',
+        ]);
+    });
+
+    void it('any change to the body, a field, the path or the key invalidates the signature', () => {
+        for (const bytes of [VECTOR.body + '\n', VECTOR.body.replace('Sparky', 'Spark')]) {
+            const fields = { ...VECTOR.fields, bodySha256: digest(bytes) };
+            assert.notEqual(mac(minecraftTravelSigningString(fields)), VECTOR.signature);
+        }
+        for (const change of [
+            { path: MINECRAFT_TRAVEL_PATHS.releases },
+            { serverId: 'creative' },
+            { keyId: 'travel-2027' },
+            { timestamp: '1792065601' },
+            { nonce: uuid(1) },
+        ]) {
+            const fields = { ...VECTOR.fields, ...change } as MinecraftTravelSigningFields;
+            assert.notEqual(mac(minecraftTravelSigningString(fields)), VECTOR.signature);
+        }
+        assert.notEqual(
+            mac(minecraftTravelSigningString(VECTOR.fields), 'other'),
+            VECTOR.signature,
+        );
+    });
+
+    void it('refuses unknown paths and fields that could inject a line', () => {
+        for (const path of [
+            '/api/internal/minecraft/travel/deposits',
+            '/internal/minecraft/travel',
+            '',
+        ]) {
+            assert.throws(() =>
+                minecraftTravelSigningString({
+                    ...VECTOR.fields,
+                    path,
+                } as MinecraftTravelSigningFields),
+            );
+        }
+        for (const field of ['serverId', 'keyId', 'timestamp', 'nonce', 'bodySha256'] as const) {
+            for (const bad of [
+                '',
+                VECTOR.fields[field] + '\n',
+                VECTOR.fields[field] + '\r',
+                'x'.repeat(65),
+            ]) {
+                assert.throws(
+                    () => minecraftTravelSigningString({ ...VECTOR.fields, [field]: bad }),
+                    field,
+                );
+            }
+        }
+        for (const timestamp of ['179206560', '01792065600', '+1792065600']) {
+            assert.throws(() => minecraftTravelSigningString({ ...VECTOR.fields, timestamp }));
+        }
+        assert.throws(() =>
+            minecraftTravelSigningString({
+                ...VECTOR.fields,
+                nonce: VECTOR.fields.nonce.toUpperCase(),
+            }),
+        );
+    });
+});
+
+void describe('minecraft travel wire', () => {
+    void it('the summary speaks showdown ids and real stat bounds', () => {
+        accepts(MinecraftPokemonSummarySchema, summary());
+        refuses(MinecraftPokemonSummarySchema, summary({ nature: 'cobblemon:adamant' }));
+        refuses(MinecraftPokemonSummarySchema, summary({ showdownId: 'Raichu-Alola' }));
+        refuses(MinecraftPokemonSummarySchema, summary({ moves: ['a', 'b', 'c', 'd', 'e'] }));
+        refuses(MinecraftPokemonSummarySchema, summary({ ivs: { ...summary().ivs, hp: 32 } }));
+        refuses(
+            MinecraftPokemonSummarySchema,
+            summary({ evs: { hp: 252, atk: 252, def: 8, spa: 0, spd: 0, spe: 0 } }),
+        );
+        refuses(MinecraftPokemonSummarySchema, summary({ ball: 'poke_ball' }));
+        refuses(MinecraftPokemonSummarySchema, summary({ uuid: summary().uuid.toUpperCase() }));
+        refuses(
+            MinecraftPokemonSummarySchema,
+            summary({ aspects: Array(33).fill('a') as string[] }),
+        );
+    });
+
+    void it('claims are bounded, and a delivery without a base must say everything', () => {
+        accepts(MinecraftClaimDeliveriesRequestSchema, { onlinePlayers: [uuid(1)], limit: 20 });
+        refuses(MinecraftClaimDeliveriesRequestSchema, { onlinePlayers: [uuid(1)], limit: 21 });
+        refuses(MinecraftClaimDeliveriesRequestSchema, { onlinePlayers: [uuid(1)], limit: 0 });
+        refuses(MinecraftClaimDeliveriesRequestSchema, {
+            onlinePlayers: Array.from({ length: 201 }, (_, i) => uuid(i)),
+            limit: 1,
+        });
+
+        const ids = { transferId: uuid(1), playerUuid: uuid(2), registerId: uuid(3) };
+        const fresh = {
+            showdownId: 'pikachu',
+            level: 5,
+            shiny: false,
+            gender: 'M',
+            moves: [],
+            ivs: summary().ivs,
+            evs: summary().evs,
+            ball: 'cobblemon:poke_ball',
+        };
+        accepts(MinecraftDeliverySchema, { ...ids, base: null, apply: fresh });
+        refuses(MinecraftDeliverySchema, { ...ids, base: null, apply: { level: 5 } });
+        accepts(MinecraftDeliverySchema, { ...ids, base: { Species: 'x' }, apply: { level: 5 } });
+        accepts(MinecraftDeliverySchema, {
+            ...ids,
+            base: {},
+            apply: { level: 5, nickname: null, showdownId: 'raichu' },
+        });
+        refuses(MinecraftDeliverySchema, { ...ids, base: {}, apply: { level: 5, shiny: true } });
+        accepts(MinecraftClaimDeliveriesResponseSchema, {
+            deliveries: [{ ...ids, base: null, apply: fresh }],
+            leaseExpiresAt: 1792065720,
+        });
+    });
+
+    void it('deposits, confirmations and releases', () => {
+        const deposit = JSON.parse(VECTOR.body) as Record<string, unknown>;
+        accepts(MinecraftDepositRequestSchema, { ...deposit, registerId: uuid(3) });
+        refuses(MinecraftDepositRequestSchema, { ...deposit, registerId: 'not-a-uuid' });
+        accepts(MinecraftDepositResponseSchema, {
+            outcome: 'accepted',
+            transferId: uuid(1),
+            registerId: uuid(3),
+            replayed: false,
+        });
+        accepts(MinecraftDepositResponseSchema, {
+            outcome: 'refused',
+            transferId: uuid(1),
+            reason: 'not-forward-evolution',
+            replayed: true,
+        });
+        refuses(MinecraftDepositResponseSchema, {
+            outcome: 'refused',
+            transferId: uuid(1),
+            reason: 'because',
+            replayed: false,
+        });
+
+        accepts(MinecraftConfirmDeliveryRequestSchema, {
+            transferId: uuid(1),
+            outcome: 'delivered',
+            reason: null,
+            cobblemonUuid: uuid(4),
+        });
+        accepts(MinecraftConfirmDeliveryRequestSchema, {
+            transferId: uuid(1),
+            outcome: 'refused',
+            reason: 'storage-full',
+            cobblemonUuid: null,
+        });
+        refuses(MinecraftConfirmDeliveryRequestSchema, {
+            transferId: uuid(1),
+            outcome: 'delivered',
+            reason: null,
+            cobblemonUuid: null,
+        });
+        refuses(MinecraftConfirmDeliveryRequestSchema, {
+            transferId: uuid(1),
+            outcome: 'refused',
+            reason: null,
+            cobblemonUuid: null,
+        });
+        accepts(MinecraftReleaseRequestSchema, { registerId: uuid(3), cobblemonUuid: uuid(4) });
+    });
+
+    void it('the player-facing list and responses', () => {
+        const traveller = {
+            registerId: uuid(3),
+            transferId: uuid(1),
+            state: 'on-the-way',
+            species: 'Raichu-Alola',
+            dexNo: 26,
+            shiny: false,
+            gender: 'F',
+            level: 160,
+            pmdLevel: 100,
+            levelCapped: true,
+            nickname: 'Sparky',
+        };
+        accepts(MinecraftTravelListResponseSchema, {
+            available: true,
+            linked: true,
+            minecraftName: 'Steve',
+            travellers: [
+                traveller,
+                { ...traveller, state: 'arrived' },
+                { ...traveller, state: 'in-minecraft', transferId: null },
+            ],
+        });
+        refuses(MinecraftTravelListResponseSchema, {
+            available: true,
+            linked: true,
+            minecraftName: null,
+            travellers: [{ ...traveller, state: 'here' }],
+        });
+        accepts(MinecraftTravelResponseSchema, {
+            action: 'cancel',
+            pokemon: {
+                id: uuid(3),
+                holder: 'roster',
+                species: 'Raichu-Alola',
+                dexNo: 26,
+                shiny: false,
+                gender: 'F',
+                origin: 'minecraft',
+                status: 'active',
+                mirror: null,
+                mirrorHash: null,
+                releasedAt: null,
+                createdAt: '2026-10-19T00:00:00.000Z',
+            },
+            traveller: null,
+            replayed: false,
+        });
+    });
+
+    void it('the widened enums: holder, origin, roster origin, save response, travelling state, blocked reason', () => {
+        accepts(RegisterHolderSchema, 'minecraft');
+        accepts(RegisterOriginSchema, 'minecraft');
+        accepts(TravellingStateSchema, 'in-minecraft');
+        accepts(TransferBlockedReasonSchema, 'in-minecraft');
+        accepts(PmdRosterEntrySchema, {
+            id: uuid(3),
+            species: 'Pikachu',
+            dexNo: 25,
+            level: 5,
+            xp: 125,
+            moves: ['thundershock'],
+            partySlot: -1,
+            isBossRecruit: false,
+            origin: 'minecraft',
+            recruitedAt: '2026-10-19T00:00:00.000Z',
+        });
+        const saved = SaveResponseSchema.parse({
+            savedAt: null,
+            schemaVersion: null,
+            blob: null,
+            awayInMinecraft: [uuid(3)],
+        });
+        assert.deepEqual(saved.awayInMinecraft, [uuid(3)]);
+    });
+});

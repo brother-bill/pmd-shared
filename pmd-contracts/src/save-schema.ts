@@ -135,11 +135,24 @@ export const PmdRosterEntrySchema = z.object({
      * is a typo is refused instead of stored.
      *
      * Closed also means an older api-time REFUSES a blob carrying a value it
-     * has not heard of: `'gift'` (a player gift accepted, gifts.ts) must be
-     * deployed on api-time before any client sends it.
+     * has not heard of: `'gift'` (a player gift accepted, gifts.ts) and
+     * `'minecraft'` (a Pokémon brought in from Minecraft, minecraft-travel.ts)
+     * must each be deployed on api-time before any client sends it.
      */
     origin: z
-        .enum(['quiz', 'partner', 'wild', 'boss', 'raid', 'pond', 'vault', 'unfiled', 'brobot', 'gift'])
+        .enum([
+            'quiz',
+            'partner',
+            'wild',
+            'boss',
+            'raid',
+            'pond',
+            'vault',
+            'unfiled',
+            'brobot',
+            'gift',
+            'minecraft',
+        ])
         .optional(),
     /** Historical vault withdrawal identity, not proof of registration. Preserve
      * it across cloud saves without defaulting absent values or granting a seal. */
@@ -312,6 +325,12 @@ export const SaveResponseSchema = z.object({
      * dropped, and always absent on GET.
      */
     awayInBrobot: z.array(z.string()).optional(),
+    /**
+     * PUT only, as `awayInBrobot`: roster ids dropped because their register
+     * row is held by Minecraft — sent there, possibly from another device
+     * (`minecraft-travel.ts`). Same handling, same absence rule.
+     */
+    awayInMinecraft: z.array(z.string()).optional(),
     /** The save revision this response reflects; absent = 0 (see `SaveRevisionSchema`). */
     revision: SaveRevisionSchema.optional(),
 });

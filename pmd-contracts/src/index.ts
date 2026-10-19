@@ -490,6 +490,116 @@ export type {
     TravellingState,
 } from './transfer';
 
+// The species catalogue every travel adapter resolves through: dex 1..1025,
+// generated from the pinned @pkmn/dex. Lookups index lazily; keep them out of
+// hot paths.
+export { SPECIES_CATALOG, SPECIES_CATALOG_VERSION } from './species-catalog.generated';
+export type { SpeciesCatalogEntry } from './species-catalog.generated';
+export {
+    findSpecies,
+    isForwardEvolution,
+    speciesById,
+    speciesByName,
+    toShowdownId,
+} from './species-catalog';
+
+// The travel model (owner requirement 2): one core per Pokémon, a leg per
+// game, `depart` and `arrive` the only ways the core moves. travel.ts states
+// the per-field rules.
+export { EvSpreadSchema, IvSpreadSchema, STAT_KEYS, STAT_LIMITS, zeroStats } from './travel-stats';
+export type { StatKey, StatSpread } from './travel-stats';
+export {
+    MinecraftTravelStateSchema,
+    PmdTravelStateSchema,
+    TRAVEL_CONFIG,
+    TRAVEL_GAMES,
+    TRAVEL_REFUSALS,
+    TravelCoreSchema,
+    TravelGameSchema,
+    TravelRecordSchema,
+    arrive,
+    brobotReturnRequest,
+    depart,
+    newTravelRecord,
+    seededMinecraftIvs,
+    upgradeTravelRecord,
+} from './travel';
+export type {
+    ArriveOptions,
+    BrobotArrival,
+    MinecraftArrival,
+    MinecraftTravelState,
+    PmdTravelState,
+    TravelArrivals,
+    TravelCore,
+    TravelGame,
+    TravelNatives,
+    TravelRecord,
+    TravelRefusal,
+    TravelRefusalCode,
+    TravelResult,
+} from './travel';
+
+// Minecraft (Cobblemon) travel: the player-facing routes and the signed
+// server-to-api-time wire (`minecraft-travel-v1`).
+export {
+    MINECRAFT_TRAVEL_DEFAULT_BALL,
+    MINECRAFT_TRAVEL_ERRORS,
+    MINECRAFT_TRAVEL_HEADERS,
+    MINECRAFT_TRAVEL_LIMITS,
+    MINECRAFT_TRAVEL_MAX_CLOCK_SKEW_SECONDS,
+    MINECRAFT_TRAVEL_NONCE_RETENTION_SECONDS,
+    MINECRAFT_TRAVEL_PATHS,
+    MINECRAFT_TRAVEL_SIGNATURE_VERSION,
+    MINECRAFT_TRAVEL_SIGNED_METHOD,
+    MinecraftClaimDeliveriesRequestSchema,
+    MinecraftClaimDeliveriesResponseSchema,
+    MinecraftConfirmDeliveryRequestSchema,
+    MinecraftConfirmDeliveryResponseSchema,
+    MinecraftDeliveryApplySchema,
+    MinecraftDeliveryRefusalSchema,
+    MinecraftDeliverySchema,
+    MinecraftDepositRefusalSchema,
+    MinecraftDepositRequestSchema,
+    MinecraftDepositResponseSchema,
+    MinecraftFreshApplySchema,
+    MinecraftNativeSchema,
+    MinecraftPokemonSummarySchema,
+    MinecraftReleaseRequestSchema,
+    MinecraftReleaseResponseSchema,
+    MinecraftTravelActionSchema,
+    MinecraftTravelListResponseSchema,
+    MinecraftTravelResponseSchema,
+    MinecraftTravellerSchema,
+    MinecraftTravellerStateSchema,
+    minecraftTravelSigningString,
+} from './minecraft-travel';
+export type {
+    MinecraftClaimDeliveriesRequest,
+    MinecraftClaimDeliveriesResponse,
+    MinecraftConfirmDeliveryRequest,
+    MinecraftConfirmDeliveryResponse,
+    MinecraftDelivery,
+    MinecraftDeliveryApply,
+    MinecraftDeliveryRefusal,
+    MinecraftDepositRefusal,
+    MinecraftDepositRequest,
+    MinecraftDepositResponse,
+    MinecraftFreshApply,
+    MinecraftNative,
+    MinecraftPokemonSummary,
+    MinecraftReleaseRequest,
+    MinecraftReleaseResponse,
+    MinecraftTravelAction,
+    MinecraftTravelErrorCode,
+    MinecraftTravelListResponse,
+    MinecraftTravelPath,
+    MinecraftTravelResponse,
+    MinecraftTraveller,
+    MinecraftTravellerState,
+    MinecraftTravelSigningFields,
+} from './minecraft-travel';
+
 // The Zosma world wire (pmd-online doc 50 §13): the one contract between
 // `apps/pmd-world` and the client's `WorldRoom`. Envelopes and bounds only —
 // payload content stays with the client's `parse*`.

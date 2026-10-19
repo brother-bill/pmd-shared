@@ -286,8 +286,19 @@ export function rankTierForRp(rankPoints: number): number {
  * bot and has been sent back there (brobot migration plan §4). The row stays
  * `active` — it is still this player's, and bringing it back reuses it — but
  * a save that still lists it has its roster entry dropped on sync.
+ *
+ * `minecraft` is the same for Minecraft (Cobblemon, `minecraft-travel.ts`):
+ * on its way there, in Minecraft, or arrived from it and waiting in the hub to
+ * be brought into the party. The save drops it the same way (`awayInMinecraft`).
  */
-export const RegisterHolderSchema = z.enum(['roster', 'vault', 'listing', 'parcel', 'brobot']);
+export const RegisterHolderSchema = z.enum([
+    'roster',
+    'vault',
+    'listing',
+    'parcel',
+    'brobot',
+    'minecraft',
+]);
 export type RegisterHolder = z.infer<typeof RegisterHolderSchema>;
 
 /**
@@ -295,8 +306,10 @@ export type RegisterHolder = z.infer<typeof RegisterHolderSchema>;
  * here names a path the server minted, and there is no value meaning "the
  * client said so". `filed` covers admin/support grants, `event` a future
  * distribution, `recruit` the field-report path (decision log 2026-09-09),
- * `vault` a doc-24 vault deposit folded into this entity, and `brobot` a
- * Pokémon brought over from the Twitch bot (`originKey` = its brobot uuid).
+ * `vault` a doc-24 vault deposit folded into this entity, `brobot` a
+ * Pokémon brought over from the Twitch bot (`originKey` = its brobot uuid),
+ * and `minecraft` one first deposited from Minecraft (`originKey` = its
+ * Cobblemon uuid).
  */
 export const RegisterOriginSchema = z.enum([
     'starter',
@@ -307,6 +320,7 @@ export const RegisterOriginSchema = z.enum([
     'event',
     'filed',
     'brobot',
+    'minecraft',
 ]);
 export type RegisterOrigin = z.infer<typeof RegisterOriginSchema>;
 

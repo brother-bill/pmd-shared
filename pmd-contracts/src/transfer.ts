@@ -129,12 +129,43 @@ export type BrobotDepartRequest = z.infer<typeof BrobotDepartRequestSchema>;
  * `level = max(level, body.level)` — levels carry and never regress. Keeps
  * `pmdRegisterId`. Idempotent: a row already in brobot answers 200 (the max is
  * harmless to re-apply), and a repeat `nonce` is a replay.
+ *
+ * `species` and `moves` are what the travel model (`travel.ts`, `arrive`)
+ * changed while the Pokémon was away — an evolution, a new moveset, in PMD or
+ * in Minecraft. Each is sent only when it changed, and brobot applies each
+ * only when present: an absent field leaves its own row's value as it was.
+ * An older brobot strips both (its body schema is not strict), so sending
+ * them before brobot applies them loses the change, not the Pokémon.
  */
 export const BrobotReturnRequestSchema = z.object({
     twitchId: z.string().min(1),
     pmdRegisterId: z.string().uuid(),
-    /** PMD's level for it — the client's last synced mirror. */
+    /**
+     * PMD's level for it — the client's last synced mirror. Capped at PMD's
+     * 100 on this wire because brobot's body schema caps it there; the travel
+     * core keeps the uncapped level, and brobot keeps the higher of its own
+     * and this, so nothing regresses.
+     */
     level: z.number().int().min(1).max(TRANSFER_CONFIG.pmdLevelCap),
+    /**
+     * The species it evolved into while away, as brobot spells it: `nameId`
+     * the `@pkmn` (showdown) id, `name` the `@pkmn` name, `dexNum` the national
+     * dex number. Always a forward evolution of the row's species (the travel
+     * model refuses anything else); brobot replaces all three together.
+     */
+    species: z
+        .object({
+            nameId: z.string().regex(/^[a-z0-9]+$/).max(40),
+            name: z.string().min(1).max(40),
+            dexNum: z.number().int().min(1).max(1025),
+        })
+        .optional(),
+    /**
+     * The moveset it came back with, `@pkmn` move ids, replacing brobot's
+     * verbatim. Absent when the moves did not change while it was away — the
+     * row then keeps its own, including any PMD does not implement.
+     */
+    moves: z.array(z.string().regex(/^[a-z0-9]+$/).max(40)).min(1).max(4).optional(),
     nonce: z.string().uuid(),
 });
 export type BrobotReturnRequest = z.infer<typeof BrobotReturnRequestSchema>;
@@ -150,8 +181,12 @@ export type BrobotPokemonResponse = z.infer<typeof BrobotPokemonResponseSchema>;
 export const TransferDirectionSchema = z.enum(['bring', 'send-back']);
 export type TransferDirection = z.infer<typeof TransferDirectionSchema>;
 
-/** Where a travelling Pokémon is right now, from PMD's point of view. */
-export const TravellingStateSchema = z.enum(['here', 'in-brobot']);
+/**
+ * Where a travelling Pokémon is right now, from PMD's point of view.
+ * `in-minecraft`: a brobot Pokémon that went on from PMD to Minecraft (or is
+ * on its way there); it must come back to PMD before it can go home.
+ */
+export const TravellingStateSchema = z.enum(['here', 'in-brobot', 'in-minecraft']);
 export type TravellingState = z.infer<typeof TravellingStateSchema>;
 
 /**
@@ -162,11 +197,14 @@ export type TravellingState = z.infer<typeof TravellingStateSchema>;
  *  - `register-closed`: its register row was released or transferred.
  *  - `away-elsewhere`: brobot says it is in PMD under a register row this
  *    account does not hold (brought over by another account before a relink).
+ *  - `in-minecraft`: its register row is held by Minecraft (there, on its way,
+ *    or arrived and not yet brought into the party); bring it into PMD first.
  */
 export const TransferBlockedReasonSchema = z.enum([
     'held-by-market',
     'register-closed',
     'away-elsewhere',
+    'in-minecraft',
 ]);
 export type TransferBlockedReason = z.infer<typeof TransferBlockedReasonSchema>;
 
