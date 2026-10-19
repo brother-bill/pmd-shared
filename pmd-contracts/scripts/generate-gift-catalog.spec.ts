@@ -4,7 +4,13 @@ import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { evaluateCatalog, generateGiftCatalog, main } from './generate-gift-catalog';
+import ts from 'typescript';
+import {
+    evaluateCatalog,
+    generateGiftCatalog,
+    main,
+    type GiftCatalogOutput,
+} from './generate-gift-catalog';
 import { sameGeneratedCatalog, type GitReader, type PackageLoader } from './pmd-source';
 
 const adapterPath = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
@@ -42,6 +48,7 @@ interface FixtureSpecies {
     battleOnly?: string;
     gender?: string;
     genderRatio?: { M: number };
+    prevo?: string;
 }
 interface FixtureMove {
     id: string;
@@ -51,7 +58,9 @@ interface FixtureMove {
 }
 
 const named: FixtureSpecies[] = [
-    { name: 'Charizard', num: 6, genderRatio: { M: 0.875 } },
+    { name: 'Charmander', num: 4, genderRatio: { M: 0.875 } },
+    { name: 'Charmeleon', num: 5, genderRatio: { M: 0.875 }, prevo: 'Charmander' },
+    { name: 'Charizard', num: 6, genderRatio: { M: 0.875 }, prevo: 'Charmeleon' },
     { name: 'Charizard-Mega-X', num: 6, forme: 'Mega-X', battleOnly: 'Charizard' },
     { name: 'Charizard-Gmax', num: 6, forme: 'Gmax' },
     { name: 'Rotom-Wash', num: 479, forme: 'Wash', gender: 'N' },
@@ -80,30 +89,70 @@ const moves: Record<number, FixtureMove[]> = {
     2: [{ id: 'ancientmove', name: 'Ancient Move' }],
 };
 
+/** By generation, species, then move id: the sources @pkmn lists. */
+type LearnTable = Record<number, Record<string, Record<string, unknown>>>;
+const learnsets: LearnTable = {
+    9: {
+        Charizard: { tackle: ['9L1', '9S0'], cut: ['9M'] },
+        Charmeleon: { filler1: ['8T'] },
+        // Egg moves are the base form's; Z, pre-gen-3 and unknown moves are not catalogue moves.
+        Charmander: {
+            filler2: ['9E'],
+            breakneckblitz: ['9L1'],
+            ancientmove: ['9L1'],
+            mystery: ['9L1'],
+        },
+        Magnemite: { tackle: ['9L1'] },
+    },
+    8: { Charizard: { filler3: ['8V'], filler4: ['5D'], filler5: ['8R'] } },
+    3: { Charizard: { hiddenpower: ['3T'] } },
+    // Generation 2 is older than any generation a move is looked up in.
+    2: { Charizard: { filler6: ['2L1'] } },
+};
+/** Every other gen-9 species learns Cut. */
+const defaultLearnset = { cut: ['9M'] };
+
 function packagesFor(
     table: FixtureSpecies[] = species,
     moveTable: Record<number, FixtureMove[]> = moves,
     pins: Record<string, string> = {},
+    learnTable: LearnTable = learnsets,
+    fallback: Record<string, unknown> | null = defaultLearnset,
 ): PackageLoader {
     const exports: Record<string, unknown> = {
-        '@pkmn/dex': { Dex: { species: table, moves: moveTable } },
+        '@pkmn/dex': { Dex: { species: table, moves: moveTable, learnsets: learnTable } },
         '@pkmn/data': {
             Generations: class {
                 constructor(
                     private readonly dex: {
                         species: FixtureSpecies[];
                         moves: Record<number, FixtureMove[]>;
+                        learnsets: LearnTable;
                     },
                 ) {}
                 get(gen: number) {
                     const list = this.dex.species;
+                    const find = (name: string) => list.find(s => s.name === name);
+                    const learnsetOf = (name: string): unknown => {
+                        const table = this.dex.learnsets[gen] ?? {};
+                        if (Object.hasOwn(table, name)) return table[name];
+                        return gen === 9 && fallback ? fallback : undefined;
+                    };
                     return {
-                        species: {
-                            get: (name: string) => list.find(s => s.name === name),
-                            [Symbol.iterator]: () => list[Symbol.iterator](),
-                        },
+                        species: { get: find, [Symbol.iterator]: () => list[Symbol.iterator]() },
                         moves: {
                             [Symbol.iterator]: () => (this.dex.moves[gen] ?? [])[Symbol.iterator](),
+                        },
+                        learnsets: {
+                            // @pkmn's walk: the species, then each pre-evolution, while each has one.
+                            async *all(specie: FixtureSpecies) {
+                                for (let s: FixtureSpecies | undefined = specie; s; ) {
+                                    const learnset = learnsetOf(s.name);
+                                    if (learnset === undefined) return;
+                                    yield await Promise.resolve({ learnset });
+                                    s = s.prevo ? find(s.prevo) : undefined;
+                                }
+                            },
                         },
                     };
                 }
@@ -116,17 +165,40 @@ function packagesFor(
     });
 }
 
-const generate = (
+const generateBoth = (
     read: (path: string) => string = path => inputs[path],
     packages = packagesFor(),
-): string => evaluateCatalog('a'.repeat(40), read, packages);
+): Promise<GiftCatalogOutput> => evaluateCatalog('a'.repeat(40), read, packages);
+const generate = async (
+    read?: (path: string) => string,
+    packages?: PackageLoader,
+): Promise<string> => (await generateBoth(read, packages)).catalog;
 
 const versionOf = (output: string): string =>
     /GIFT_CATALOG_VERSION = '([a-f0-9]{64})'/.exec(output)![1];
 
-void it('emits renderable species with dex and gender, known moves and holdable items', () => {
-    const output = generate();
-    assert.equal(generate(), output, 'regenerating gives byte-identical output');
+/** Evaluate both generated modules, as the lib compiles them, for `giftLearnset`. */
+function learnsetsOf(output: GiftCatalogOutput) {
+    const evaluate = (text: string, require?: (specifier: string) => unknown) => {
+        const exports: Record<string, unknown> = {};
+        const js = ts.transpileModule(text, {
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+        }).outputText;
+        // This realm, so the decoded arrays compare strictly against literals.
+        new Function('exports', 'require', js)(exports, require);
+        return exports;
+    };
+    const catalog = evaluate(output.catalog);
+    const { giftLearnset } = evaluate(output.learnsets, specifier => {
+        assert.equal(specifier, './gift-catalog.generated');
+        return catalog;
+    });
+    return giftLearnset as (species: string) => Record<string, string[]> | undefined;
+}
+
+void it('emits renderable species with dex and gender, known moves and holdable items', async () => {
+    const output = await generate();
+    assert.equal(await generate(), output, 'regenerating gives byte-identical output');
     assert.match(output, /\n {8}"Charizard": \{ dexNo: 6, gender: \{ male: 0\.875 \} \},\n/);
     assert.match(output, /\n {8}"Chansey": \{ dexNo: 113, gender: "F" \},\n/);
     assert.match(output, /\n {8}"Magnemite": \{ dexNo: 81, gender: "N" \},\n/);
@@ -146,8 +218,8 @@ void it('emits renderable species with dex and gender, known moves and holdable 
     assert.match(output, /\/\/ @pkmn\/data: 0\.10\.10 sha512-10fixture==\n/);
 });
 
-void it('emits sorted keys and lists', () => {
-    const output = generate();
+void it('emits sorted keys and lists', async () => {
+    const output = await generate();
     const block = (open: string): string[] => {
         const start = output.indexOf(`\n    ${open}\n`);
         const end = output.indexOf('\n    ]', start);
@@ -171,15 +243,17 @@ void it('emits sorted keys and lists', () => {
     );
 });
 
-void it('moves the version when any evaluated input or package pin changes, and only then', () => {
-    const base = generate();
+void it('moves the version when any evaluated input or package pin changes, and only then', async () => {
+    const base = await generate();
     const version = versionOf(base);
     assert.equal(
-        versionOf(evaluateCatalog('b'.repeat(40), path => inputs[path], packagesFor())),
+        versionOf(
+            (await evaluateCatalog('b'.repeat(40), path => inputs[path], packagesFor())).catalog,
+        ),
         version,
     );
     for (const path of Object.keys(inputs)) {
-        const changed = generate(p =>
+        const changed = await generate(p =>
             p === path ? inputs[p] + '\n// unrelated comment\n' : inputs[p],
         );
         assert.notEqual(versionOf(changed), version, path);
@@ -187,13 +261,16 @@ void it('moves the version when any evaluated input or package pin changes, and 
     }
     assert.notEqual(
         versionOf(
-            generate(undefined, packagesFor(species, moves, { '@pkmn/dex': '0.10.11 sha512-x==' })),
+            await generate(
+                undefined,
+                packagesFor(species, moves, { '@pkmn/dex': '0.10.11 sha512-x==' }),
+            ),
         ),
         version,
     );
     assert.notEqual(
         versionOf(
-            generate(
+            await generate(
                 undefined,
                 packagesFor(species.map(s => (s.name === 'Chansey' ? { ...s, gender: 'N' } : s))),
             ),
@@ -202,7 +279,7 @@ void it('moves the version when any evaluated input or package pin changes, and 
     );
     assert.notEqual(
         versionOf(
-            generate(
+            await generate(
                 undefined,
                 packagesFor(species, { ...moves, 7: [{ id: 'new', name: 'New' }] }),
             ),
@@ -211,7 +288,75 @@ void it('moves the version when any evaluated input or package pin changes, and 
     );
 });
 
-void it('refuses truncated, missing or invalid input instead of a partial catalogue', () => {
+void it('moves the version when only a learnset changes', async () => {
+    const base = await generateBoth();
+    const changes: LearnTable[] = [
+        // A move changes category, joins a learnset or is learned in one more generation.
+        { ...learnsets, 9: { ...learnsets[9], Charizard: { tackle: ['9L1'], cut: ['9T'] } } },
+        { ...learnsets, 9: { ...learnsets[9], Magnemite: { tackle: ['9L1'], cut: ['9M'] } } },
+        { ...learnsets, 7: { Charizard: { filler7: ['7M'] } } },
+    ];
+    for (const table of changes) {
+        const changed = await generateBoth(undefined, packagesFor(species, moves, {}, table));
+        assert.notEqual(versionOf(changed.catalog), versionOf(base.catalog));
+        assert.equal(sameGeneratedCatalog(base.learnsets, changed.learnsets), false);
+        // The catalogue proper is unchanged: only its version line moved.
+        assert.equal(
+            changed.catalog.replace(versionOf(changed.catalog), versionOf(base.catalog)),
+            base.catalog,
+        );
+    }
+    // A pre-gen-3 source is not read, so it changes nothing.
+    const ancient = await generateBoth(
+        undefined,
+        packagesFor(species, moves, {}, { ...learnsets, 2: { Charizard: { cut: ['2T'] } } }),
+    );
+    assert.deepEqual(ancient, base);
+});
+
+void it('emits learnsets by source category, across pre-evolutions and generations', async () => {
+    const output = await generateBoth();
+    assert.equal((await generateBoth()).learnsets, output.learnsets, 'byte-identical');
+    assert.match(output.learnsets, /^\/\/ Canonical PMD origin\/main commit: a{40}$/m);
+    assert.match(output.learnsets, /const ROWS = \/\* @__PURE__ \*\/ table\(\{\n/);
+    const giftLearnset = learnsetsOf(output);
+    assert.deepEqual(
+        { ...giftLearnset('Charizard') },
+        {
+            levelUp: ['Tackle'],
+            // Charmander's egg move; Charmeleon's tutor move.
+            egg: ['Filler 2'],
+            machine: ['Cut'],
+            tutor: ['Filler 1', 'Hidden Power'],
+            // An event (S), Virtual Console (V), Dream World (D) and restricted (R) source, from
+            // generation 8's data as well as 9's.
+            event: ['Filler 3', 'Filler 4', 'Filler 5', 'Tackle'],
+        },
+    );
+    // A base form never learns its evolutions' moves; Z, pre-gen-3 and unknown moves are dropped.
+    assert.deepEqual(
+        { ...giftLearnset('Charmander') },
+        {
+            levelUp: [],
+            egg: ['Filler 2'],
+            machine: [],
+            tutor: [],
+            event: [],
+        },
+    );
+    assert.doesNotMatch(output.learnsets, /Breakneck|Ancient|mystery|Filler 6/);
+    assert.deepEqual(giftLearnset('Magnemite')!.levelUp, ['Tackle']);
+    // Identical rows name the first species holding them.
+    assert.match(output.learnsets, /\n {4}"Chansey": \[\[\], \[\], \[\d+\], \[\], \[\]\],\n/);
+    assert.match(output.learnsets, /\n {4}"Filler0": "Chansey",\n/);
+    assert.deepEqual({ ...giftLearnset('Filler0') }, { ...giftLearnset('Chansey') });
+    assert.deepEqual(giftLearnset('Filler0')!.machine, ['Cut']);
+    for (const absent of ['Charizard-Mega-X', 'Missingno', '__proto__', 'constructor']) {
+        assert.equal(giftLearnset(absent), undefined, absent);
+    }
+});
+
+void it('refuses truncated, missing or invalid input instead of a partial catalogue', async () => {
     const replace = (path: string, from: string, to: string) => (p: string) =>
         p === path ? inputs[p].replace(from, to) : inputs[p];
     const refusals: [(path: string) => string, RegExp][] = [
@@ -242,46 +387,68 @@ void it('refuses truncated, missing or invalid input instead of a partial catalo
         [replace(adapterPath, '.padStart(4, ', '.padStart(5, '), /Invalid sprite id/],
         [replace(adapterPath, 'species ? species.name : name', "'Pikachu'"), /does not resolve/],
     ];
-    for (const [read, error] of refusals) assert.throws(() => generate(read), error);
-    const withSpecies = (table: FixtureSpecies[]) => () => generate(undefined, packagesFor(table));
+    for (const [read, error] of refusals) await assert.rejects(generate(read), error);
+    const withSpecies = (table: FixtureSpecies[]) => generate(undefined, packagesFor(table));
     const swap = (name: string, change: Partial<FixtureSpecies>): FixtureSpecies[] =>
         species.map(s => (s.name === name ? { ...s, ...change } : s));
-    assert.throws(withSpecies([...named, ...filler(900)]), /Species data is missing or truncated/);
-    assert.throws(withSpecies(swap('Charizard', { name: '__proto__' })), /Invalid species/);
-    assert.throws(withSpecies(swap('Charizard', { name: 'C'.repeat(41) })), /Invalid species/);
-    assert.throws(
+    await assert.rejects(
+        withSpecies([...named, ...filler(900)]),
+        /Species data is missing or truncated/,
+    );
+    await assert.rejects(withSpecies(swap('Charizard', { name: '__proto__' })), /Invalid species/);
+    await assert.rejects(
+        withSpecies(swap('Charizard', { name: 'C'.repeat(41) })),
+        /Invalid species/,
+    );
+    await assert.rejects(
         withSpecies(swap('Charizard', { genderRatio: { M: 1.5 } })),
         /Invalid gender ratio/,
     );
-    assert.throws(withSpecies([...species, named[0]]), /Duplicate species/);
-    assert.throws(
-        () => generate(undefined, packagesFor(species, { ...moves, 9: moves[9].slice(0, 500) })),
+    await assert.rejects(withSpecies([...species, named[0]]), /Duplicate species/);
+    await assert.rejects(
+        generate(undefined, packagesFor(species, { ...moves, 9: moves[9].slice(0, 500) })),
         /Move data is missing/,
     );
-    assert.throws(
-        () =>
-            generate(
-                undefined,
-                packagesFor(species, { ...moves, 8: [{ id: 'cutter', name: 'Tackle' }] }),
-            ),
+    await assert.rejects(
+        generate(
+            undefined,
+            packagesFor(species, { ...moves, 8: [{ id: 'cutter', name: 'Tackle' }] }),
+        ),
         /ambiguous/,
     );
-    assert.throws(
-        () =>
-            generate(undefined, packagesFor(species, { ...moves, 8: [{ id: 'x', name: ' Cut' }] })),
+    await assert.rejects(
+        generate(undefined, packagesFor(species, { ...moves, 8: [{ id: 'x', name: ' Cut' }] })),
         /Invalid move/,
     );
-    assert.throws(
-        () => generate(undefined, packagesFor(species, moves, { '@pkmn/dex': '0.10.10' })),
+    await assert.rejects(
+        generate(undefined, packagesFor(species, moves, { '@pkmn/dex': '0.10.10' })),
         /Unpinned package/,
+    );
+    // Learnsets: too few species learning anything, or a source or shape @pkmn never emits.
+    const withLearnsets = (
+        table: LearnTable,
+        fallback: Record<string, unknown> | null = defaultLearnset,
+    ) => generate(undefined, packagesFor(species, moves, {}, table, fallback));
+    await assert.rejects(withLearnsets(learnsets, null), /Learnset data is missing or truncated/);
+    await assert.rejects(withLearnsets(learnsets, {}), /Learnset data is missing or truncated/);
+    await assert.rejects(
+        withLearnsets(learnsets, { cut: ['9M'], tackle: ['9X'] }),
+        /Unknown learnset source/,
+    );
+    await assert.rejects(withLearnsets(learnsets, { cut: ['M'] }), /Unknown learnset source/);
+    await assert.rejects(withLearnsets(learnsets, { cut: [] }), /Invalid learnset sources/);
+    await assert.rejects(withLearnsets(learnsets, { cut: '9M' }), /Invalid learnset sources/);
+    await assert.rejects(
+        withLearnsets({ ...learnsets, 9: { ...learnsets[9], Magnemite: null as never } }),
+        /Invalid learnset for Magnemite/,
     );
 });
 
-void it('requires an explicit verified PMD source and rejects the root repository', () => {
-    assert.throws(() => main([]), /Usage/);
-    assert.throws(() => main(['--source', 'x', '--write']), /Usage/);
-    assert.throws(
-        () => generateGiftCatalog(resolve(__dirname, '../../../..'), ''),
+void it('requires an explicit verified PMD source and rejects the root repository', async () => {
+    await assert.rejects(main([]), /Usage/);
+    await assert.rejects(main(['--source', 'x', '--write']), /Usage/);
+    await assert.rejects(
+        generateGiftCatalog(resolve(__dirname, '../../../..'), ''),
         /canonical PMD repository/,
     );
 });
@@ -323,7 +490,8 @@ function gitFixture() {
             stdio: ['ignore', 'pipe', 'pipe'],
         }).trim();
     };
-    const generateFrom = () => generateGiftCatalog(source, '', read, packagesFor());
+    const generateFrom = async () =>
+        (await generateGiftCatalog(source, '', read, packagesFor())).catalog;
     return {
         source,
         first,
@@ -334,29 +502,29 @@ function gitFixture() {
     };
 }
 
-void it('reads committed origin/main only, refusing a stale tracking ref or a dirty checkout', () => {
+void it('reads committed origin/main only, refusing a stale tracking ref or a dirty checkout', async () => {
     const f = gitFixture();
     try {
-        const recorded = f.generateFrom();
+        const recorded = await f.generateFrom();
         assert.match(recorded, new RegExp(`origin/main commit: ${f.first}\n`));
         writeFileSync(join(f.source, balancePath), inputs[balancePath].replace('200', '300'));
-        assert.throws(() => f.generateFrom(), /must be clean/);
+        await assert.rejects(f.generateFrom(), /must be clean/);
         f.command(f.source, 'checkout', '--', balancePath);
         writeFileSync(join(f.source, 'untracked.txt'), 'stray');
-        assert.throws(() => f.generateFrom(), /must be clean/);
+        await assert.rejects(f.generateFrom(), /must be clean/);
         writeFileSync(join(f.source, 'untracked.txt'), 'no catalogue input changed');
         const advanced = f.commit('unrelated advance');
         f.command(f.source, 'update-ref', 'refs/remotes/origin/main', f.first);
-        assert.throws(() => f.generateFrom(), /Local origin\/main is stale/);
+        await assert.rejects(f.generateFrom(), /Local origin\/main is stale/);
         f.command(f.source, 'update-ref', 'refs/remotes/origin/main', advanced);
         // An advance with no input change keeps every byte but the recorded commit.
-        const current = f.generateFrom();
+        const current = await f.generateFrom();
         assert.equal(sameGeneratedCatalog(recorded, current), true);
         assert.equal(versionOf(current), versionOf(recorded));
         // A committed input change is read at origin/main and moves the catalogue.
         writeFileSync(join(f.source, balancePath), inputs[balancePath].replace('200', '201'));
         f.commit('more items');
-        const grown = f.generateFrom();
+        const grown = await f.generateFrom();
         assert.equal(sameGeneratedCatalog(recorded, grown), false);
         assert.match(grown, /\n {8}"item_200",\n/);
     } finally {

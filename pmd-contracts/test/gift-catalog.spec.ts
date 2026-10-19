@@ -5,9 +5,13 @@ import {
     GIFT_CATALOG_VERSION,
     GIFT_SPEC_PROBLEMS,
     GIFT_SPEC_PROBLEM_CODES,
+    GIFT_SPEC_WARNINGS,
+    GIFT_SPEC_WARNING_CODES,
     GiftPokemonSpecSchema,
+    giftLearnset,
     giftSpecies,
     giftSpecProblems,
+    giftSpecWarnings,
     isGiftItem,
     isGiftMove,
     type GiftSpecCheck,
@@ -91,6 +95,8 @@ void it('never resolves a prototype key as a species, move or item', () => {
         assert.equal(giftSpecies(key), undefined, key);
         assert.equal(isGiftMove(key), false, key);
         assert.equal(isGiftItem(key), false, key);
+        assert.equal(giftLearnset(key), undefined, key);
+        assert.deepEqual(giftSpecWarnings({ ...eevee, species: key }), [], key);
         assert.deepEqual(
             giftSpecProblems({ ...eevee, species: key, moves: [key], heldItem: key }).map(
                 p => p.field,
@@ -101,14 +107,114 @@ void it('never resolves a prototype key as a species, move or item', () => {
     }
 });
 
-void it('passes a valid spec, including a move outside the species learnset', () => {
+void it('passes a move outside the species learnset, and warns about it', () => {
     assert.deepEqual(giftSpecProblems(eevee), []);
-    // Wish is an Eevee egg move and Volt Tackle a Pichu one: existence is all it checks.
+    // Wish is an Eevee egg move and Volt Tackle a Pichu one: existence is all a problem checks.
+    const spec = { ...eevee, moves: ['Wish', 'Volt Tackle'], heldItem: 'oran_berry' };
+    assert.deepEqual(giftSpecProblems(spec), []);
+    assert.deepEqual(giftSpecWarnings(spec), [
+        {
+            code: GIFT_SPEC_WARNINGS.moveNotLearnable,
+            field: 'moves.1',
+            species: 'Eevee',
+            move: 'Volt Tackle',
+        },
+    ]);
+    assert.deepEqual(giftSpecProblems({ ...eevee, moves: [], heldItem: undefined }), []);
+    assert.deepEqual(giftSpecWarnings({ ...eevee, moves: [] }), []);
+});
+
+void it('holds a frozen learnset for every catalogue species', () => {
+    for (const species of Object.keys(GIFT_CATALOG.species)) {
+        const learnset = giftLearnset(species);
+        assert.ok(learnset, species);
+        assert.ok(Object.isFrozen(learnset) && Object.isFrozen(learnset.levelUp), species);
+        const moves = Object.values(learnset).flat();
+        assert.ok(moves.length > 0, species);
+        for (const move of moves) assert.equal(isGiftMove(move), true, `${species}: ${move}`);
+    }
+    assert.equal(giftLearnset('Missingno'), undefined);
+    assert.equal(giftLearnset('Charizard-Mega-X'), undefined);
+    assert.equal(giftLearnset('Eevee'), giftLearnset('Eevee'), 'decoded once');
+    // Each category by its @pkmn source: Pikachu learns Thunder Shock by level, Surf from a TM,
+    // Volt Tackle from a tutor and Fly only at events; Eevee hatches knowing Wish.
+    const pikachu = giftLearnset('Pikachu')!;
+    assert.ok(pikachu.levelUp.includes('Thunder Shock'));
+    assert.ok(pikachu.machine.includes('Surf'));
+    assert.ok(pikachu.tutor.includes('Volt Tackle'));
+    assert.ok(pikachu.event.includes('Fly'));
+    assert.ok(giftLearnset('Eevee')!.egg.includes('Wish'));
+});
+
+void it('accepts level-up and egg moves', () => {
+    assert.deepEqual(giftSpecWarnings({ ...eevee, moves: ['Tackle', 'Growl', 'Wish'] }), []);
+    // A TM and a tutor move are learnable too.
     assert.deepEqual(
-        giftSpecProblems({ ...eevee, moves: ['Wish', 'Volt Tackle'], heldItem: 'oran_berry' }),
+        giftSpecWarnings({ ...eevee, species: 'Pikachu', moves: ['Surf', 'Volt Tackle'] }),
         [],
     );
-    assert.deepEqual(giftSpecProblems({ ...eevee, moves: [], heldItem: undefined }), []);
+});
+
+void it('warns about each unlearnable move by its index', () => {
+    assert.deepEqual(
+        giftSpecWarnings({ ...eevee, moves: ['Tackle', 'Surf', 'Wish', 'Thunderbolt'] }),
+        [
+            {
+                code: GIFT_SPEC_WARNINGS.moveNotLearnable,
+                field: 'moves.1',
+                species: 'Eevee',
+                move: 'Surf',
+            },
+            {
+                code: GIFT_SPEC_WARNINGS.moveNotLearnable,
+                field: 'moves.3',
+                species: 'Eevee',
+                move: 'Thunderbolt',
+            },
+        ],
+    );
+    assert.deepEqual(GIFT_SPEC_WARNING_CODES, ['gift.spec.move-not-learnable']);
+});
+
+void it('warns about an event-only move', () => {
+    // Flying Pikachu: Fly reaches Pikachu only through events.
+    assert.deepEqual(giftSpecWarnings({ ...eevee, species: 'Pikachu', moves: ['Fly'] }), [
+        {
+            code: GIFT_SPEC_WARNINGS.moveNotLearnable,
+            field: 'moves.0',
+            species: 'Pikachu',
+            move: 'Fly',
+        },
+    ]);
+});
+
+void it("accepts a pre-evolution's moves, egg moves from the base form included", () => {
+    // Vaporeon's own learnset has no Wish; Eevee's egg learnset does.
+    assert.deepEqual(giftSpecWarnings({ ...eevee, species: 'Vaporeon', moves: ['Wish'] }), []);
+    // Raichu's has no Volt Tackle; Pikachu's tutor and Pichu's egg learnsets do.
+    assert.deepEqual(giftSpecWarnings({ ...eevee, species: 'Raichu', moves: ['Volt Tackle'] }), []);
+    // Charizard has Belly Drum only from an event; Charmander as an egg move.
+    assert.deepEqual(
+        giftSpecWarnings({ ...eevee, species: 'Charizard', moves: ['Belly Drum'] }),
+        [],
+    );
+    // The line runs one way: Eevee never learns what only Vaporeon does.
+    assert.equal(giftSpecWarnings({ ...eevee, species: 'Eevee', moves: ['Hydro Pump'] }).length, 1);
+});
+
+void it('leaves an unknown species or move to the problems', () => {
+    const unknownSpecies = { ...eevee, species: 'Missingno', moves: ['Surf'] };
+    assert.deepEqual(giftSpecWarnings(unknownSpecies), []);
+    assert.deepEqual(
+        giftSpecProblems(unknownSpecies).map(p => p.code),
+        [GIFT_SPEC_PROBLEMS.unknownSpecies],
+    );
+    const unknownMove = { ...eevee, moves: ['Splash Mountain', 'tackle'] };
+    assert.deepEqual(giftSpecWarnings(unknownMove), []);
+    assert.deepEqual(
+        giftSpecProblems(unknownMove).map(p => p.code),
+        [GIFT_SPEC_PROBLEMS.unknownMove, GIFT_SPEC_PROBLEMS.unknownMove],
+    );
 });
 
 void it('keys every problem by code and field, in field order', () => {

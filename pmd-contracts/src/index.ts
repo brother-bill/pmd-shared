@@ -53,8 +53,23 @@ export {
     isGiftMove,
 } from './gift-catalog.generated';
 export type { GiftCatalog, GiftGender, GiftSpecies } from './gift-catalog.generated';
-export { GIFT_SPEC_PROBLEMS, GIFT_SPEC_PROBLEM_CODES, giftSpecProblems } from './gift-catalog';
-export type { GiftSpecCheck, GiftSpecProblem, GiftSpecProblemCode } from './gift-catalog';
+export { giftLearnset } from './gift-learnsets.generated';
+export type { GiftLearnset } from './gift-learnsets.generated';
+export {
+    GIFT_SPEC_PROBLEMS,
+    GIFT_SPEC_PROBLEM_CODES,
+    GIFT_SPEC_WARNINGS,
+    GIFT_SPEC_WARNING_CODES,
+    giftSpecProblems,
+    giftSpecWarnings,
+} from './gift-catalog';
+export type {
+    GiftSpecCheck,
+    GiftSpecProblem,
+    GiftSpecProblemCode,
+    GiftSpecWarning,
+    GiftSpecWarningCode,
+} from './gift-catalog';
 
 export {
     BoardResponseSchema,

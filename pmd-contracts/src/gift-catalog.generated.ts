@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: c415f0721d40576483edad7c495795de33a00b24
+// Canonical PMD origin/main commit: c96fa99f2d6effc98692eca667320b43c76bc114
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,11 +7,11 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: c64199e53760917010a010b9a93f61b3312cd1ab34aa17363f671e0ebd61e922
+// src/app/shared/config/balance.config.ts: 378210545497ece307082619b97507e873b686da2f3c94d5c4c28b88d9114ba4
 // src/app/shared/config/deposit-box.config.ts: 944bedb8602a8bbd0de5bfa5f22b6cc269777b13a71446bc716ed3b0416491d8
 // src/app/shared/config/dungeon-registry.ts: 6db6bbbd683c42df5caf9a160461b39ab62f758d7c79eebc23f6e0434097e0a8
-// src/app/shared/config/furniture-registry.ts: 2bb7e0146492d2c76742a10e2104a13eeeef405e48a4831008579b6b1c886691
-// src/app/shared/config/item-registry.ts: 122098d3938c6338b8e97df8b5a80f2ba824335f125a3623f38d3f3da909eb0c
+// src/app/shared/config/furniture-registry.ts: 27b60a04d47dcbb24ad71f758c83742553a19a25e97663964e46b0976e8440fb
+// src/app/shared/config/item-registry.ts: 284658f04887aa6671efed4a186d2ccbeaf9dc019ef3a5e8e8b51fe75f833bc9
 // src/app/shared/config/music-registry.ts: fad6eb8724c9052c83745f83543d84d8688cd0edd05edc75cf5a84e1ea8eb80a
 // src/app/shared/config/sprite-coverage.ts: c92f6b2abc142dfb2f3847ee0c9da707f8e837cd85c9760c6a7b6a1a77b641a7
 // src/app/shared/config/swatch-registry.ts: d91fcc06d25b9354c05126f136fa09c9b2ff198d0615aad6d20e524e17b473c6
@@ -38,7 +38,7 @@ export interface GiftCatalog {
     readonly items: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = '9f062c946bd111f512bd575d15a12d9fc15af7348af66a92fdd5f67551120b91';
+export const GIFT_CATALOG_VERSION = '95683c1d682438ca7c65baa5903731188a0b96c7dd90fcde0c23f62a84c523b9';
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {

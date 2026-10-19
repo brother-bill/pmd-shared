@@ -1,11 +1,15 @@
 import { giftSpecies, isGiftItem, isGiftMove } from './gift-catalog.generated';
+import { giftLearnset } from './gift-learnsets.generated';
 import type { GiftPokemonSpec } from './gifts';
 
 /**
  * Checks an admin-composed gift against the generated catalogue (parent
  * #2662): the species exists, its dex number and gender agree with it, and
- * every move and the held item exist. Learnsets are NOT checked: an admin may
- * give an egg or event move on purpose.
+ * every move and the held item exist. Those are problems, and refuse the gift.
+ *
+ * Learnsets (parent #2742) are warnings, never problems: an admin may give a
+ * move the species cannot normally learn on purpose, so `giftSpecWarnings`
+ * names each one for the admin to acknowledge.
  */
 
 /** Keyed i18n codes for a gift spec the catalogue refuses (the `GIFT_ERRORS` convention). */
@@ -28,6 +32,22 @@ export interface GiftSpecProblem {
     readonly code: GiftSpecProblemCode;
     /** The field at fault: `species`, `dexNo`, `gender`, `moves.<index>` or `heldItem`. */
     readonly field: string;
+}
+
+/** Keyed i18n codes for a gift spec the catalogue allows but questions. */
+export const GIFT_SPEC_WARNINGS = {
+    /** The species cannot learn this move by level-up, egg, TM or tutor (events excepted). */
+    moveNotLearnable: 'gift.spec.move-not-learnable',
+} as const;
+export const GIFT_SPEC_WARNING_CODES = Object.values(GIFT_SPEC_WARNINGS);
+export type GiftSpecWarningCode = (typeof GIFT_SPEC_WARNINGS)[keyof typeof GIFT_SPEC_WARNINGS];
+
+export interface GiftSpecWarning {
+    readonly code: GiftSpecWarningCode;
+    /** `moves.<index>`. */
+    readonly field: string;
+    readonly species: string;
+    readonly move: string;
 }
 
 export type GiftSpecCheck = Pick<
@@ -66,4 +86,33 @@ export function giftSpecProblems(spec: GiftSpecCheck): GiftSpecProblem[] {
         problems.push({ code: GIFT_SPEC_PROBLEMS.unknownItem, field: 'heldItem' });
     }
     return problems;
+}
+
+/**
+ * One warning per move the species cannot normally learn, in move order. A
+ * pre-evolution's moves count, and its base form's egg moves; an event move
+ * does not ("normally" excludes events). An unknown species or move is a
+ * problem, not a warning, so it warns nothing here.
+ */
+export function giftSpecWarnings(spec: GiftSpecCheck): GiftSpecWarning[] {
+    const learnset = giftLearnset(spec.species);
+    if (!learnset) return [];
+    const learnable = new Set([
+        ...learnset.levelUp,
+        ...learnset.egg,
+        ...learnset.machine,
+        ...learnset.tutor,
+    ]);
+    const warnings: GiftSpecWarning[] = [];
+    spec.moves.forEach((move, index) => {
+        if (isGiftMove(move) && !learnable.has(move)) {
+            warnings.push({
+                code: GIFT_SPEC_WARNINGS.moveNotLearnable,
+                field: `moves.${index}`,
+                species: spec.species,
+                move,
+            });
+        }
+    });
+    return warnings;
 }

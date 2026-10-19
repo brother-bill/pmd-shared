@@ -21,8 +21,12 @@ import {
  * Player-gift catalogue (parent #2662): every species the client can render
  * (dex number and gender rule), every move it knows and every item it can
  * hold. The server checks an admin-composed gift against it, so every value is
- * read from committed PMD inputs. Learnsets are deliberately absent: an admin
- * may give an egg or event move on purpose.
+ * read from committed PMD inputs.
+ *
+ * Learnsets (parent #2742) go to a module of their own: per species, the
+ * catalogue moves `@pkmn` lists it, or a pre-evolution, as learning, by
+ * source. They only warn: an admin may give an egg or event move on purpose,
+ * and `giftSpecWarnings` says so rather than refusing the gift.
  */
 
 const SPECIES_ADAPTER = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
@@ -43,13 +47,42 @@ const MIN_SPECIES = 1000;
 const MIN_MOVES = 700;
 const MIN_ITEMS = 200;
 
+/** `@pkmn` learnset sources by their letter: level-up, egg, TM/HM, tutor, and the rest. */
+const LEARN_CATEGORIES = ['levelUp', 'egg', 'machine', 'tutor', 'event'] as const;
+type LearnCategory = (typeof LEARN_CATEGORIES)[number];
+const CATEGORY_BY_SOURCE: Readonly<Record<string, LearnCategory>> = {
+    L: 'levelUp',
+    E: 'egg',
+    M: 'machine',
+    T: 'tutor',
+    // Event, Dream World, Virtual Console transfer and forme-restricted moves.
+    S: 'event',
+    D: 'event',
+    V: 'event',
+    R: 'event',
+};
+/** `<gen><letter>`, with the level after L and the event index after S. */
+const LEARN_SOURCE = /^[1-9](?:L\d+|S\d+|[EMTDVR])$/;
+/** Nearly every species learns a level-up move; far fewer means truncated learnsets. */
+const MIN_LEARNING_SPECIES = MIN_SPECIES;
+
 const OUTPUT = resolve(__dirname, '../../src/gift-catalog.generated.ts');
+const LEARNSETS_OUTPUT = resolve(__dirname, '../../src/gift-learnsets.generated.ts');
 const ROOT = resolve(__dirname, '../../../..');
 
 interface Catalog {
     species: Record<string, { dexNo: number; gender: Gender }>;
     moves: string[];
     items: string[];
+}
+
+/** Move names by category, each sorted. */
+type Learnset = Record<LearnCategory, string[]>;
+
+/** Both generated modules; `--check` compares each. */
+export interface GiftCatalogOutput {
+    readonly catalog: string;
+    readonly learnsets: string;
 }
 
 interface DexSpecies {
@@ -66,18 +99,23 @@ interface DexMove {
     isZ?: unknown;
     isMax?: unknown;
 }
+interface DexLearnset {
+    learnset?: unknown;
+}
 interface Generation {
-    species: Iterable<DexSpecies>;
+    species: Iterable<DexSpecies> & { get(name: string): DexSpecies | undefined };
     moves: Iterable<DexMove>;
+    /** `all` yields the species' learnset, its forme fallback and each pre-evolution's. */
+    learnsets: { all(species: DexSpecies): AsyncIterable<DexLearnset> };
 }
 
 /** Read only committed canonical inputs, never a working-tree catalog. */
-export function generateGiftCatalog(
+export async function generateGiftCatalog(
     sourceArgument: string,
     lockfile: string,
     read: GitReader = readGit,
     packages?: PackageLoader,
-): string {
+): Promise<GiftCatalogOutput> {
     const { source, commit } = verifyCanonicalSource(sourceArgument, read);
     return evaluateCatalog(
         commit,
@@ -100,11 +138,11 @@ function name(value: unknown, what: string, max = 64): string {
 }
 
 /** Evaluate all runtime imports; exported for deterministic input-integrity tests. */
-export function evaluateCatalog(
+export async function evaluateCatalog(
     commit: string,
     read: (path: string) => string,
     packages: PackageLoader,
-): string {
+): Promise<GiftCatalogOutput> {
     const pins = new Map<string, string>();
     const { load, hashes } = createModuleLoader(read, 'catalog', specifier => {
         if (!PINNED_PACKAGES.includes(specifier))
@@ -124,7 +162,9 @@ export function evaluateCatalog(
         ) as Partial<Generation> | undefined;
         if (
             typeof data?.species?.[Symbol.iterator] !== 'function' ||
-            typeof data.moves?.[Symbol.iterator] !== 'function'
+            typeof data.species.get !== 'function' ||
+            typeof data.moves?.[Symbol.iterator] !== 'function' ||
+            typeof data.learnsets?.all !== 'function'
         ) {
             throw new Error('Missing pmdGenerations');
         }
@@ -200,11 +240,59 @@ export function evaluateCatalog(
     catalog.species = Object.fromEntries(
         Object.entries(catalog.species).sort(([a], [b]) => compare(a, b)),
     );
+
+    // Learnsets: what the move relearner and egg tutor read (move-learn.ts),
+    // widened to every source and every generation `getPMDMove` searches.
+    // `all` is @pkmn's own walk: the species, the base forme when a forme has
+    // no learnset, then each pre-evolution, so egg moves come from the base
+    // form. Moves outside the catalogue are dropped.
+    const learnsets: Record<string, Learnset> = {};
+    let learning = 0;
+    for (const species of Object.keys(catalog.species)) {
+        const found = new Map<LearnCategory, Set<string>>(
+            LEARN_CATEGORIES.map(category => [category, new Set<string>()]),
+        );
+        for (let gen = 9; gen >= OLDEST_MOVE_GEN; gen--) {
+            const data = generation(gen);
+            const specie = data.species.get(species);
+            if (!specie) continue;
+            for await (const learnset of data.learnsets.all(specie)) {
+                if (learnset.learnset === undefined) continue;
+                if (!learnset.learnset || typeof learnset.learnset !== 'object') {
+                    throw new Error(`Invalid learnset for ${species}`);
+                }
+                for (const [id, sources] of Object.entries(learnset.learnset)) {
+                    if (!Array.isArray(sources) || !sources.length) {
+                        throw new Error(`Invalid learnset sources for ${species}: ${id}`);
+                    }
+                    const move = moves.get(id);
+                    for (const source of sources as unknown[]) {
+                        if (typeof source !== 'string' || !LEARN_SOURCE.test(source)) {
+                            throw new Error(
+                                `Unknown learnset source for ${species}: ${String(source)}`,
+                            );
+                        }
+                        if (move) found.get(CATEGORY_BY_SOURCE[source[1]])!.add(move);
+                    }
+                }
+            }
+        }
+        const learnset = Object.fromEntries(
+            LEARN_CATEGORIES.map(category => [category, [...found.get(category)!].sort(compare)]),
+        ) as Learnset;
+        if (LEARN_CATEGORIES.some(category => learnset[category].length)) learning++;
+        learnsets[species] = learnset;
+    }
+    if (learning < MIN_LEARNING_SPECIES) throw new Error('Learnset data is missing or truncated');
+
     const inputs = [...hashes, ...pins].sort(([a], [b]) => compare(a, b));
     const version = createHash('sha256')
-        .update(canonical({ catalog, inputs: Object.fromEntries(inputs) }))
+        .update(canonical({ catalog, learnsets, inputs: Object.fromEntries(inputs) }))
         .digest('hex');
-    return render(commit, inputs, version, catalog);
+    return {
+        catalog: render(commit, inputs, version, catalog),
+        learnsets: renderLearnsets(commit, catalog, learnsets),
+    };
 }
 
 function render(
@@ -291,7 +379,88 @@ function render(
     ].join('\n');
 }
 
-export function main(args: string[]): void {
+/**
+ * Indexes into the sorted catalogue moves, per category; a species whose rows
+ * equal an earlier one's (most cosmetic formes) names that species instead.
+ */
+function renderLearnsets(
+    commit: string,
+    catalog: Catalog,
+    learnsets: Record<string, Learnset>,
+): string {
+    const json = JSON.stringify;
+    const index = new Map(catalog.moves.map((move, i) => [move, i]));
+    const first = new Map<string, string>();
+    const rows = Object.entries(learnsets).map(([species, learnset]) => {
+        const row = `[${LEARN_CATEGORIES.map(
+            category => `[${learnset[category].map(move => index.get(move)!).join(', ')}]`,
+        ).join(', ')}]`;
+        const same = first.get(row);
+        if (same === undefined) first.set(row, species);
+        return `    ${json(species)}: ${same === undefined ? row : json(same)},`;
+    });
+    return [
+        '// GENERATED FILE — DO NOT EDIT BY HAND.',
+        '// Canonical PMD origin/main commit: ' + commit,
+        '// Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>',
+        '// Gift learnsets (parent #2742): per catalogue species, the catalogue moves @pkmn lists',
+        `// it or a pre-evolution as learning in generations ${OLDEST_MOVE_GEN} to 9, by source. Its inputs`,
+        '// are recorded in gift-catalog.generated.ts, whose GIFT_CATALOG_VERSION hashes these too.',
+        '',
+        "import { GIFT_CATALOG } from './gift-catalog.generated';",
+        '',
+        '/** Move names by how the species learns them, each sorted; a move may be in several. */',
+        'export interface GiftLearnset {',
+        '    readonly levelUp: readonly string[];',
+        '    readonly egg: readonly string[];',
+        '    /** TMs and HMs. */',
+        '    readonly machine: readonly string[];',
+        '    readonly tutor: readonly string[];',
+        '    /** Event, Dream World, Virtual Console transfer and forme-restricted moves. */',
+        '    readonly event: readonly string[];',
+        '}',
+        '',
+        `/** Indexes into \`GIFT_CATALOG.moves\`: ${LEARN_CATEGORIES.join(', ')}. */`,
+        'type Row = readonly [',
+        ...LEARN_CATEGORIES.map(category => `    ${category}: readonly number[],`),
+        '];',
+        '',
+        '/** A species with identical rows names the first such species instead. */',
+        'function table(rows: Record<string, Row | string>): Readonly<Record<string, Row | string>> {',
+        '    return Object.freeze(rows);',
+        '}',
+        '',
+        '// Pure, so a bundle that never asks for a learnset drops the table.',
+        'const ROWS = /* @__PURE__ */ table({',
+        ...rows,
+        '});',
+        '',
+        '// Own keys only: a name such as `constructor` or `__proto__` is never a catalogue entry.',
+        'const own = (record: object, key: string): boolean =>',
+        '    Object.prototype.hasOwnProperty.call(record, key);',
+        'const decoded = /* @__PURE__ */ new Map<string, GiftLearnset>();',
+        '',
+        '/** The catalogue moves `species` can learn, by category; undefined for an unknown species. */',
+        'export function giftLearnset(species: string): GiftLearnset | undefined {',
+        '    if (!own(ROWS, species)) return undefined;',
+        '    let learnset = decoded.get(species);',
+        '    if (!learnset) {',
+        '        const entry = ROWS[species];',
+        "        const row = (typeof entry === 'string' ? ROWS[entry] : entry) as Row;",
+        '        const names = (indexes: readonly number[]): readonly string[] =>',
+        '            Object.freeze(indexes.map(i => GIFT_CATALOG.moves[i]));',
+        '        learnset = Object.freeze({',
+        ...LEARN_CATEGORIES.map((category, i) => `            ${category}: names(row[${i}]),`),
+        '        });',
+        '        decoded.set(species, learnset);',
+        '    }',
+        '    return learnset;',
+        '}',
+        '',
+    ].join('\n');
+}
+
+export async function main(args: string[]): Promise<void> {
     const sourceIndex = args.indexOf('--source');
     if (
         sourceIndex < 0 ||
@@ -305,13 +474,21 @@ export function main(args: string[]): void {
         throw new Error('Run from the root repository');
     // The committed root lockfile, never a working-tree edit, pins the species data.
     const lockfile = readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
-    const output = generateGiftCatalog(args[sourceIndex + 1], lockfile);
+    const output = await generateGiftCatalog(args[sourceIndex + 1], lockfile);
     if (args.includes('--check')) {
-        if (!sameGeneratedCatalog(readFileSync(OUTPUT, 'utf8'), output))
+        if (!sameGeneratedCatalog(readFileSync(OUTPUT, 'utf8'), output.catalog))
             throw new Error('Gift catalog is stale');
+        if (!sameGeneratedCatalog(readFileSync(LEARNSETS_OUTPUT, 'utf8'), output.learnsets))
+            throw new Error('Gift learnsets are stale');
     } else {
-        writeFileSync(OUTPUT, output);
+        writeFileSync(OUTPUT, output.catalog);
+        writeFileSync(LEARNSETS_OUTPUT, output.learnsets);
     }
 }
 
-if (require.main === module) main(process.argv.slice(2));
+if (require.main === module) {
+    main(process.argv.slice(2)).catch((error: unknown) => {
+        console.error(error);
+        process.exitCode = 1;
+    });
+}
