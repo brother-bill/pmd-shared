@@ -184,12 +184,23 @@ export const WorldChatKindSchema = z.enum(['q', 't', 'e']);
 export type WorldChatKind = z.infer<typeof WorldChatKindSchema>;
 
 /**
- * What strangers may send each other: Quick Chat and emotes, no free text
- * (doc 50 §10.4, decided 2026-09-29: A). The server's `WORLD_CHAT_KINDS`
- * default; it drops a `chat` whose `k` is not listed. Adding `t` is phase 2b
- * and needs a client flag as well — never just a change here.
+ * What strangers may send each other: Quick Chat, emotes and free text (doc
+ * 50 §10.4 B, phase 2b; owner 2026-10-21: chat must reach everyone in the
+ * same room, "needs to feel like club penguin"). Was `q,e` only (decided
+ * 2026-09-29: A). The server's `WORLD_CHAT_KINDS` default; it drops a `chat`
+ * whose `k` is not listed, so `WORLD_CHAT_KINDS=q,e` turns free text back off
+ * without a deploy of the client. pmd-online's `BALANCE.worldTeamTalk` is the
+ * client half; the receive-side word filter, mute and the Team Talk switch
+ * stay on the client, the chat bucket and `WORLD_CHAT_TEXT_MAX_CHARS` here.
  */
-export const WORLD_CHAT_KINDS_DEFAULT = ['q', 'e'] as const satisfies readonly WorldChatKind[];
+export const WORLD_CHAT_KINDS_DEFAULT = ['q', 'e', 't'] as const satisfies readonly WorldChatKind[];
+
+/**
+ * The longest free-text (`k: 't'`) line the server relays, in UTF-16 code
+ * units — pmd-online's `BALANCE.chatMaxChars`, which the client already
+ * enforces on send and on receive. A longer one is dropped, not cut.
+ */
+export const WORLD_CHAT_TEXT_MAX_CHARS = 140;
 
 /** Trystero's action-name cap, which the world keeps so a name means the same on both transports. */
 export const WORLD_ACTION_NAME_MAX_BYTES = 12;
