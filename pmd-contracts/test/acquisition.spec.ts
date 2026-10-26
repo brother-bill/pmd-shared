@@ -269,10 +269,14 @@ void describe('acquisitionEligibility', () => {
 
     void it('honours a pool entry floor band', () => {
         const band = { ...query, dungeonId: 'amp-plains', species: 'Ampharos' };
-        assert.deepEqual(acquisitionEligibility({ ...band, floor: 10 }), {
-            eligible: true, dexNo: 181, gender: { male: 0.5 },
-        });
-        for (const floor of [9, 11]) {
+        // Ampharos spawns on B20F-B22F of the 22-floor Amp Plains: the band's
+        // low edge and the last regular floor admit it, the floor below does not.
+        for (const floor of [20, 22]) {
+            assert.deepEqual(acquisitionEligibility({ ...band, floor }), {
+                eligible: true, dexNo: 181, gender: { male: 0.5 },
+            });
+        }
+        for (const floor of [1, 19]) {
             assert.deepEqual(acquisitionEligibility({ ...band, floor }), {
                 eligible: false, code: ACQUISITION_ERRORS.speciesNotInPool,
             });
