@@ -6,10 +6,15 @@ import {
     GIFT_ERRORS,
     GIFT_ERROR_CODES,
     GIFT_LIMITS,
+    GIFT_REPLY_MODES,
     GIFT_STATUSES,
     GiftPokemonSpecSchema,
+    GiftReplyBodySchema,
+    GiftReplyModeSchema,
     GiftsResponseSchema,
     PlayerGiftSchema,
+    ReplyToGiftRequestSchema,
+    ReplyToGiftResponseSchema,
     PmdRosterEntrySchema,
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
@@ -21,7 +26,10 @@ import {
 const giftId = '5d2c3b1a-8f7e-4d6c-9b5a-1e2f3a4b5c6d';
 const stamp = '2026-10-17T12:00:00.000Z';
 const spec = { species: 'Eevee', dexNo: 133, shiny: true, gender: 'F', level: 10, moves: ['Tackle', 'Growl'] };
-const gift = { id: giftId, status: 'pending', pokemon: spec, createdAt: stamp, declinedAt: null };
+const gift = {
+    id: giftId, status: 'pending', pokemon: spec, replyMode: 'none', reply: null, createdAt: stamp, declinedAt: null,
+};
+const reply = { text: 'Thank you! Eevee is already on the team.', submittedAt: stamp };
 const registered = {
     id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', holder: 'roster', species: 'Eevee', dexNo: 133,
     shiny: true, gender: 'F', origin: 'event', status: 'active', mirror: null, mirrorHash: null,
@@ -50,6 +58,75 @@ void describe('player gifts', () => {
         assert.equal(PlayerGiftSchema.safeParse({ ...gift, status: 'expired' }).success, false);
         assert.equal(PlayerGiftSchema.safeParse({ ...gift, id: 'not-a-uuid' }).success, false);
         assert.equal(PlayerGiftSchema.safeParse({ ...gift, declinedAt: undefined }).success, false);
+    });
+
+    void it('carries a message-only gift as pokemon: null, never as an absent pokemon', () => {
+        const messageOnly = { ...gift, pokemon: null, message: 'Congratulations on the tournament!' };
+        assert.deepEqual(PlayerGiftSchema.parse(messageOnly), messageOnly);
+        // The server requires the message when pokemon is null; the schema leaves that to it.
+        assert.equal(PlayerGiftSchema.safeParse({ ...gift, pokemon: null }).success, true);
+        const { pokemon: _pokemon, ...absent } = gift;
+        assert.equal(PlayerGiftSchema.safeParse(absent).success, false);
+        assert.equal(PlayerGiftSchema.safeParse({ ...gift, pokemon: undefined }).success, false);
+        // A Pokémon gift still needs a full spec.
+        assert.equal(PlayerGiftSchema.safeParse({ ...gift, pokemon: { ...spec, level: 0 } }).success, false);
+    });
+
+    void it('names the reply modes and requires one on every gift', () => {
+        assert.deepEqual(GIFT_REPLY_MODES, ['none', 'freeText']);
+        for (const replyMode of GIFT_REPLY_MODES) {
+            assert.equal(GiftReplyModeSchema.parse(replyMode), replyMode);
+            const shaped = { ...gift, replyMode };
+            assert.deepEqual(PlayerGiftSchema.parse(shaped), shaped);
+        }
+        assert.equal(GiftReplyModeSchema.safeParse('choice').success, false);
+        assert.equal(PlayerGiftSchema.safeParse({ ...gift, replyMode: 'yes' }).success, false);
+        assert.equal(PlayerGiftSchema.safeParse({ ...gift, replyMode: null }).success, false);
+    });
+
+    void it('reads a gift from a server predating replies as replyMode none, reply null', () => {
+        // The client and api-time deploy separately: yesterday's mailbox must still parse.
+        const { replyMode: _replyMode, reply: _reply, ...legacy } = gift;
+        assert.deepEqual(PlayerGiftSchema.parse(legacy), gift);
+        assert.deepEqual(GiftsResponseSchema.parse({ gifts: [legacy] }), { gifts: [gift] });
+    });
+
+    void it('carries the reply as { text, submittedAt } or null', () => {
+        const replied = { ...gift, replyMode: 'freeText', reply };
+        assert.deepEqual(PlayerGiftSchema.parse(replied), replied);
+        assert.equal(PlayerGiftSchema.safeParse({ ...gift, reply: { text: 'hi' } }).success, false);
+        assert.equal(PlayerGiftSchema.safeParse({ ...gift, reply: { submittedAt: stamp } }).success, false);
+        assert.equal(PlayerGiftSchema.safeParse({ ...gift, reply: { ...reply, text: '<b>hi</b>' } }).success, false);
+    });
+
+    void it('bounds and trims the reply body, and refuses HTML tags but not angle brackets', () => {
+        assert.equal(GIFT_LIMITS.replyMax, 1000);
+        assert.equal(GIFT_LIMITS.replyPerMinute, 5);
+        assert.equal(GIFT_LIMITS.replyPerDay, 20);
+        assert.equal(GiftReplyBodySchema.parse('  thanks  '), 'thanks');
+        assert.equal(GiftReplyBodySchema.parse(`  ${'x'.repeat(1000)}  `), 'x'.repeat(1000));
+        assert.equal(GiftReplyBodySchema.safeParse('x'.repeat(1001)).success, false);
+        assert.equal(GiftReplyBodySchema.safeParse('').success, false);
+        assert.equal(GiftReplyBodySchema.safeParse('   ').success, false);
+        assert.equal(GiftReplyBodySchema.safeParse(42).success, false);
+        for (const prose of ['<3 Eevee', 'a < b and b > a', 'arrows --> here', '1<2']) {
+            assert.equal(GiftReplyBodySchema.safeParse(prose).success, true, prose);
+        }
+        for (const markup of ['<b>bold</b>', 'text </div>', '<img src=x onerror=alert(1)>', '<script>', '<a href="x">']) {
+            const result = GiftReplyBodySchema.safeParse(markup);
+            assert.ok(!result.success, markup);
+            assert.ok(result.error.issues.some(issue => issue.message.includes('HTML')), markup);
+        }
+    });
+
+    void it('shapes the reply request and response', () => {
+        assert.deepEqual(ReplyToGiftRequestSchema.parse({ text: ' well met ' }), { text: 'well met' });
+        assert.equal(ReplyToGiftRequestSchema.safeParse({}).success, false);
+        assert.equal(ReplyToGiftRequestSchema.safeParse({ text: '' }).success, false);
+        assert.equal(ReplyToGiftRequestSchema.safeParse({ text: '<i>x</i>' }).success, false);
+        const replied = { ...gift, replyMode: 'freeText', reply };
+        assert.deepEqual(ReplyToGiftResponseSchema.parse({ gift: replied }), { gift: replied });
+        assert.equal(ReplyToGiftResponseSchema.safeParse({}).success, false);
     });
 
     void it('bounds the admin note at GIFT_LIMITS.messageMax', () => {
@@ -84,6 +161,11 @@ void describe('player gifts', () => {
         assert.deepEqual(AcceptGiftResponseSchema.parse(replay), replay);
         assert.equal(AcceptGiftResponseSchema.safeParse({ gift: accepted.gift, pokemon: registered }).success, false);
         assert.equal(AcceptGiftResponseSchema.safeParse({ ...accepted, pokemon: spec }).success, false);
+        // A message-only gift mints nothing: pokemon is null, never absent.
+        const messageOnly = { ...accepted, gift: { ...accepted.gift, pokemon: null, message: 'gg' }, pokemon: null };
+        assert.deepEqual(AcceptGiftResponseSchema.parse(messageOnly), messageOnly);
+        const { pokemon: _minted, ...noMint } = messageOnly;
+        assert.equal(AcceptGiftResponseSchema.safeParse(noMint).success, false);
 
         assert.deepEqual(DeclineGiftResponseSchema.parse({ gift: declined }), { gift: declined });
         assert.equal(DeclineGiftResponseSchema.safeParse({}).success, false);
@@ -95,6 +177,9 @@ void describe('player gifts', () => {
             withdrawn: 'gift.withdrawn',
             rosterFull: 'gift.roster-full',
             alreadyAccepted: 'gift.already-accepted',
+            replyNotRequested: 'gift.reply-not-requested',
+            alreadyReplied: 'gift.already-replied',
+            replyRateLimited: 'gift.reply-rate-limited',
         });
         assert.deepEqual(GIFT_ERROR_CODES, Object.values(GIFT_ERRORS));
     });

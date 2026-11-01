@@ -29,20 +29,30 @@ export {
     GIFT_ERRORS,
     GIFT_ERROR_CODES,
     GIFT_LIMITS,
+    GIFT_REPLY_MODES,
     GIFT_STATUSES,
     GiftPokemonSpecSchema,
+    GiftReplyBodySchema,
+    GiftReplyModeSchema,
+    GiftReplySchema,
     GiftStatusSchema,
     GiftsResponseSchema,
     PlayerGiftSchema,
+    ReplyToGiftRequestSchema,
+    ReplyToGiftResponseSchema,
 } from './gifts';
 export type {
     AcceptGiftResponse,
     DeclineGiftResponse,
     GiftErrorCode,
     GiftPokemonSpec,
+    GiftReply,
+    GiftReplyMode,
     GiftStatus,
     GiftsResponse,
     PlayerGift,
+    ReplyToGiftRequest,
+    ReplyToGiftResponse,
 } from './gifts';
 // The catalogue an admin-composed gift is checked against.
 export {
