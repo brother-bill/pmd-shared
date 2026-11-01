@@ -115,10 +115,19 @@ void test('hub, player-phase and chat-layer waits carry real timeout options', a
     );
 });
 
-void test('gate stops pressing as soon as the map is visible', async () => {
+void test('gate opens through the square\'s own station handler, once, and never by a key', async () => {
     await openGateMap(fake.page);
     await openGateMap(fake.page);
-    assert.deepEqual(fake.state.events, ['press:Enter']);
+    // The square's handler, not a keypress: Enter is chat's in the square
+    // (owner 2026-11-01), so a press would open the composer, not the gate.
+    assert.deepEqual(fake.state.events, ['station:gate']);
+    assert.equal(fake.state.predicates.at(-1)?.timeout, 90_000);
+});
+
+void test('gate waits for the square to be staged before asking', async () => {
+    fake.state.prompt = false;
+    await assert.rejects(openGateMap(fake.page), /controlled predicate timeout/);
+    assert.deepEqual(fake.state.events, []);
 });
 
 void test('closed-loop walking reaches waypoints and honors tolerance', async () => {

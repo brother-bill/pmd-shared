@@ -311,23 +311,38 @@ export async function enterDungeon(
 }
 
 /**
- * Open the dungeon gate the way a player does — Enter in the square — and
- * wait for the world map (doc 41) to be up.
+ * Open the dungeon gate and wait for its world map (doc 41) to be up.
  *
- * Presses only until the map answers. Once it is up, Enter is the MAP's key
- * (it opens the node under the cursor), so a press past that point is a
- * different command rather than a harmless retry — which is exactly what the
- * old press-until-a-row-shows loops would have become. The square binds its
- * gate key in `onDistrictReady`, after staging, so the first press or two
- * can land on nothing; that hop is what the loop covers.
+ * Through the square's own station handler — `openDistrictStation('gate')`
+ * is `HubWorldScene.openStation('gate')`, gates and all, the same call the
+ * step-in latch makes when a player walks onto the gate. Only the walk is
+ * skipped, the way every other station probe skips it (`openHubStation`).
+ * Until 2026-11-01 this pressed Enter, which the square bound to the gate
+ * from anywhere; the owner gave Enter back to chat, so no key opens the
+ * gate now and a press here would open the composer instead.
+ *
+ * Waits for the square to be STAGED first (`hubStations().promptReady`: the
+ * `[E]` text object is the last thing `onCreate` publishes before
+ * `onDistrictReady`, where the gate's step-in is installed), then asks until
+ * the map answers. The handler refuses while a cutscene, a dialog or the
+ * fade-in still owns the screen, and asking again while the map is already
+ * on its way up is a no-op (`selectOpen`), so a retry is harmless.
  */
 export async function openGateMap(page: Page): Promise<Locator> {
     const map = page.locator('app-world-map section.world-map');
+    await page.waitForFunction(
+        () =>
+            (window as unknown as TestApiWindow).__pmdTestApi.hubStations()?.promptReady === true,
+        undefined,
+        { timeout: SCENE_TIMEOUT },
+    );
     const deadline = Date.now() + 30_000;
     while (!(await map.isVisible())) {
         const remaining = deadline - Date.now();
         if (remaining <= 0) throw new Error('the dungeon gate never opened its world map');
-        await page.keyboard.press('Enter');
+        await page.evaluate(() =>
+            (window as unknown as TestApiWindow).__pmdTestApi.openDistrictStation('gate'),
+        );
         try {
             await map.waitFor({ state: 'visible', timeout: Math.min(1000, remaining) });
         } catch (cause) {

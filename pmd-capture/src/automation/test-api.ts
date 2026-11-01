@@ -7,6 +7,10 @@ export interface TestApiWindow {
         currentScene(): string | null;
         chatBubbleCount(): number | null;
         openRoad(name: string): unknown;
+        /** The square's station table and whether its walk-up prompt is built; null off the square. */
+        hubStations(): { promptReady: boolean } | null;
+        /** Open a district station through the scene's own handler; false when no district is live. */
+        openDistrictStation(station: string): Promise<boolean>;
         pinNextRunSeed(seed: number): unknown;
         enterDungeon(id: string): boolean;
         playerPromptReady(): boolean;

@@ -49,6 +49,11 @@ export function pageDouble() {
             state.events.push(`quiz:${nature}:${species}`),
         markStoryBeat: (name: string) => state.events.push(`beat:${name}`),
         chatBubbleCount: () => state.bubbleCount,
+        hubStations: () => (state.scene === 'HubWorldScene' ? { promptReady: state.prompt } : null),
+        openDistrictStation: async (station: string) => {
+            state.events.push(`station:${station}`);
+            return true;
+        },
         pinNextRunSeed: (seed: number) => state.events.push(`seed:${seed}`),
         enterDungeon: (id: string) => {
             state.events.push(`launch:${id}`);
