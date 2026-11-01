@@ -777,3 +777,37 @@ export type {
     AcquisitionEligibilityQuery,
     AcquisitionEligibility,
 } from './acquisition';
+
+// Per-locale translation staleness: the manifest pmd-online's i18n
+// maintenance script and api-time's admin translation endpoints both keep.
+// The one implementation; nothing else may re-implement any of it.
+export {
+    TRANSLATION_KEY_RE,
+    TRANSLATION_KEY_SEGMENT_RE,
+    TRANSLATION_SOURCE_LOCALE,
+    TRANSLATION_HASH_ALGORITHM,
+    DEFAULT_TRANSLATION_LOCALES,
+    TranslationKeySchema,
+    TranslationStateSchema,
+    TranslationStateError,
+    flattenPack,
+    unflattenPack,
+    sourceHash,
+    keyState,
+    emptyTranslationState,
+    parseTranslationState,
+    reconcileState,
+    markCaughtUp,
+    applyEdits,
+    serializePack,
+    serializeState,
+} from './translation-state';
+export type {
+    TranslationPack,
+    FlatPack,
+    TranslationPacks,
+    TranslationState,
+    TranslationKeyState,
+    TranslationStateChange,
+    TranslationEdit,
+} from './translation-state';
