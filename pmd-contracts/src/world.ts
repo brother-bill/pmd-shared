@@ -464,3 +464,15 @@ export type WorldDirectoryEntry = z.infer<typeof WorldDirectoryEntrySchema>;
 /** The whole `GET /worlds` body. */
 export const WorldDirectorySchema = z.array(WorldDirectoryEntrySchema);
 export type WorldDirectory = z.infer<typeof WorldDirectorySchema>;
+
+/**
+ * The public `GET /population` body (doc 50 §14): how many players hold a
+ * seat across every world, how many worlds are listed, and when the server
+ * counted them. Aggregates only: no names, aliases or ids.
+ */
+export const WorldPopulationSchema = z.object({
+    inWorlds: z.number().int().nonnegative(),
+    worlds: z.number().int().nonnegative(),
+    at: z.iso.datetime(),
+});
+export type WorldPopulation = z.infer<typeof WorldPopulationSchema>;
