@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-    NATURE_STARTERS, PARTNER_CANDIDATES, REGISTER_SPECIES_DEX,
+    NATURE_STARTERS, PARTNER_CANDIDATES, REGISTER_SPECIES_DEX, RegisteredPokemonSchema,
     isPartnerCandidate, isStarterForNature, registerDexNo, registerEvolution,
 } from '../src';
 
@@ -31,6 +31,21 @@ async function runTests(): Promise<void> {
                 ['Charmander', 'Charmander'], ['Charizard', 'Charmander'],
                 ['Vaporeon', 'Jolteon'], ['Bulbasaur', 'Rayquaza'],
             ]) assert.equal(registerEvolution(registered, claimed), null);
+        });
+
+        await it('a row may say the exact form it arrived as; an older server omits it', () => {
+            const row = {
+                id: '6b0a8f4e-2c1d-4e3f-9a8b-7c6d5e4f3a2b', holder: 'roster', species: 'Venusaur',
+                dexNo: 3, shiny: false, gender: 'F', origin: 'minecraft', status: 'active',
+                mirror: null, mirrorHash: null, releasedAt: null, createdAt: '2026-11-05T00:00:00.000Z',
+            };
+            const arrivedAs = { id: 'venusaurmega', name: 'Venusaur-Mega' };
+            assert.deepEqual(RegisteredPokemonSchema.parse({ ...row, arrivedAs }).arrivedAs, arrivedAs);
+            assert.equal(RegisteredPokemonSchema.parse({ ...row, arrivedAs: null }).arrivedAs, null);
+            assert.equal(Object.hasOwn(RegisteredPokemonSchema.parse(row), 'arrivedAs'), false);
+            for (const bad of [{ id: 'Venusaur-Mega', name: 'x' }, { id: 'venusaurmega', name: '' }, 'venusaurmega']) {
+                assert.equal(RegisteredPokemonSchema.safeParse({ ...row, arrivedAs: bad }).success, false);
+            }
         });
 
         await it('refuses prototype names across lookups and both evolution arguments without throwing', () => {

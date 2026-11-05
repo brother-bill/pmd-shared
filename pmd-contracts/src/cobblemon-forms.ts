@@ -72,6 +72,12 @@ export function cobblemonToCatalogue(
     };
 }
 
+/** The table row for an id the mod sends (`pikachualolabias`); undefined for an id no server form has. */
+export function cobblemonForm(cobblemonId: string): CobblemonForm | undefined {
+    if (!byCobblemonId) index();
+    return byCobblemonId!.get(toShowdownId(cobblemonId));
+}
+
 /**
  * The Cobblemon form a catalogue entry becomes on the server, in the mod's
  * spelling: `exact`, the `nearest` (the species' base form) where Cobblemon

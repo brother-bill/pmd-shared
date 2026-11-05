@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AcquisitionKeySchema } from './acquisition';
-import { REGISTER_CONFIG } from './register';
+import { ArrivedAsSchema, REGISTER_CONFIG } from './register';
 import { RescueThanksJournalSchema } from './rescue';
 import { SaveSlotIdSchema } from './save-slots';
 
@@ -103,6 +103,14 @@ export const PmdRosterEntrySchema = z.object({
      * a blob with nothing stuck, which is what every pre-sticky save is.
      */
     heldItemSticky: z.boolean().optional(),
+    /**
+     * The exact form it arrived as from Minecraft where PMD shows its base
+     * species (`register.ts` `ArrivedAsSchema`); absent = shown as itself.
+     * Only the art reads it, and the register does not check it at sync.
+     * Declared so a cloud round-trip cannot strip it; optional, so this is
+     * not a schema-version bump.
+     */
+    arrivedAs: ArrivedAsSchema.optional(),
     partySlot: z.number().int().min(-1).max(2),
     isBossRecruit: z.boolean(),
     /** Shiny coat (pit prize legendaries); absent = normal. */

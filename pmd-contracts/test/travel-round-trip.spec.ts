@@ -29,7 +29,7 @@ import {
  * the shapes the model hands it.
  */
 
-const DEX: Record<string, number> = { pikachu: 25, raichualola: 26 };
+const DEX: Record<string, number> = { pikachunormal: 25, raichualola: 26 };
 const MINECRAFT_CAP = 200;
 const options = { registerId: REGISTER_ID, minecraftLevelCap: MINECRAFT_CAP };
 
@@ -77,7 +77,7 @@ void describe('travel round trip', () => {
             }).success,
         );
         const fresh = (toMinecraft as Extract<MinecraftArrival, { base: null }>).apply;
-        assert.equal(fresh.showdownId, 'pikachu');
+        assert.equal(fresh.showdownId, 'pikachunormal');
         assert.equal(fresh.level, 150);
         assert.equal(fresh.nature, 'timid');
         assert.equal(fresh.ability, 'static');

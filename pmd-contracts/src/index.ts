@@ -296,6 +296,7 @@ export {
 export type { RaidWeek, RaidResponse } from './raid-gen';
 
 export {
+    ArrivedAsSchema,
     ClaimRaidRequestSchema,
     MintPartnerRequestSchema,
     MintResponseSchema,
@@ -322,6 +323,7 @@ export {
     registerEvolution,
 } from './register';
 export type {
+    ArrivedAs,
     ClaimRaidRequest,
     MintPartnerRequest,
     MintResponse,
@@ -541,7 +543,7 @@ export type {
     CobblemonForm,
     CobblemonFormBucket,
 } from './cobblemon-forms.generated';
-export { catalogueToCobblemon, cobblemonToCatalogue } from './cobblemon-forms';
+export { catalogueToCobblemon, cobblemonForm, cobblemonToCatalogue } from './cobblemon-forms';
 export type {
     CobblemonFormOptions,
     CobblemonGender,
@@ -561,12 +563,15 @@ export {
     TRAVEL_REFUSALS,
     TravelCoreSchema,
     TravelGameSchema,
+    TravelOriginalFormSchema,
     TravelRecordSchema,
     arrive,
     brobotReturnRequest,
     depart,
+    minecraftDisplayedAs,
     newTravelRecord,
     seededMinecraftIvs,
+    travelArrivedAs,
     upgradeTravelRecord,
 } from './travel';
 export type {
@@ -579,6 +584,7 @@ export type {
     TravelCore,
     TravelGame,
     TravelNatives,
+    TravelOriginalForm,
     TravelRecord,
     TravelRefusal,
     TravelRefusalCode,

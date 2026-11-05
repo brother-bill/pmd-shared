@@ -396,6 +396,25 @@ export function mirrorOf(entry: RegisterMirrorSource): RegisterMirror {
     };
 }
 
+/**
+ * The exact form a Pokémon arrived as from a game PMD shows it differently
+ * from: a Cobblemon form the catalogue lacks (`pikachualolabias`, a Mega that
+ * Mega Showdown persisted), which PMD shows as its base species. The travel core's
+ * `originalForm` (`travel.ts`), without the game. It only drives art; null or
+ * absent means the Pokémon is shown as itself.
+ */
+export const ArrivedAsSchema = z.object({
+    /** The other game's id for the form, e.g. the Cobblemon `venusaurmega`. */
+    id: z
+        .string()
+        .min(1)
+        .max(40)
+        .regex(/^[a-z0-9]+$/),
+    /** Its name in `@pkmn` style, e.g. `Venusaur-Mega`. */
+    name: z.string().min(1).max(64),
+});
+export type ArrivedAs = z.infer<typeof ArrivedAsSchema>;
+
 /** A registered Pokémon as the API returns it. */
 export const RegisteredPokemonSchema = z.object({
     id: z.string(),
@@ -410,6 +429,8 @@ export const RegisteredPokemonSchema = z.object({
     mirrorHash: z.string().nullable(),
     releasedAt: z.string().nullable(),
     createdAt: z.string(),
+    /** The exact form it arrived as, where PMD shows it as its base species; optional for older servers. */
+    arrivedAs: ArrivedAsSchema.nullable().optional(),
 });
 export type RegisteredPokemon = z.infer<typeof RegisteredPokemonSchema>;
 

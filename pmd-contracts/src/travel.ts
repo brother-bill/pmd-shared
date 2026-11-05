@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { canonicalJson } from './canonical-json';
+import { catalogueToCobblemon, cobblemonForm, cobblemonToCatalogue } from './cobblemon-forms';
 import {
     MINECRAFT_TRAVEL_DEFAULT_BALL,
     MinecraftNativeSchema,
@@ -7,10 +8,12 @@ import {
     type MinecraftDeliveryApply,
     type MinecraftFreshApply,
     type MinecraftNative,
+    type MinecraftPokemonSummary,
 } from './minecraft-travel';
-import { RegisterMirrorSchema, type RegisterMirror } from './register';
+import { RegisterMirrorSchema, type ArrivedAs, type RegisterMirror } from './register';
 import { hashString, mulberry32 } from './rng';
 import { findSpecies, isForwardEvolution, speciesById, toShowdownId } from './species-catalog';
+import type { SpeciesCatalogEntry } from './species-catalog.generated';
 import {
     BrobotPokemonSchema,
     TRANSFER_CONFIG,
@@ -63,7 +66,20 @@ import {
  * |                   | brobot lifts it; brobot keeps the higher of its own).       |
  * | species/evolution | Changes only by a forward evolution or a forme change       |
  * |                   | (`isForwardEvolution`); anything else refuses the depart.   |
- * |                   | The dex number follows the catalogue.                       |
+ * |                   | The dex number follows the catalogue. A game is compared    |
+ * |                   | with what it was handed: Minecraft holding the nearest      |
+ * |                   | Cobblemon form of a forme it lacks is no change.            |
+ * | forme             | `core.species` is what PMD shows. A Cobblemon form the      |
+ * |                   | catalogue lacks (base-only, a persisted Mega) travels as    |
+ * |                   | its base species with `originalForm` naming it; Minecraft's |
+ * |                   | leg keeps it exactly, and an unchanged species sends no     |
+ * |                   | `showdownId`, so it comes back as it was. Each Minecraft    |
+ * |                   | departure sets `originalForm` to the form it holds; a       |
+ * |                   | species change in any game clears it. A forme Cobblemon     |
+ * |                   | lacks goes there as its nearest form                        |
+ * |                   | (`catalogueToCobblemon`) and comes back as the core's.      |
+ * |                   | Never refused for a missing forme: only for a species       |
+ * |                   | Cobblemon lacks entirely.                                   |
  * | moves             | Moves-changed rule: a game's moveset enters the core only   |
  * |                   | when the player changed it there; a game gets the core's    |
  * |                   | only when they changed elsewhere, else its own back. @pkmn  |
@@ -110,9 +126,26 @@ const ShowdownIdSchema = z
     .max(40)
     .regex(/^[a-z0-9]+$/);
 
+/**
+ * The exact form a Pokémon has in a game whose form the catalogue lacks, so
+ * `core.species` (what PMD shows) is its base species. Only Minecraft has
+ * such forms today.
+ */
+export const TravelOriginalFormSchema = z.object({
+    game: z.literal('minecraft'),
+    /** That game's id for it: the Cobblemon forms table key (`pikachualolabias`). */
+    id: ShowdownIdSchema,
+    /** Its name in `@pkmn` style (`Pikachu-Alola-Bias`, `Venusaur-Mega`). */
+    name: z.string().min(1).max(64),
+});
+export type TravelOriginalForm = z.infer<typeof TravelOriginalFormSchema>;
+
 /** The game-agnostic truth about one Pokémon. */
 export const TravelCoreSchema = z.object({
-    /** The `@pkmn` name (`Raichu-Alola`): PMD's and brobot's species spelling. */
+    /**
+     * The `@pkmn` name (`Raichu-Alola`): PMD's and brobot's species spelling,
+     * and what PMD shows (the base species while `originalForm` is set).
+     */
     species: z.string().min(1).max(40),
     dexNo: z.number().int().min(0).max(1025),
     shiny: z.boolean(),
@@ -128,6 +161,12 @@ export const TravelCoreSchema = z.object({
     ivs: IvSpreadSchema.nullable(),
     evs: EvSpreadSchema.nullable(),
     friendship: z.number().int().min(0).max(255).nullable(),
+    /**
+     * The exact form behind `species` when a game holds one the catalogue
+     * lacks; null otherwise. Optional so a record stored before it parses:
+     * absent means null.
+     */
+    originalForm: TravelOriginalFormSchema.nullable().optional(),
 });
 export type TravelCore = z.infer<typeof TravelCoreSchema>;
 
@@ -243,6 +282,8 @@ interface GameView {
     level: number;
     shiny: boolean;
     gender: 'M' | 'F' | 'N';
+    /** Minecraft's exact form where `species` is its base species; null elsewhere. */
+    originalForm: TravelOriginalForm | null;
     carried: Carried;
 }
 
@@ -265,6 +306,7 @@ function brobotView(row: BrobotPokemon): GameView {
         level: row.level,
         shiny: row.shiny,
         gender: row.gender,
+        originalForm: null,
         carried: {
             moves: ids(row.moves),
             nature: idOrNull(row.nature),
@@ -282,23 +324,61 @@ function pmdView(state: PmdTravelState): GameView {
         level: state.mirror.level,
         shiny: state.shiny,
         gender: state.gender ?? 'N',
+        originalForm: null,
         carried: { moves: ids(state.mirror.moves) },
     };
 }
 
-/** Cobblemon ⇄ core, through the catalogue: Minecraft speaks showdown ids only. */
+/**
+ * The catalogue entry a Cobblemon form travels as (`cobblemonToCatalogue`),
+ * and the form itself where the entry is only its base species. Undefined for
+ * an id the forms table lacks or refuses.
+ */
+function fromCobblemon(
+    pokemon: MinecraftPokemonSummary,
+):
+    | { entry: SpeciesCatalogEntry; exact: boolean; originalForm: TravelOriginalForm | null }
+    | undefined {
+    const form = cobblemonToCatalogue(pokemon.showdownId, {
+        gender: pokemon.gender,
+        aspects: pokemon.aspects,
+    });
+    const entry = form?.catalogueId ? speciesById(form.catalogueId) : undefined;
+    if (!form || !entry) return undefined;
+    if (form.bucket !== 'base-only' && form.bucket !== 'battle-only') {
+        return { entry, exact: form.bucket === 'exact', originalForm: null };
+    }
+    const row = cobblemonForm(pokemon.showdownId)!;
+    // Named after the Cobblemon species, whose form name already carries any region.
+    const species =
+        speciesById(row.species.slice(row.species.indexOf(':') + 1))?.name ?? entry.name;
+    return {
+        entry,
+        exact: false,
+        originalForm: {
+            game: 'minecraft',
+            id: row.cobblemonId,
+            name: `${species}-${row.form}`.slice(0, 64),
+        },
+    };
+}
+
+/**
+ * Cobblemon ⇄ core, through the Cobblemon forms table: the entry each form
+ * travels as. An exact or mapped form is that entry; a base-only or
+ * battle-only one is its base species, with the form as `originalForm`.
+ */
 function minecraftView(state: MinecraftTravelState): TravelResult<GameView> {
     const pokemon = state.pokemon;
-    const entry = speciesById(pokemon.showdownId);
-    if (!entry || entry.id !== pokemon.showdownId) {
-        return refuse('unknown-species', 'minecraft', pokemon.showdownId);
-    }
+    const form = fromCobblemon(pokemon);
+    if (!form) return refuse('unknown-species', 'minecraft', pokemon.showdownId);
     return ok({
-        species: entry.name,
-        dexNo: entry.dexNo,
+        species: form.entry.name,
+        dexNo: form.entry.dexNo,
         level: pokemon.level,
         shiny: pokemon.shiny,
         gender: pokemon.gender,
+        originalForm: form.originalForm,
         carried: {
             moves: [...pokemon.moves],
             nickname: pokemon.nickname,
@@ -364,6 +444,42 @@ function handed(game: TravelGame, record: TravelRecord): Carried {
 }
 
 /**
+ * The Cobblemon form a core species goes to Minecraft as
+ * (`catalogueToCobblemon`: the exact one, else the species' nearest), and the
+ * species that form reads back as. A legacy battle-only core goes as its base
+ * species. Undefined when Cobblemon lacks the species (`absent`) or the
+ * catalogue does not know it.
+ */
+function minecraftTarget(species: string): { cobblemonId: string; species: string } | undefined {
+    let entry = findSpecies(species);
+    if (entry?.battleOnly) entry = speciesById(entry.baseSpecies);
+    const target = entry ? catalogueToCobblemon(entry.id) : undefined;
+    if (!target?.cobblemonId) return undefined;
+    const back = cobblemonToCatalogue(target.cobblemonId);
+    const backEntry = back?.catalogueId ? speciesById(back.catalogueId) : undefined;
+    return { cobblemonId: target.cobblemonId, species: backEntry?.name ?? species };
+}
+
+/**
+ * The species `game` was handed on its last arrival, in the core's
+ * vocabulary: its leg's own where the core's has not changed since it left
+ * (an unchanged species is never sent), else the core's as that game holds it
+ * (Minecraft's nearest form of a forme it lacks). Recomputed from the record,
+ * as `handed` is.
+ */
+function handedSpecies(game: TravelGame, record: TravelRecord): string {
+    const leg = record.legs[game] as
+        | { native: TravelNatives[TravelGame]; coreAtDeparture: TravelCore }
+        | undefined;
+    if (leg && sameSpecies(record.core.species, leg.coreAtDeparture.species)) {
+        const legView = viewOf(game, leg.native);
+        if (legView.ok) return legView.value.species;
+    }
+    if (game !== 'minecraft') return record.core.species;
+    return minecraftTarget(record.core.species)?.species ?? record.core.species;
+}
+
+/**
  * A new record for a Pokémon leaving `game` for the first time: the core is
  * what that game says it is, and that game's leg is `current`. `key` is its
  * id there (the brobot uuid, the Cobblemon uuid, the register id).
@@ -398,7 +514,10 @@ export function newTravelRecord<G extends TravelGame>(
  * The Pokémon leaves `game` as `current`. Folds it into the core:
  *
  *  - species changes only along `isForwardEvolution`, else the depart is
- *    refused and nothing changes;
+ *    refused and nothing changes. It is compared with what the game was
+ *    handed (`handedSpecies`), so Minecraft holding the nearest form of a
+ *    forme it lacks changes nothing. A change clears `originalForm`, and a
+ *    Minecraft departure then sets it to the form Minecraft holds;
  *  - level becomes `max(core, current)`;
  *  - shiny and gender stay the core's;
  *  - each carried field the game models enters the core if the player
@@ -418,13 +537,19 @@ export function depart<G extends TravelGame>(
     const now = view.value;
     const core: TravelCore = { ...record.core, level: Math.max(record.core.level, now.level) };
 
-    if (!sameSpecies(now.species, record.core.species)) {
-        if (!isForwardEvolution(record.core.species, now.species)) {
+    const was = handedSpecies(game, record);
+    if (!sameSpecies(now.species, was) && !sameSpecies(now.species, record.core.species)) {
+        if (
+            !isForwardEvolution(record.core.species, now.species) &&
+            !isForwardEvolution(was, now.species)
+        ) {
             return refuse('not-forward-evolution', game, `${record.core.species} → ${now.species}`);
         }
         core.species = now.species;
         core.dexNo = now.dexNo;
+        core.originalForm = null;
     }
+    if (game === 'minecraft') core.originalForm = now.originalForm;
 
     const given = handed(game, record);
     for (const field of MODELLED[game]) {
@@ -516,14 +641,16 @@ function arriveMinecraft(
 ): TravelResult<MinecraftArrival> {
     const { core } = record;
     const leg = record.legs.minecraft;
-    const entry = findSpecies(core.species);
-    if (!entry || entry.battleOnly) return refuse('unknown-species', 'minecraft', core.species);
     const cap = options.minecraftLevelCap ?? TRAVEL_CONFIG.minecraftDefaultLevelCap;
     const level = Math.min(core.level, cap);
+    // An unchanged species sends no showdownId: `base` restores the exact form.
+    const changed = !leg || !sameSpecies(core.species, leg.coreAtDeparture.species);
+    const target = changed ? minecraftTarget(core.species) : undefined;
+    if (changed && !target) return refuse('unknown-species', 'minecraft', core.species);
 
     if (!leg) {
         const apply: MinecraftFreshApply = {
-            showdownId: entry.id,
+            showdownId: target!.cobblemonId,
             level,
             shiny: core.shiny,
             gender: core.gender,
@@ -540,7 +667,7 @@ function arriveMinecraft(
     }
 
     const apply: MinecraftDeliveryApply = { level };
-    if (!sameSpecies(core.species, leg.coreAtDeparture.species)) apply.showdownId = entry.id;
+    if (target) apply.showdownId = target.cobblemonId;
     for (const field of MODELLED.minecraft) {
         const value = core[field];
         if (unknown(field, value) || !changedSince(record, leg, field)) continue;
@@ -552,6 +679,26 @@ function arriveMinecraft(
                 : value;
     }
     return ok({ base: leg.native.native, apply });
+}
+
+/**
+ * The exact form a Pokémon PMD shows as its base species arrived as: what
+ * `arrivedAs` carries on the register row, the traveller and the roster
+ * entry. Null when it is shown as itself.
+ */
+export function travelArrivedAs(core: TravelCore): ArrivedAs | null {
+    return core.originalForm ? { id: core.originalForm.id, name: core.originalForm.name } : null;
+}
+
+/**
+ * The catalogue name a deposited Cobblemon Pokémon is shown as in PMD when
+ * that is not its exact form (a deposit's `displayedAs`): `Pikachu` for
+ * `pikachualolabias`, `Xerneas` for `xerneasactive`. Null when it is exact,
+ * or when the forms table refuses or lacks it.
+ */
+export function minecraftDisplayedAs(pokemon: MinecraftPokemonSummary): string | null {
+    const form = fromCobblemon(pokemon);
+    return form && !form.exact ? form.entry.name : null;
 }
 
 /**

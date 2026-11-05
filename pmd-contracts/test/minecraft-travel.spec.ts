@@ -197,7 +197,7 @@ void describe('minecraft travel wire', () => {
 
         const ids = { transferId: uuid(1), playerUuid: uuid(2), registerId: uuid(3) };
         const fresh = {
-            showdownId: 'pikachu',
+            showdownId: 'pikachunormal',
             level: 5,
             shiny: false,
             gender: 'M',
@@ -212,7 +212,7 @@ void describe('minecraft travel wire', () => {
         accepts(MinecraftDeliverySchema, {
             ...ids,
             base: {},
-            apply: { level: 5, nickname: null, showdownId: 'raichu' },
+            apply: { level: 5, nickname: null, showdownId: 'raichunormal' },
         });
         refuses(MinecraftDeliverySchema, { ...ids, base: {}, apply: { level: 5, shiny: true } });
         accepts(MinecraftClaimDeliveriesResponseSchema, {
@@ -230,6 +230,23 @@ void describe('minecraft travel wire', () => {
             transferId: uuid(1),
             registerId: uuid(3),
             replayed: false,
+        });
+        // `displayedAs` is optional: an older server omits it, null means exact.
+        for (const displayedAs of ['Pikachu', null]) {
+            accepts(MinecraftDepositResponseSchema, {
+                outcome: 'accepted',
+                transferId: uuid(1),
+                registerId: uuid(3),
+                replayed: false,
+                displayedAs,
+            });
+        }
+        refuses(MinecraftDepositResponseSchema, {
+            outcome: 'accepted',
+            transferId: uuid(1),
+            registerId: uuid(3),
+            replayed: false,
+            displayedAs: '',
         });
         accepts(MinecraftDepositResponseSchema, {
             outcome: 'refused',
@@ -301,6 +318,23 @@ void describe('minecraft travel wire', () => {
             minecraftName: null,
             travellers: [{ ...traveller, state: 'here' }],
         });
+        // `arrivedAs`: the exact Cobblemon form behind a base species, optional and nullable.
+        const arrivedAs = { id: 'pikachualolabias', name: 'Pikachu-Alola-Bias' };
+        accepts(MinecraftTravelListResponseSchema, {
+            available: true,
+            linked: true,
+            minecraftName: 'Steve',
+            travellers: [
+                { ...traveller, species: 'Pikachu', dexNo: 25, arrivedAs },
+                { ...traveller, arrivedAs: null },
+            ],
+        });
+        refuses(MinecraftTravelListResponseSchema, {
+            available: true,
+            linked: true,
+            minecraftName: 'Steve',
+            travellers: [{ ...traveller, arrivedAs: { id: 'Pikachu-Alola-Bias', name: 'x' } }],
+        });
         accepts(MinecraftTravelResponseSchema, {
             action: 'cancel',
             pokemon: {
@@ -339,6 +373,21 @@ void describe('minecraft travel wire', () => {
             origin: 'minecraft',
             recruitedAt: '2026-10-19T00:00:00.000Z',
         });
+        // A roster entry keeps `arrivedAs` through a cloud round-trip, so the art survives.
+        const roster = {
+            id: uuid(3),
+            species: 'Pikachu',
+            dexNo: 25,
+            level: 5,
+            xp: 125,
+            moves: ['thundershock'],
+            partySlot: -1,
+            isBossRecruit: false,
+            origin: 'minecraft',
+            recruitedAt: '2026-11-05T00:00:00.000Z',
+            arrivedAs: { id: 'pikachualolabias', name: 'Pikachu-Alola-Bias' },
+        };
+        assert.deepEqual(PmdRosterEntrySchema.parse(roster), roster);
         const saved = SaveResponseSchema.parse({
             savedAt: null,
             schemaVersion: null,

@@ -104,7 +104,7 @@ export function minecraftState(
 export function summary(overrides: Partial<MinecraftPokemonSummary> = {}): MinecraftPokemonSummary {
     return {
         uuid: COBBLEMON_UUID,
-        showdownId: 'pikachu',
+        showdownId: 'pikachunormal',
         dexNo: 25,
         aspects: [],
         level: 40,

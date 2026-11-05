@@ -101,13 +101,12 @@ void describe('travel rules', () => {
         rotom = value(depart('pmd', rotom, pmdState({ species: 'Rotom', dexNo: 479 })));
         assert.equal(rotom.core.species, 'Rotom');
 
-        // Minecraft speaks showdown ids; one the catalogue lacks is refused.
-        const unknown = depart(
-            'minecraft',
-            record,
-            minecraftState(summary({ showdownId: 'fakemon' })),
-        );
-        assert.equal(unknown.ok ? null : unknown.refusal.code, 'unknown-species');
+        // Minecraft speaks Cobblemon forms table keys; one the table lacks is
+        // refused, the bare catalogue spelling of a base form included.
+        for (const showdownId of ['fakemon', 'pikachu']) {
+            const unknown = depart('minecraft', record, minecraftState(summary({ showdownId })));
+            assert.equal(unknown.ok ? null : unknown.refusal.code, 'unknown-species', showdownId);
+        }
         const evolved = value(
             depart(
                 'minecraft',
@@ -212,7 +211,7 @@ void describe('travel rules', () => {
         const changed = value(arrive('minecraft', record, options));
         assert.deepEqual(changed, {
             base: COBBLEMON_JSON,
-            apply: { level: 45, showdownId: 'raichu', moves: ['thunder', 'growl'] },
+            apply: { level: 45, showdownId: 'raichunormal', moves: ['thunder', 'growl'] },
         });
     });
 
@@ -224,7 +223,7 @@ void describe('travel rules', () => {
         >;
         assert.equal(first.base, null);
         assert.deepEqual(first.apply, {
-            showdownId: 'pikachu',
+            showdownId: 'pikachunormal',
             level: 30,
             shiny: false,
             gender: 'F',

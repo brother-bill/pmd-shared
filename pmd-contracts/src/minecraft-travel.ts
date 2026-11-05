@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RegisteredPokemonSchema } from './register';
+import { ArrivedAsSchema, RegisteredPokemonSchema } from './register';
 import { TRANSFER_CONFIG } from './transfer';
 import { EvSpreadSchema, IvSpreadSchema } from './travel-stats';
 
@@ -76,7 +76,11 @@ const GenderSchema = z.enum(['M', 'F', 'N']);
 export const MinecraftPokemonSummarySchema = z.object({
     /** Cobblemon's own uuid for this Pokémon. */
     uuid: UuidSchema,
-    /** `species.showdownId` + `form.formOnlyShowdownId`, e.g. `raichualola`. */
+    /**
+     * `species.showdownId` + `form.formOnlyShowdownId`, e.g. `raichualola`,
+     * `pikachunormal`: a key of the Cobblemon forms table
+     * (`cobblemon-forms.ts`), which says what it travels as.
+     */
     showdownId: ShowdownIdSchema,
     dexNo: z.number().int().min(1).max(1025),
     /** Cobblemon aspects (`shiny`, `alolan`, …), verbatim. */
@@ -146,6 +150,11 @@ export const MinecraftTravellerSchema = z.object({
     /** True when `level` is above PMD's cap — the UI explains the cap. */
     levelCapped: z.boolean(),
     nickname: z.string().nullable(),
+    /**
+     * The exact Cobblemon form, where `species` is the base species PMD shows
+     * it as (`travel.ts` `originalForm`); null or absent = shown as itself.
+     */
+    arrivedAs: ArrivedAsSchema.nullable().optional(),
 });
 export type MinecraftTraveller = z.infer<typeof MinecraftTravellerSchema>;
 
@@ -241,7 +250,8 @@ export type MinecraftDepositRequest = z.infer<typeof MinecraftDepositRequestSche
  * player and says why. Keys, not prose — the mod owns the wording.
  *
  *  - `not-linked`: no PMD account is linked to `playerUuid`.
- *  - `unknown-species`: `showdownId` is not in the species catalogue.
+ *  - `unknown-species`: `showdownId` is not in the Cobblemon forms table, or
+ *    is a form the table refuses.
  *  - `not-forward-evolution`: it is not the species it left as, nor one that
  *    species evolves into.
  *  - `foreign-pokemon`: `registerId` belongs to another account.
@@ -265,6 +275,13 @@ export const MinecraftDepositResponseSchema = z.discriminatedUnion('outcome', [
         /** The row it now travels as, minted if the request's was null. */
         registerId: UuidSchema,
         replayed: z.boolean(),
+        /**
+         * The catalogue name PMD shows it as when that is not its exact form
+         * (`Pikachu` for `pikachualolabias`, `Venusaur` for a persisted Mega),
+         * for the mod to tell the player; null or absent when it is exact.
+         * Its exact form still comes back from the stored `base`.
+         */
+        displayedAs: z.string().min(1).max(40).nullable().optional(),
     }),
     z.object({
         outcome: z.literal('refused'),
@@ -293,9 +310,13 @@ export type MinecraftClaimDeliveriesRequest = z.infer<typeof MinecraftClaimDeliv
  * What to change on a returning Pokémon's `base`: only the fields the travel
  * core changed while it was away (`travel.ts`, `arrive`), plus `level`,
  * which is always sent (`min(core level, the server's cap)`). An absent field
- * keeps `base`'s value. A `showdownId` is always a forward evolution or forme
- * change of `base`'s species; an ability the new species cannot have is the
- * mod's to replace with a legal one. `nickname: null` clears the nickname.
+ * keeps `base`'s value. A `showdownId` is sent only when the species changed
+ * while away (a forward evolution or forme change of `base`'s), and is always
+ * a key of the Cobblemon forms table: the species' nearest form where
+ * Cobblemon lacks the exact one (`catalogueToCobblemon`). An unchanged species
+ * sends none, so `base` keeps its exact form. An ability the new species
+ * cannot have is the mod's to replace with a legal one. `nickname: null`
+ * clears the nickname.
  */
 export const MinecraftDeliveryApplySchema = z.strictObject({
     showdownId: ShowdownIdSchema.optional(),
@@ -312,7 +333,8 @@ export type MinecraftDeliveryApply = z.infer<typeof MinecraftDeliveryApplySchema
 
 /**
  * A first visit: no `base`, so everything the mod needs to build the Pokémon.
- * IVs are seeded from the register id when the core does not know them (so a
+ * `showdownId` is a Cobblemon forms table key, nearest where Cobblemon lacks
+ * the exact forme (`catalogueToCobblemon`). IVs are seeded from the register id when the core does not know them (so a
  * re-send builds the same ones), EVs start at zero, and the ball is a Poké
  * Ball. An absent nature, ability or friendship is the server's to choose; an
  * empty `moves` means the species' level-up moves.
