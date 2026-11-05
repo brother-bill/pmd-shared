@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AcquisitionKeySchema } from './acquisition';
 import { REGISTER_CONFIG } from './register';
 import { RescueThanksJournalSchema } from './rescue';
+import { SaveSlotIdSchema } from './save-slots';
 
 /**
  * Snapshot save blob (design doc 09 §2). The client is authoritative;
@@ -270,6 +271,18 @@ export const PmdSaveBlobSchema = z.object({
     townRecords: z.unknown().optional(),
     savedAt: z.string(),
     schemaVersion: z.literal(SUPPORTED_SAVE_SCHEMA_VERSIONS),
+    /**
+     * Which save slot this blob is (`save-slots.ts`). Absent means slot 1, so
+     * every save from before slots, and every push from a client that does
+     * not know them, is slot 1 and nothing about it changes.
+     */
+    slot: SaveSlotIdSchema.optional(),
+    /**
+     * The parked slots, keyed by slot id: opaque here and written by the
+     * server only (`parkedSaveSlots`). A client's own copy is ignored on PUT
+     * and never served back (a GET answers one slot's view).
+     */
+    slots: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type PmdSaveBlob = z.infer<typeof PmdSaveBlobSchema>;
@@ -333,6 +346,14 @@ export const SaveResponseSchema = z.object({
     awayInMinecraft: z.array(z.string()).optional(),
     /** The save revision this response reflects; absent = 0 (see `SaveRevisionSchema`). */
     revision: SaveRevisionSchema.optional(),
+    /**
+     * The save slot this response is about (`save-slots.ts`): a GET answers
+     * `?slot=` (absent = 1) with that slot's view of the stored save, a PUT
+     * the slot it stored. An api-time from before slots never sets it, and
+     * that absence is how a client knows its other slots are not backed up:
+     * it must not push them, or an old server would store them over slot 1.
+     */
+    slot: SaveSlotIdSchema.optional(),
 });
 
 export type SaveResponse = z.infer<typeof SaveResponseSchema>;

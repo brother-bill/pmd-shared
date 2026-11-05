@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { RANK_TIER_RP, rankTierForRp } from './register';
 import { RAID_FLOORS } from './raid-gen';
+import { SaveSlotIdSchema } from './save-slots';
 
 /**
  * The unlock audit ledger (owner, 2026-09-21: "It should be identifiable /
@@ -190,6 +191,13 @@ export const UnlockPrereqSnapshotSchema = z.object({
     run: UnlockRunRefSchema.nullish(),
     /** Which prize rule a `recruit` row is claiming under; see the schema. */
     prizeSource: PrizeSourceSchema.nullish(),
+    /**
+     * The save slot the unlock happened in (`save-slots.ts`); absent = 1.
+     * For the operator reading a flag, not for the check: a second slot is a
+     * fresh history whose every claim its own rows record, so the union the
+     * replay builds supports it without knowing slots exist.
+     */
+    slot: SaveSlotIdSchema.nullish(),
 });
 export type UnlockPrereqSnapshot = z.infer<typeof UnlockPrereqSnapshotSchema>;
 

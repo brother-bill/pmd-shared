@@ -22,6 +22,21 @@ export type {
     SaveResponse,
 } from './save-schema';
 
+// Save slots (owner 2026-11-03): a second save inside the same jsonb row.
+export {
+    DEFAULT_SAVE_SLOT,
+    SAVE_SLOT_IDS,
+    SaveSlotIdSchema,
+    parkedRosterIds,
+    parkedSaveSlots,
+    parseSaveSlot,
+    saveSlotOf,
+    saveSlotView,
+    slotOriginKey,
+    withoutParkedSlots,
+} from './save-slots';
+export type { SaveSlotId } from './save-slots';
+
 // Player gifts (parent #2662): the mailbox an admin's gift waits in.
 export {
     AcceptGiftResponseSchema,

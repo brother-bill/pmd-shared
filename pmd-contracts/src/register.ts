@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EVOLUTION_EDGES } from './evolution-edges.generated';
+import { SaveSlotIdSchema } from './save-slots';
 // Type-only: save-schema imports REGISTER_CONFIG from here at runtime.
 import type { PmdSaveBlob } from './save-schema';
 
@@ -416,12 +417,20 @@ export type RegisteredPokemon = z.infer<typeof RegisteredPokemonSchema>;
 export const MintStarterRequestSchema = z.object({
     nature: z.string().max(32),
     species: z.string().max(40),
+    /**
+     * The save slot the quiz was taken in (`save-slots.ts`); absent = 1.
+     * Another slot mints its own row (`slotOriginKey`), so a second save's
+     * starter is not a replay of the first's.
+     */
+    slot: SaveSlotIdSchema.optional(),
 });
 export type MintStarterRequest = z.infer<typeof MintStarterRequestSchema>;
 
 /** POST /pmd/registry/partner — the one-time pick. */
 export const MintPartnerRequestSchema = z.object({
     species: z.string().max(40),
+    /** As the starter's: one partner per save slot, absent = 1. */
+    slot: SaveSlotIdSchema.optional(),
 });
 export type MintPartnerRequest = z.infer<typeof MintPartnerRequestSchema>;
 

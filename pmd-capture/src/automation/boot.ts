@@ -327,9 +327,17 @@ export async function enterDungeon(
  * the map answers. The handler refuses while a cutscene, a dialog or the
  * fade-in still owns the screen, and asking again while the map is already
  * on its way up is a no-op (`selectOpen`), so a retry is harmless.
+ *
+ * Since doc 69 (decided 2026-11-03) the door opens Set Out Exploring, and
+ * the world map is that dialog's Map view: its header's List / Map toggle
+ * (`[data-set-out-view="map"]`), not a separate overlay. This opens the
+ * gate, switches it to the Map view, and returns the embedded map
+ * (`app-gate-map`): its region nodes are `button.node[data-node=<id>]`, and
+ * choosing one scopes the gate's list to that region.
  */
 export async function openGateMap(page: Page): Promise<Locator> {
-    const map = page.locator('app-world-map section.world-map');
+    const gate = page.locator('app-set-out-dialog');
+    const map = page.locator('app-set-out-dialog app-gate-map');
     await page.waitForFunction(
         () =>
             (window as unknown as TestApiWindow).__pmdTestApi.hubStations()?.promptReady === true,
@@ -337,19 +345,21 @@ export async function openGateMap(page: Page): Promise<Locator> {
         { timeout: SCENE_TIMEOUT },
     );
     const deadline = Date.now() + 30_000;
-    while (!(await map.isVisible())) {
+    while (!(await gate.isVisible())) {
         const remaining = deadline - Date.now();
-        if (remaining <= 0) throw new Error('the dungeon gate never opened its world map');
+        if (remaining <= 0) throw new Error('the dungeon gate never opened');
         await page.evaluate(() =>
             (window as unknown as TestApiWindow).__pmdTestApi.openDistrictStation('gate'),
         );
         try {
-            await map.waitFor({ state: 'visible', timeout: Math.min(1000, remaining) });
+            await gate.waitFor({ state: 'visible', timeout: Math.min(1000, remaining) });
         } catch (cause) {
-            if (Date.now() >= deadline) {
-                throw new Error('the dungeon gate never opened its world map', { cause });
-            }
+            if (Date.now() >= deadline) throw new Error('the dungeon gate never opened', { cause });
         }
+    }
+    if (!(await map.isVisible())) {
+        await page.locator('app-set-out-dialog [data-set-out-view="map"]').click();
+        await map.waitFor({ state: 'visible', timeout: SCENE_TIMEOUT });
     }
     return map;
 }
