@@ -14,8 +14,8 @@
     "scripts": {
         "lint": "eslint src test --no-cache && eslint scripts --no-cache --parser-options '{\"project\":null,\"projectService\":{\"allowDefaultProject\":[\"scripts/*.ts\"],\"maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING\":16,\"defaultProject\":\"tsconfig.spec.json\"}}'",
         "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && node ../../scripts/library-build-receipt.mjs build --package @singularity/pmd-contracts -- tsc --project tsconfig.json",
-        "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.spec.json && tsc -p tsconfig.browser.json && pnpm run build:rescue-gift-generator && pnpm run build:acquisition-catalog-generator && pnpm run build:gift-catalog-generator && pnpm run build:species-catalog-generator",
-        "test": "tsc -p tsconfig.spec.json && node --test .test-dist/test/*.spec.js && pnpm run test:rescue-gift-generator && pnpm run test:acquisition-catalog-generator && pnpm run test:gift-catalog-generator && pnpm run test:species-catalog-generator",
+        "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.spec.json && tsc -p tsconfig.browser.json && pnpm run build:rescue-gift-generator && pnpm run build:acquisition-catalog-generator && pnpm run build:gift-catalog-generator && pnpm run build:species-catalog-generator && pnpm run build:cobblemon-forms-generator",
+        "test": "tsc -p tsconfig.spec.json && node --test .test-dist/test/*.spec.js && pnpm run test:rescue-gift-generator && pnpm run test:acquisition-catalog-generator && pnpm run test:gift-catalog-generator && pnpm run test:species-catalog-generator && pnpm run test:cobblemon-forms-generator",
         "build:rescue-gift-generator": "tsc --strict --skipLibCheck --esModuleInterop --target ES2022 --module commonjs --moduleResolution node --types node --rootDir scripts --outDir .test-dist/scripts scripts/generate-rescue-gift-items.ts scripts/generate-rescue-gift-items.spec.ts",
         "generate:rescue-gift-items": "pnpm run build:rescue-gift-generator && node .test-dist/scripts/generate-rescue-gift-items.js",
         "test:rescue-gift-generator": "pnpm run build:rescue-gift-generator && node --test .test-dist/scripts/generate-rescue-gift-items.spec.js",
@@ -28,6 +28,9 @@
         "build:species-catalog-generator": "tsc --strict --skipLibCheck --esModuleInterop --target ES2022 --module commonjs --moduleResolution node --types node --rootDir scripts --outDir .test-dist/scripts scripts/generate-species-catalog.ts scripts/generate-species-catalog.spec.ts",
         "generate:species-catalog": "pnpm run build:species-catalog-generator && node .test-dist/scripts/generate-species-catalog.js",
         "test:species-catalog-generator": "pnpm run build:species-catalog-generator && node --test .test-dist/scripts/generate-species-catalog.spec.js",
+        "build:cobblemon-forms-generator": "tsc --strict --skipLibCheck --esModuleInterop --target ES2022 --module commonjs --moduleResolution node --types node --rootDir scripts --outDir .test-dist/scripts scripts/generate-cobblemon-forms.ts scripts/generate-cobblemon-forms.spec.ts",
+        "generate:cobblemon-forms": "pnpm run build:cobblemon-forms-generator && node .test-dist/scripts/generate-cobblemon-forms.js",
+        "test:cobblemon-forms-generator": "pnpm run build:cobblemon-forms-generator && node --test .test-dist/scripts/generate-cobblemon-forms.spec.js",
         "clean": "rm -rf dist .test-dist"
     },
     "dependencies": {

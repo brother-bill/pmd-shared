@@ -527,6 +527,26 @@ export {
     speciesByName,
     toShowdownId,
 } from './species-catalog';
+// Cobblemon form ↔ species catalogue (parent #2973): the id the Minecraft mod
+// sends, the entry it travels as, and the form a catalogue entry comes back as.
+export {
+    CATALOGUE_COBBLEMON_FORMS,
+    COBBLEMON_FORMS,
+    COBBLEMON_FORMS_VERSION,
+} from './cobblemon-forms.generated';
+export type {
+    CatalogueFormMatch,
+    CatalogueFormTarget,
+    CobblemonAspectForme,
+    CobblemonForm,
+    CobblemonFormBucket,
+} from './cobblemon-forms.generated';
+export { catalogueToCobblemon, cobblemonToCatalogue } from './cobblemon-forms';
+export type {
+    CobblemonFormOptions,
+    CobblemonGender,
+    CobblemonToCatalogue,
+} from './cobblemon-forms';
 
 // The travel model (owner requirement 2): one core per Pokémon, a leg per
 // game, `depart` and `arrive` the only ways the core moves. travel.ts states
