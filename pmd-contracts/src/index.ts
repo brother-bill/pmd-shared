@@ -379,6 +379,8 @@ export { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX, PageQuerySchema, pageOf } from './p
 export type { Page, PageQuery } from './paging';
 
 export {
+    HOME_COORD_MAX,
+    HOME_ELEVATION_MAX,
     HOME_LIMITS,
     HomeDirectoryEntrySchema,
     HomeDirectoryPageSchema,

@@ -24,11 +24,17 @@ import { pageOf } from './paging';
  *    a ceiling layer" into a deploy. Bounding the length is what this schema
  *    can honestly assert.
  *  - `placed[].rot` is quarter-turns, `0..3`. That IS an assertion, because a
- *    rotation has a finite domain whatever the art does.
+ *    rotation has a finite domain whatever the art does. Since doc 73 it is
+ *    the FALLBACK of `heading`, kept so a reader that predates `heading`
+ *    still draws the nearest quarter-turn.
  *
- * Coordinates are room-local tiles. The `0..255` ceiling is not a description
- * of any authored room — it is here so one upload cannot carry a placement at
- * x = 2^53, which is the only thing the bound is defending against.
+ * Coordinates are room-local tiles, continuous since doc 73 (pmd-online
+ * `docs/design/73-continuous-coordinates.md`): `x: 3.5` is half a tile right
+ * of cell 3, and every integer layout uploaded before it means what it
+ * always meant. The `[0, 256)` ceiling is not a description of any authored
+ * room — it is here so one upload cannot carry a placement at x = 2^53,
+ * which is the only thing the bound is defending against. Precision is the
+ * client's to quantize (doc 73 §3); this schema asserts only the range.
  */
 
 /**
@@ -109,12 +115,43 @@ export const HomeRoomSchema = z.object({
 });
 export type HomeRoom = z.infer<typeof HomeRoomSchema>;
 
+/**
+ * The ceiling every placement axis stays under: `[0, 256)` tiles, so the old
+ * integer `0..255` and anything between them (doc 73 §2).
+ */
+export const HOME_COORD_MAX = 256;
+
+/** A piece's height above the floor it stands on, in tiles (doc 73 §2.3). */
+export const HOME_ELEVATION_MAX = 16;
+
 export const HomePlacementSchema = z.object({
     furnitureId: z.string().min(1).max(64),
-    x: z.number().int().min(0).max(255),
-    y: z.number().int().min(0).max(255),
-    /** Quarter-turns clockwise. */
+    /** Room-local tiles, continuous (doc 73 §2.1): the top-left of the rotated footprint. */
+    x: z.number().min(0).lt(HOME_COORD_MAX),
+    y: z.number().min(0).lt(HOME_COORD_MAX),
+    /**
+     * Tiles above the floor (doc 73 §2.3). Absent is on the floor, which is
+     * every layout written before doc 73.
+     */
+    z: z.number().min(0).max(HOME_ELEVATION_MAX).optional(),
+    /**
+     * Quarter-turns clockwise. With `heading`, its nearest quarter-turn
+     * (`round(heading / 90) % 4`), so a reader that predates `heading` still
+     * draws the closest picture it has (doc 73 §2.2).
+     */
     rot: z.number().int().min(0).max(3),
+    /**
+     * Degrees clockwise seen from above, in `[0, 360)`, in the same sense as
+     * `rot`: `heading = rot * 90` is the same pose (doc 73 §2.2). Absent means
+     * `rot * 90`, which is every layout written before doc 73.
+     *
+     * ⚠️ **api-time must redeploy BEFORE a client writes this, or a float
+     * coordinate.** Unlike `state` below, the old schema does not strip a
+     * float `x`: its `.int()` refuses the whole upload with a 400. The
+     * unknown `heading` key it would strip silently. Either way, ship the
+     * contract to api-time first.
+     */
+    heading: z.number().min(0).lt(360).optional(),
     /** Client-authored draw layer; opaque to the server (see the file header). */
     layer: z.string().min(1).max(16),
     /** Stable per placement, so a visitor's view can diff between polls. */
@@ -380,7 +417,7 @@ export const FRIEND_PLOT_CONFIG = {
     maxDeedsPerPlayer: 3,
     maxDeedsPerHostPerPlayer: 1,
     maxPlacedPerPlot: 40,
-    /** Tile coordinates are 0..plotSize-1; the client clamps to the authored footprint. */
+    /** Tile coordinates are `[0, plotSize)`, continuous (doc 73); the client clamps to the authored footprint. */
     plotSize: 32,
     /** Local Poké: the cheapest Persian tier deed (doc 22 §1.1, §9). */
     deedPrice: 800,
@@ -390,10 +427,10 @@ export const FriendPlotSlotSchema = z.number().int().min(0)
     .max(FRIEND_PLOT_CONFIG.maxPlotsPerHome - 1);
 export type FriendPlotSlot = z.infer<typeof FriendPlotSlotSchema>;
 
-/** Home placement vocabulary, bounded to plot-local tiles rather than room tiles. */
+/** Home placement vocabulary, bounded to plot-local tiles (`[0, plotSize)`, continuous) rather than room tiles. */
 const FriendPlotPlacementSchema = HomePlacementSchema.extend({
-    x: z.number().int().min(0).max(FRIEND_PLOT_CONFIG.plotSize - 1),
-    y: z.number().int().min(0).max(FRIEND_PLOT_CONFIG.plotSize - 1),
+    x: z.number().min(0).lt(FRIEND_PLOT_CONFIG.plotSize),
+    y: z.number().min(0).lt(FRIEND_PLOT_CONFIG.plotSize),
 });
 const FriendPlotPlacedSchema = z.array(FriendPlotPlacementSchema)
     .max(FRIEND_PLOT_CONFIG.maxPlacedPerPlot);

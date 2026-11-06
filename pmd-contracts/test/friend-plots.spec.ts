@@ -59,15 +59,16 @@ async function runTests(): Promise<void> {
             assert.equal(MyDeedsResponseSchema.safeParse({ deeds: [{ ...deed, placed }], refunds: [] }).success, length === 40);
         }
     });
-    await it('refuses plot coordinates outside 0..31 without narrowing home coordinates', () => {
+    await it('refuses plot coordinates outside [0, 32) without narrowing home coordinates', () => {
         for (const axis of ['x', 'y']) {
-            for (const coordinate of [-1, 32, 255, 0.5]) {
+            for (const coordinate of [-1, -0.5, 32, 32.25, 255]) {
                 const placed = [{ ...piece, [axis]: coordinate }];
                 assert.equal(FriendPlotSchema.safeParse({ ...plot, placed }).success, false);
                 assert.equal(PutFriendPlotLayoutRequestSchema.safeParse({ placed, baseVersion: 0 }).success, false);
                 assert.equal(MyDeedsResponseSchema.safeParse({ deeds: [{ ...deed, placed }], refunds: [] }).success, false);
             }
-            for (const coordinate of [0, 31]) {
+            // Continuous since doc 73: anywhere inside the plot, integer or not.
+            for (const coordinate of [0, 0.5, 31, 31.9375]) {
                 assert.equal(FriendPlotSchema.safeParse({ ...plot, placed: [{ ...piece, [axis]: coordinate }] }).success, true);
             }
         }

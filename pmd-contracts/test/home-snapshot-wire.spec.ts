@@ -62,6 +62,32 @@ void describe('home visitor wire geometry', () => {
             assert.equal(PutHomeRequestSchema.safeParse({ ...snapshot, rooms, placed: [], residents: [] }).success, false);
         }
     });
+    void it('carries continuous coordinates, elevation and heading beside the integer layouts they widen (doc 73)', () => {
+        const free = { ...piece, x: 2.5, y: 0.0625, z: 1.25, rot: 1, heading: 112.5 };
+        const input = { ...snapshot, rooms: [{ ...room, placed: [piece, free] }] };
+        assert.deepEqual(PutHomeRequestSchema.parse(input), input);
+        const visit = VisitHomeResponseSchema.parse(JSON.parse(JSON.stringify({ owner, layout: input, updatedAt: '' })));
+        assert.deepEqual(visit.layout, input);
+        // An integer layout from before doc 73 is still exactly itself: no z, no heading invented.
+        assert.deepEqual(PutHomeRequestSchema.parse(snapshot), snapshot);
+        assert.deepEqual(PutHomeRequestSchema.parse({ ...legacy, placed: [free] }), { ...legacy, placed: [free] });
+    });
+    void it('bounds continuous coordinates, elevation and heading (doc 73)', () => {
+        const fits = (placement: object): boolean =>
+            PutHomeRequestSchema.safeParse({ ...snapshot, rooms: [{ ...room, w: 16, h: 16, placed: [placement] }] }).success;
+        for (const ok of [{ x: 7.9375 }, { y: 15.5 }, { z: 0 }, { z: 16 }, { heading: 0 }, { heading: 359.9 }]) {
+            assert.equal(fits({ ...piece, ...ok }), true, JSON.stringify(ok));
+        }
+        for (const bad of [
+            { x: -0.5 }, { y: 16 }, { x: Infinity }, { z: -1 }, { z: 16.5 },
+            { heading: -1 }, { heading: 360 }, { heading: '90' }, { rot: 1.5 },
+        ]) {
+            assert.equal(fits({ ...piece, ...bad }), false, JSON.stringify(bad));
+        }
+        // The anchor must lie inside its room, as before: 7.99 fits an 8-wide room, 8 does not.
+        assert.equal(PutHomeRequestSchema.safeParse({ ...snapshot, rooms: [{ ...room, placed: [{ ...piece, x: 7.99 }] }] }).success, true);
+        assert.equal(PutHomeRequestSchema.safeParse({ ...snapshot, rooms: [{ ...room, placed: [{ ...piece, x: 8 }] }] }).success, false);
+    });
     void it('accepts a tier-0 home as its tent alone, and keeps every tier-1 rule', () => {
         const cases: [string, unknown, boolean][] = [
             ['tier 0, tent', campsite, true],
