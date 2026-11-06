@@ -117,6 +117,29 @@ void describe('travel rules', () => {
         assert.equal(evolved.core.species, 'Raichu-Alola');
     });
 
+    void it('species: a Shellos-East that evolved in Minecraft deposits as Gastrodon-East, never plain Gastrodon', () => {
+        const shellos = value(
+            newTravelRecord('pmd', REGISTER_ID, pmdState({ species: 'Shellos-East', dexNo: 422 })),
+        );
+        const there = value(arrive('minecraft', shellos, options));
+        assert.equal(there.apply.showdownId, 'shelloseast');
+        const deposit = (showdownId: string) =>
+            depart(
+                'minecraft',
+                shellos,
+                minecraftState(summary({ showdownId, dexNo: 423, aspects: ['east-sea'] })),
+            );
+
+        const gastrodon = value(deposit('gastrodoneast'));
+        assert.equal(gastrodon.core.species, 'Gastrodon-East');
+        assert.equal(gastrodon.core.dexNo, 423);
+        assert.equal(value(arrive('pmd', gastrodon, options)).species, 'Gastrodon-East');
+
+        // The East Sea forme carries over: brobot refuses a plain Gastrodon too.
+        const plain = deposit('gastrodonnormal');
+        assert.equal(plain.ok ? null : plain.refusal.code, 'not-forward-evolution');
+    });
+
     void it('shiny and gender are immutable: the core always wins', () => {
         const record = visitedMinecraft();
         const next = value(

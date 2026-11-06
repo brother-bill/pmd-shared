@@ -62,7 +62,6 @@ void describe('species catalogue', () => {
             ['Wooper-Paldea', 'Clodsire'],
             ['Rotom', 'Rotom-Wash'],
             ['Rotom-Wash', 'Rotom'],
-            ['Burmy', 'Wormadam-Sandy'],
             ['Gimmighoul-Roaming', 'Gholdengo'],
         ];
         for (const [from, to] of forward)
@@ -78,6 +77,39 @@ void describe('species catalogue', () => {
             ['Bulbasaur', 'Rayquaza'],
             ['Pikachu', 'Fakemon'],
             ['constructor', 'Charizard'],
+        ];
+        for (const [from, to] of not)
+            assert.equal(isForwardEvolution(from, to), false, `${from} → ${to}`);
+    });
+
+    void it("isForwardEvolution: a cosmetic forme stands for its base species and carries over, as brobot's isStep", () => {
+        const forward: [string, string][] = [
+            ['Shellos-East', 'Gastrodon-East'],
+            ['gastrodoneast', 'gastrodon'],
+            ['Shellos', 'Gastrodon'],
+            ['Burmy-Trash', 'Mothim'],
+            ['Burmy-Trash', 'Wormadam-Trash'],
+            ['Burmy-Sandy', 'Wormadam-Sandy'],
+            ['Burmy', 'Wormadam'],
+            ['Burmy', 'Mothim'],
+            ['Deerling-Winter', 'Sawsbuck'],
+            ['Shellos-East', 'Shellos'],
+            ['Pikachu', 'Raichu-Alola'],
+            ['Rockruff-Dusk', 'Lycanroc-Dusk'],
+            ['Rockruff', 'Lycanroc-Midnight'],
+        ];
+        for (const [from, to] of forward)
+            assert.equal(isForwardEvolution(from, to), true, `${from} → ${to}`);
+        const not: [string, string][] = [
+            ['Shellos-East', 'Gastrodon'],
+            ['Shellos', 'Gastrodon-East'],
+            ['Burmy-Trash', 'Wormadam'],
+            ['Burmy-Trash', 'Wormadam-Sandy'],
+            ['Burmy', 'Wormadam-Trash'],
+            ['Gastrodon-East', 'Shellos-East'],
+            ['Rattata-Alola', 'Raticate'],
+            ['Meowth-Galar', 'Persian'],
+            ['Rockruff-Dusk', 'Lycanroc'],
         ];
         for (const [from, to] of not)
             assert.equal(isForwardEvolution(from, to), false, `${from} → ${to}`);
