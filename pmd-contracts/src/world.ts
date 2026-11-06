@@ -28,8 +28,15 @@ import { utf8 } from './canonical-json';
  *
  * Still 1 after #1114's party additions: they are all optional or new, and no
  * world client had shipped when they landed (prod `worldUrl` was unset).
+ *
+ * 2 since doc 73 phase P (pmd-online `docs/design/73-continuous-coordinates.md`
+ * §4): presence carries float `x`/`y`, a heading `hd` and an elevation `z`.
+ * An older peer could ignore those (it keeps reading `dir`), so by the rule
+ * above this needed no bump; the owner asked for one so that every peer in a
+ * world draws headings. The relay and the client therefore deploy in the same
+ * window: either one alone refuses every player until the other lands.
  */
-export const WORLD_PROTOCOL_VERSION = 1;
+export const WORLD_PROTOCOL_VERSION = 2;
 
 /** Players per world (doc 50 §4) — the server's `WORLD_CAPACITY` default. */
 export const WORLD_CAPACITY_DEFAULT = 50;
@@ -105,7 +112,13 @@ export const WORLD_PRESENCE_KEYS = [
     'location',
     'x',
     'y',
+    // Doc 73 §2.3: px above the ground the receiver stands the peer on, never
+    // terrain height. Absent is on the ground; nothing sends it yet.
+    'z',
     'dir',
+    // Doc 73 §2.2: the heading, degrees clockwise from facing down, [0, 360).
+    // Senders keep `dir` beside it, derived from it, for older peers.
+    'hd',
     'mv',
     'inCutscene',
     'fs',
