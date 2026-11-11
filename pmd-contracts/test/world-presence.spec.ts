@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+    RANK_TIER_RP,
+    SPECIES_CATALOG,
+    WORLD_PAYLOAD_LIMITS,
+    WORLD_PRESENCE_DIRS,
+    WORLD_PRESENCE_KEYS,
+    WORLD_PRESENCE_LOCATIONS,
+    WORLD_PRESENCE_VALUE_SCHEMAS,
+    WORLD_PUBLIC_ROOMS,
+    isWorldPresenceValue,
+} from '../src';
+
+/**
+ * Audit WORLD-04: the relay holds each presence value to a per-key schema, so
+ * presence is not a broadcast text channel around the chat rules. The schemas
+ * must take every value an honest client sends (a refused one is a field
+ * that silently stops updating), and nothing that reads as a message.
+ */
+async function runTests(): Promise<void> {
+    const sentence = 'buy cheap gold at example.com, DM me';
+    const longest = 'x'.repeat(WORLD_PAYLOAD_LIMITS.maxStringChars);
+
+    await describe('presence value schemas: coverage', async () => {
+        await it('has exactly one schema per WORLD_PRESENCE_KEYS key', () => {
+            assert.deepEqual(
+                Object.keys(WORLD_PRESENCE_VALUE_SCHEMAS).sort(),
+                [...WORLD_PRESENCE_KEYS].sort(),
+            );
+        });
+
+        await it('refuses every value for a key outside the projection, prototype names too', () => {
+            for (const key of ['floor', 'hp', 'wid', 'homeOwner', 'constructor', '__proto__', 'toString'])
+                assert.equal(isWorldPresenceValue(key, 1), false, key);
+        });
+
+        await it('knows every public room as a location', () => {
+            for (const room of WORLD_PUBLIC_ROOMS)
+                assert.ok((WORLD_PRESENCE_LOCATIONS as readonly string[]).includes(room), room);
+        });
+    });
+
+    await describe('presence value schemas: what an honest client sends', async () => {
+        await it('takes every species name in the catalogue, PMD spellings, and Unknown', () => {
+            const names = [
+                ...SPECIES_CATALOG.map(entry => entry.name),
+                ...SPECIES_CATALOG.map(entry => entry.name.normalize('NFC')),
+                // pmd-online's own `pokemon.config.ts` spellings.
+                'Nidoran♀',
+                'Nidoran♂',
+                "Farfetch'd",
+                'Mr. Mime',
+                'Mime Jr.',
+                'Porygon-Z',
+                'Ho-Oh',
+                'Unknown',
+            ];
+            for (const name of names)
+                assert.equal(isWorldPresenceValue('species', name), true, name);
+        });
+
+        await it('takes every rank badge glyph', () => {
+            for (const glyph of ['⚪', '🥉', '🥈', '🥇', '💎', '🌟', '⚡', '🔥', '👑', '🏆', '⚡️', '👍🏽'])
+                assert.equal(isWorldPresenceValue('badge', glyph), true, glyph);
+        });
+
+        await it('takes every rank tier', () => {
+            for (let tier = 1; tier <= RANK_TIER_RP.length; tier++)
+                assert.equal(isWorldPresenceValue('rankTier', tier), true, String(tier));
+        });
+
+        await it('takes no accessories, one, or one per slot', () => {
+            for (const list of ['', 'straw-hat', 'straw-hat,gold-pendant', 'chef-toque,gold-pendant,round_specs'])
+                assert.equal(isWorldPresenceValue('accessories', list), true, list);
+        });
+
+        await it('takes every location and every facing', () => {
+            for (const location of WORLD_PRESENCE_LOCATIONS)
+                assert.equal(isWorldPresenceValue('location', location), true, location);
+            for (const dir of WORLD_PRESENCE_DIRS)
+                assert.equal(isWorldPresenceValue('dir', dir), true, dir);
+        });
+
+        await it('takes float positions, an elevation, a heading and the flags (doc 73)', () => {
+            const pose = {
+                x: 412.25,
+                y: -96.75,
+                z: 12.5,
+                hd: 359,
+                mv: 1,
+                inCutscene: 0,
+                fs: 2,
+                vf: 1,
+                shiny: 0,
+                pt: '0af',
+            };
+            for (const [key, value] of Object.entries(pose))
+                assert.equal(isWorldPresenceValue(key, value), true, key);
+            // 360 and fractions are the same facing, as parsePresence reads them.
+            for (const hd of [0, 12.5, 360]) assert.equal(isWorldPresenceValue('hd', hd), true);
+            for (const coord of [0, 100_000, -100_000])
+                assert.equal(isWorldPresenceValue('x', coord), true);
+        });
+    });
+
+    await describe('presence value schemas: what is not presence', async () => {
+        await it('refuses free text in every string key', () => {
+            for (const key of ['species', 'badge', 'accessories', 'location', 'dir', 'pt']) {
+                assert.equal(isWorldPresenceValue(key, sentence), false, key);
+                assert.equal(isWorldPresenceValue(key, longest), false, key);
+            }
+        });
+
+        await it('refuses a species that is a link, a markup fragment or past its length', () => {
+            for (const species of [
+                'https://example.com',
+                '<b>Pikachu</b>',
+                'Pikachu\nline two',
+                ' Pikachu',
+                '',
+                'A'.repeat(33),
+                'Pikachu (DM me)',
+            ])
+                assert.equal(isWorldPresenceValue('species', species), false, species);
+        });
+
+        await it('refuses a badge with letters or digits in it, or past one glyph run', () => {
+            for (const badge of ['', 'Gold', '🥇 Gold', '1', '🥇'.repeat(9)])
+                assert.equal(isWorldPresenceValue('badge', badge), false, badge);
+        });
+
+        await it('refuses an accessory list with spaces, capitals or too many ids', () => {
+            for (const list of [
+                'straw hat',
+                'Straw-Hat',
+                'straw-hat,',
+                ',straw-hat',
+                'a,b,c,d,e,f,g,h,i',
+                'x'.repeat(33),
+            ])
+                assert.equal(isWorldPresenceValue('accessories', list), false, list);
+        });
+
+        await it('refuses an unknown location, facing or party tag', () => {
+            assert.equal(isWorldPresenceValue('location', 'mars'), false);
+            assert.equal(isWorldPresenceValue('location', 'HUB'), false);
+            assert.equal(isWorldPresenceValue('dir', 0), false);
+            assert.equal(isWorldPresenceValue('dir', 'north'), false);
+            for (const pt of ['0AF', 'xyz', '0afe', 7])
+                assert.equal(isWorldPresenceValue('pt', pt), false, String(pt));
+        });
+
+        await it('refuses a string where a number goes, and numbers out of range', () => {
+            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'vf', 'shiny'])
+                assert.equal(isWorldPresenceValue(key, '1'), false, key);
+            for (const [key, value] of [
+                ['x', 100_000.5],
+                ['y', -1e9],
+                ['z', Number.NaN],
+                ['x', Number.POSITIVE_INFINITY],
+                ['hd', -1],
+                ['hd', 361],
+                ['rankTier', 0],
+                ['rankTier', RANK_TIER_RP.length + 1],
+                ['rankTier', 2.5],
+                ['fs', 3],
+                ['mv', 2],
+                ['shiny', 0.5],
+            ] as const)
+                assert.equal(isWorldPresenceValue(key, value), false, `${key}=${value}`);
+        });
+    });
+}
+
+runTests().catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+});

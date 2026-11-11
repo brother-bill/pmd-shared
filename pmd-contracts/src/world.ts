@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { utf8 } from './canonical-json';
+import { RANK_TIER_RP } from './register';
 
 /**
  * The Zosma world wire (design doc 50, pmd-online `docs/design/50-zosma-world-server.md`).
@@ -11,11 +12,17 @@ import { utf8 } from './canonical-json';
  * The relay simulates nothing (doc 50 §6). It reads the envelope — kind,
  * action, target, room — and a few payload fields: `name` and `pt` on
  * `presence` (it stamps the one and copies the other into the roster), `k` on
- * `chat`, and the key set of a `presence` record, which it projects onto
- * `WORLD_PRESENCE_KEYS`. Everything else inside `d` is opaque to it: a bounded
- * record of scalars, validated for *content* by the receiving client's
- * unchanged `parse*` exactly as over P2P. So this file bounds `d` and says
- * nothing about what is in it; it must not grow a presence or chat schema.
+ * `chat`, and a `presence` record, which it projects onto
+ * `WORLD_PRESENCE_KEYS` and holds each value of to
+ * `WORLD_PRESENCE_VALUE_SCHEMAS` (audit WORLD-04). Everything else inside `d`
+ * is opaque to it: a bounded record of scalars, validated for *content* by the
+ * receiving client's unchanged `parse*` exactly as over P2P.
+ *
+ * The presence value schemas are a *shape* bound, not the content gate: they
+ * stop a modified client using presence as a broadcast text channel around
+ * the chat rules, and must accept everything an honest client sends (the
+ * client's `parsePresence` stays the judge on receive). Anything else in `d`
+ * — chat, emotes, the Stadium, the invite — gets no schema here.
  *
  * Envelopes use `z.object`, which strips unknown keys, on purpose: a newer
  * server adding an optional field must not break an older client. A change an
@@ -155,6 +162,125 @@ export const WORLD_PRESENCE_KEYS = [
     'pt',
 ] as const;
 export type WorldPresenceKey = (typeof WORLD_PRESENCE_KEYS)[number];
+
+/**
+ * Where a presence record says its peer is: pmd-online's `PresenceLocation`
+ * (`PRESENCE_LOCATIONS`, from its scene registry). A superset of
+ * `WORLD_PUBLIC_ROOMS`: `dungeon`, `plot` and `zone` are in no room, but a
+ * peer's record still carries them.
+ */
+export const WORLD_PRESENCE_LOCATIONS = [
+    'hub',
+    'dungeon',
+    'zone',
+    'plot',
+    'north',
+    'south',
+    'club',
+    'restaurant',
+] as const;
+
+/** The eight facings `dir` names: pmd-online's `DIR_ORDER`. */
+export const WORLD_PRESENCE_DIRS = [
+    'up',
+    'up-right',
+    'right',
+    'down-right',
+    'down',
+    'down-left',
+    'left',
+    'up-left',
+] as const;
+
+/** Presence value bounds (audit WORLD-04). Each is at least the receiving client's own. */
+export const WORLD_PRESENCE_LIMITS = {
+    /** `x`, `y`, `z`: scene pixels or dungeon tiles, fractions allowed — pmd-online's `MAX_COORD`. */
+    coordAbsMax: 100_000,
+    /** A species name; the longest `@pkmn` name is 25. */
+    speciesMaxChars: 32,
+    /** A rank glyph — pmd-online's `MAX_BADGE_CHARS`, in UTF-16 units. */
+    badgeMaxChars: 16,
+    /** One accessory id (`straw-hat`). */
+    accessoryIdMaxChars: 32,
+    /** Accessory ids in `accessories`: one per slot, and there are three slots. */
+    accessoriesMax: 8,
+} as const;
+
+/**
+ * A species as presence spells it: the leader's `@pkmn` name (`Mr. Mime`,
+ * `Farfetch’d`, `Nidoran♀`, `Type: Null`, `Zygarde-10%`, `Flabébé` composed
+ * or not), or `Unknown`. Letters, digits and that punctuation only: no
+ * brackets, slashes, `@` or newlines, so not a URL or a sentence.
+ */
+export const WORLD_SPECIES_RE = new RegExp(
+    `^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} %'’.:♀♂-]{0,${WORLD_PRESENCE_LIMITS.speciesMaxChars - 1}}$`,
+    'u',
+);
+
+/**
+ * A rank badge: one emoji glyph (`⚪`, `🥉` … `🏆`), with the joiners and
+ * presentation selectors an emoji sequence may carry. No letters or digits.
+ */
+export const WORLD_BADGE_RE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|‍|️)+$/u;
+
+const ACCESSORY_ID = `[a-z0-9][a-z0-9_-]{0,${WORLD_PRESENCE_LIMITS.accessoryIdMaxChars - 1}}`;
+
+/** `accessories`: `''`, or catalogue ids joined with commas (`straw-hat,gold-pendant`). */
+export const WORLD_ACCESSORIES_RE = new RegExp(
+    `^(?:${ACCESSORY_ID}(?:,${ACCESSORY_ID}){0,${WORLD_PRESENCE_LIMITS.accessoriesMax - 1}})?$`,
+);
+
+const presenceCoord = z
+    .number()
+    .min(-WORLD_PRESENCE_LIMITS.coordAbsMax)
+    .max(WORLD_PRESENCE_LIMITS.coordAbsMax);
+const presenceBit = z.union([z.literal(0), z.literal(1)]);
+
+/**
+ * One schema per `WORLD_PRESENCE_KEYS` entry (audit WORLD-04): numbers for
+ * positions and flags, enums for closed sets, patterns for ids. The relay
+ * merges a value only if its key's schema accepts it; a value that fails is
+ * dropped without a strike and the peer keeps the value it had, so an honest
+ * client a version ahead loses one field, never its connection.
+ *
+ * That makes these the relay's half of a client change: a new location,
+ * facing, rank tier or a species or accessory spelt outside these patterns
+ * ships here and in a relay deploy *before* a client sends it. pmd-online's
+ * `world-contract.spec.ts` is where they are held to `parsePresence`.
+ *
+ * `name` is listed for completeness; the relay never merges it (it stamps the
+ * ticket's alias, doc 50 §9).
+ */
+export const WORLD_PRESENCE_VALUE_SCHEMAS = {
+    name: z.string(),
+    species: z.string().regex(WORLD_SPECIES_RE),
+    // `.length`, UTF-16 units as the client counts them: zod's `max` does not.
+    badge: z
+        .string()
+        .regex(WORLD_BADGE_RE)
+        .refine(badge => badge.length <= WORLD_PRESENCE_LIMITS.badgeMaxChars),
+    rankTier: z.number().int().min(1).max(RANK_TIER_RP.length),
+    accessories: z.string().regex(WORLD_ACCESSORIES_RE),
+    location: z.enum(WORLD_PRESENCE_LOCATIONS),
+    x: presenceCoord,
+    y: presenceCoord,
+    z: presenceCoord,
+    dir: z.enum(WORLD_PRESENCE_DIRS),
+    // Degrees in [0, 360); 360 and fractions pass, as `parsePresence` lets them.
+    hd: z.number().min(0).max(360),
+    mv: presenceBit,
+    inCutscene: presenceBit,
+    fs: z.number().int().min(0).max(2),
+    vf: presenceBit,
+    shiny: presenceBit,
+    pt: WorldPartyTagSchema,
+} as const satisfies Record<WorldPresenceKey, z.ZodType>;
+
+/** Whether `value` is a valid presence value for `key` (audit WORLD-04). An unknown key is not. */
+export function isWorldPresenceValue(key: string, value: unknown): boolean {
+    if (!Object.prototype.hasOwnProperty.call(WORLD_PRESENCE_VALUE_SCHEMAS, key)) return false;
+    return WORLD_PRESENCE_VALUE_SCHEMAS[key as WorldPresenceKey].safeParse(value).success;
+}
 
 /**
  * How the relay treats an action (doc 50 §5.2).

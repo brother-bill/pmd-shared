@@ -657,12 +657,15 @@ export type {
 } from './minecraft-travel';
 
 // The Zosma world wire (pmd-online doc 50 §13): the one contract between
-// `apps/pmd-world` and the client's `WorldRoom`. Envelopes and bounds only —
-// payload content stays with the client's `parse*`.
+// `apps/pmd-world` and the client's `WorldRoom`. Envelopes and bounds, plus a
+// per-key shape bound on presence values (audit WORLD-04); payload content
+// stays with the client's `parse*`.
 export {
+    WORLD_ACCESSORIES_RE,
     WORLD_ACTIONS,
     WORLD_ACTION_NAME_MAX_BYTES,
     WORLD_AWAY_RE,
+    WORLD_BADGE_RE,
     WORLD_CAPACITY_DEFAULT,
     WORLD_CAPACITY_MAX,
     WORLD_CHAT_KINDS_DEFAULT,
@@ -671,9 +674,14 @@ export {
     WORLD_NAMES_DEFAULT,
     WORLD_PARTY_TAG_RE,
     WORLD_PAYLOAD_LIMITS,
+    WORLD_PRESENCE_DIRS,
     WORLD_PRESENCE_KEYS,
+    WORLD_PRESENCE_LIMITS,
+    WORLD_PRESENCE_LOCATIONS,
+    WORLD_PRESENCE_VALUE_SCHEMAS,
     WORLD_PROTOCOL_VERSION,
     WORLD_PUBLIC_ROOMS,
+    WORLD_SPECIES_RE,
     WORLD_TICK_MS,
     WORLD_UNKNOWN_BYE_REASON,
     WORLD_UNKNOWN_REFUSE_REASON,
@@ -708,6 +716,7 @@ export {
     WorldTickFrameSchema,
     WorldTicketClaimsSchema,
     WorldWelcomeFrameSchema,
+    isWorldPresenceValue,
     parseWorldClientFrame,
     parseWorldServerFrame,
 } from './world';
