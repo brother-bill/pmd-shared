@@ -20,11 +20,26 @@ import { utf8 } from './canonical-json';
  * Envelopes use `z.object`, which strips unknown keys, on purpose: a newer
  * server adding an optional field must not break an older client. A change an
  * older peer cannot ignore bumps `WORLD_PROTOCOL_VERSION`, and the server
- * answers the old `hello` with `refuse{version}` (doc 50 §12).
+ * answers a `hello` outside `SUPPORTED_WORLD_PROTOCOL_VERSIONS` with
+ * `refuse{version}` (doc 50 §12).
+ *
+ * The relay and the client deploy through different workflows, and a cached
+ * tab outlives both, so an older client always meets a newer relay for a
+ * while (audit LIB-32). Two rules keep that window from being an outage:
+ *
+ *  - A version bump ships in two steps: first a relay whose supported set
+ *    holds both the old and the new version, then the client, then (once the
+ *    old tabs have gone) a relay that drops the old one.
+ *  - `parseWorldServerFrame` reads server frames leniently: one roster or
+ *    peers entry, a tick delta or a refuse/bye reason the client does not
+ *    know costs that entry or that word, never the whole frame. So adding a
+ *    room, a refuse reason or a bye reason needs no version bump.
  */
 
 /**
- * `hello.v`. A mismatch is `refuse{version}`, which the client shows as "Update to join Zosma".
+ * `hello.v` the client sends, and the newest version the relay speaks. A
+ * `hello.v` outside `SUPPORTED_WORLD_PROTOCOL_VERSIONS` is `refuse{version}`,
+ * which the client shows as "Update to join Zosma".
  *
  * Still 1 after #1114's party additions: they are all optional or new, and no
  * world client had shipped when they landed (prod `worldUrl` was unset).
@@ -34,9 +49,21 @@ import { utf8 } from './canonical-json';
  * An older peer could ignore those (it keeps reading `dir`), so by the rule
  * above this needed no bump; the owner asked for one so that every peer in a
  * world draws headings. The relay and the client therefore deploy in the same
- * window: either one alone refuses every player until the other lands.
+ * window: either one alone refused every player until the other landed,
+ * which is why the relay now accepts a set (below).
  */
 export const WORLD_PROTOCOL_VERSION = 2;
+
+/**
+ * Every `hello.v` the relay accepts (audit LIB-32), as
+ * `SUPPORTED_SAVE_SCHEMA_VERSIONS` does for saves. It always holds
+ * `WORLD_PROTOCOL_VERSION`. A bump to 3 first ships a relay with `[2, 3]`
+ * (still speaking frames a version-2 client reads), then the client sending
+ * 3, and only later a relay with `[3]`, so no deploy order refuses a player.
+ * Version 1 is not here: the owner wanted every peer in a world to draw
+ * headings (above), so a version-1 tab is refused until it reloads.
+ */
+export const SUPPORTED_WORLD_PROTOCOL_VERSIONS = [2] as const satisfies readonly number[];
 
 /** Players per world (doc 50 §4) — the server's `WORLD_CAPACITY` default. */
 export const WORLD_CAPACITY_DEFAULT = 50;
@@ -336,6 +363,9 @@ export const WorldRefuseFrameSchema = z.object({
     reason: WorldRefuseReasonSchema,
 });
 
+/** One peer's full presence record in a `peers.join`. */
+export const WorldPeerEntrySchema = z.object({ id: WorldPeerIdSchema, d: WorldPayloadSchema });
+
 /**
  * Room membership. After a `room` frame the server sends the new room's full
  * records once (`join`, with everyone from the old room in `leave`); after
@@ -345,9 +375,7 @@ export const WorldRefuseFrameSchema = z.object({
 export const WorldPeersFrameSchema = z.object({
     t: z.literal('peers'),
     room: WorldRoomKeySchema.nullable(),
-    join: z
-        .array(z.object({ id: WorldPeerIdSchema, d: WorldPayloadSchema }))
-        .max(WORLD_CAPACITY_MAX),
+    join: z.array(WorldPeerEntrySchema).max(WORLD_CAPACITY_MAX),
     leave: z.array(WorldPeerIdSchema).max(WORLD_CAPACITY_MAX),
 });
 
@@ -431,10 +459,115 @@ export function parseWorldClientFrame(text: string): WorldClientFrame | null {
     return result.success ? result.data : null;
 }
 
-/** Decode one server→client text frame, or `null` if it is not one. */
+/**
+ * What a client reads a refuse or bye reason it does not know as (audit
+ * LIB-32). The relay is newer than the client whenever it sends one, so:
+ *
+ *  - an unknown refusal reads as `version`, "Update to join Zosma": a reload
+ *    brings the build that understands it, and asks nothing else of the
+ *    player;
+ *  - an unknown bye reads as `moved`: the session ends and the client does
+ *    not reconnect by itself (as after another tab took over), rather than
+ *    `restart`, which would reconnect into whatever the server just ended,
+ *    possibly in a loop. The player can join again from the Zosma row.
+ */
+export const WORLD_UNKNOWN_REFUSE_REASON = 'version' satisfies WorldRefuseReason;
+export const WORLD_UNKNOWN_BYE_REASON = 'moved' satisfies WorldByeReason;
+
+/**
+ * Decode one server→client text frame, or `null` if it is not one.
+ *
+ * Lenient where a newer relay can say something an older client does not
+ * know (audit LIB-32), so one unknown value costs that value, not the frame:
+ *
+ *  - `refuse`/`bye`: an unknown reason becomes `WORLD_UNKNOWN_REFUSE_REASON`
+ *    / `WORLD_UNKNOWN_BYE_REASON`.
+ *  - `roster.set` / `peers.join`: an entry that does not parse (a room this
+ *    build has never heard of, say) is not kept. If its `id` is readable the
+ *    peer moves to `roster.drop` / `peers.leave`, so the client forgets it
+ *    rather than keep a stale record; it comes back with its next readable
+ *    entry. An unreadable id in `drop`/`leave` is skipped.
+ *  - `tick.s`: an unreadable peer id or delta is skipped; the other peers'
+ *    deltas apply.
+ *
+ * Everything else is as strict as before: an unknown `t`, a `peers.room`
+ * (the relay only ever answers the room the client asked for), `welcome`,
+ * `msg` and the array bounds still drop the frame.
+ */
 export function parseWorldServerFrame(text: string): WorldServerFrame | null {
-    const result = WorldServerFrameSchema.safeParse(parseJson(text));
+    const raw = parseJson(text);
+    const strict = WorldServerFrameSchema.safeParse(raw);
+    if (strict.success) return strict.data;
+    const result = WorldServerFrameSchema.safeParse(lenientServerFrame(raw));
     return result.success ? result.data : null;
+}
+
+/** `raw` with the values `parseWorldServerFrame` forgives replaced or removed; anything else untouched. */
+function lenientServerFrame(raw: unknown): unknown {
+    if (!isPlainRecord(raw)) return raw;
+    switch (raw['t']) {
+        case 'refuse':
+            return WorldRefuseReasonSchema.safeParse(raw['reason']).success
+                ? raw
+                : { ...raw, reason: WORLD_UNKNOWN_REFUSE_REASON };
+        case 'bye':
+            return WorldByeReasonSchema.safeParse(raw['reason']).success
+                ? raw
+                : { ...raw, reason: WORLD_UNKNOWN_BYE_REASON };
+        case 'roster': {
+            const { kept, gone } = splitEntries(raw['set'], WorldRosterEntrySchema);
+            return { ...raw, set: kept, drop: withIds(raw['drop'], gone) };
+        }
+        case 'peers': {
+            const { kept, gone } = splitEntries(raw['join'], WorldPeerEntrySchema);
+            return { ...raw, join: kept, leave: withIds(raw['leave'], gone) };
+        }
+        case 'tick': {
+            const s = raw['s'];
+            if (!isPlainRecord(s)) return raw;
+            const kept: Record<string, unknown> = {};
+            for (const [id, delta] of Object.entries(s)) {
+                if (WorldPeerIdSchema.safeParse(id).success && WorldPayloadSchema.safeParse(delta).success) {
+                    kept[id] = delta;
+                }
+            }
+            return { ...raw, s: kept };
+        }
+        default:
+            return raw;
+    }
+}
+
+/**
+ * The entries of `list` that parse, and the readable ids of those that do not.
+ * Not an array: left as it is, for the strict parse to refuse.
+ */
+function splitEntries(list: unknown, schema: z.ZodType): { kept: unknown; gone: string[] } {
+    if (!Array.isArray(list)) return { kept: list, gone: [] };
+    const kept: unknown[] = [];
+    const gone: string[] = [];
+    for (const entry of list) {
+        if (schema.safeParse(entry).success) {
+            kept.push(entry);
+            continue;
+        }
+        const id = isPlainRecord(entry) ? WorldPeerIdSchema.safeParse(entry['id']) : null;
+        if (id?.success) gone.push(id.data);
+    }
+    return { kept, gone };
+}
+
+/**
+ * The readable peer ids in `list`, then `gone`. Not an array: left as it is,
+ * for the strict parse to refuse.
+ */
+function withIds(list: unknown, gone: readonly string[]): unknown {
+    if (!Array.isArray(list)) return list;
+    return [...new Set([...list.filter(id => WorldPeerIdSchema.safeParse(id).success), ...gone])];
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function parseJson(text: string): unknown {
