@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { AcquisitionKeySchema } from './acquisition';
 import { ArrivedAsSchema, REGISTER_CONFIG } from './register';
 import { RescueThanksJournalSchema } from './rescue';
-import { SaveSlotIdSchema } from './save-slots';
+import { SAVE_SLOT_IDS, SaveSlotIdSchema } from './save-slots';
 
 /**
  * Snapshot save blob (design doc 09 §2). The client is authoritative;
@@ -26,13 +26,133 @@ export const SAVE_SCHEMA_VERSION = 2;
  */
 export const SUPPORTED_SAVE_SCHEMA_VERSIONS = [1, 2] as const;
 
+/**
+ * Size bounds on the save blob (audit LIB-33, 2026-11-11).
+ *
+ * Two jobs, one table. The CEILING (`maxBodyBytes`) is what api-time's
+ * `/api/pmd/save` body parser is registered with, so the parser and the
+ * contract cannot disagree: before this the route fell through to Nest's
+ * 100 kb default, which a late-game save (a full roster alone is ~0.85 MB)
+ * crosses, and cloud sync stopped with a 413 nobody showed the player. The
+ * FIELD bounds keep any one part of the blob from growing without limit, so
+ * the stored jsonb stays bounded whatever a parser is later raised to.
+ *
+ * The ceiling is measured, not guessed: `test/save-size.spec.ts` builds the
+ * worst honest blob (a full roster with every optional field set, a full bag,
+ * storage and home, every story beat) and pins it under half of
+ * `maxBodyBytes`, so a release that grows the save past that headroom fails
+ * there before a player's sync does.
+ *
+ * The field bounds are deliberately generous, several times what the client
+ * writes (its team name is 32 characters, its bag 56 stacks), because a
+ * stored save over one of them would be refused on PUT and its GET would no
+ * longer serialize. They catch a runaway, not a large honest save.
+ *
+ * Byte counts are UTF-8 bytes of `JSON.stringify` (`serializedSaveBytes`),
+ * which is what the parser counts.
+ */
+export const SAVE_LIMITS = {
+    /**
+     * The `/api/pmd/save` request body ceiling, in bytes (3 MiB): the measured
+     * worst honest PUT is ~1.45 MB (2026-11-11), so this is ~2x headroom.
+     */
+    maxBodyBytes: 3 * 1024 * 1024,
+    /** Roster, profile, progress and mission ids (a uuid is 36). */
+    idMax: 128,
+    /** Species, move and item ids, natures, mission states. */
+    nameMax: 64,
+    /** The client caps a team name at 32; the rescue board accepts 80. */
+    teamNameMax: 80,
+    /** ISO timestamps and day keys (24 characters). */
+    stampMax: 64,
+    /** A key in any of the save's string-keyed records. */
+    recordKeyMax: 128,
+    /** Entries in one such record: story beats, flags, settings, receipts. */
+    recordEntriesMax: 4096,
+    /** A string setting's value. */
+    settingValueMax: 4096,
+    /** Bag stacks (the client's largest bag is 56 slots). */
+    bagMax: 256,
+    /** Kangaskhan storage rows, one per item id. */
+    storageMax: 1024,
+    /** Mission docs, accepted to claimed. */
+    missionsMax: 256,
+    /** Dungeon and region id lists (`clearedIds`, `unlockedIds`, `arrivedRegionIds`). */
+    dungeonIdsMax: 1024,
+    /** One mission's opaque `missionJson`, serialized. */
+    missionJsonBytes: 16 * 1024,
+    /** The structured story record, unknown keys included, serialized. */
+    storyBytes: 256 * 1024,
+    /** The opaque `home` docs, serialized (a full home is ~0.1 MB). */
+    homeBytes: 512 * 1024,
+    /** The opaque `townRecords` docs, serialized. */
+    townRecordsBytes: 256 * 1024,
+} as const;
+
+/**
+ * UTF-8 bytes of `JSON.stringify(value)`: what a JSON body parser counts.
+ * Counted by hand rather than with `TextEncoder`, so it needs no DOM or Node
+ * typing and allocates no buffer. `undefined` (absent) is 0.
+ */
+export function serializedSaveBytes(value: unknown): number {
+    // `JSON.stringify(undefined)` is `undefined`, whatever its typing says.
+    const text = JSON.stringify(value) as string | undefined;
+    if (text === undefined) return 0;
+    let bytes = 0;
+    for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        if (code < 0x80) bytes += 1;
+        else if (code < 0x800) bytes += 2;
+        else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+            const next = text.charCodeAt(i + 1);
+            if (next >= 0xdc00 && next <= 0xdfff) {
+                bytes += 4;
+                i++;
+            } else bytes += 3;
+        } else bytes += 3;
+    }
+    return bytes;
+}
+
+/** A refine: the value serializes to at most `max` bytes. */
+function fitsIn(max: number) {
+    return (value: unknown) => serializedSaveBytes(value) <= max;
+}
+
+/** A refine: a record with at most `recordEntriesMax` keys. */
+function fewEnoughKeys(value: Record<string, unknown>): boolean {
+    return Object.keys(value).length <= SAVE_LIMITS.recordEntriesMax;
+}
+
+/**
+ * A size refusal's issue options: the message, and `params.saveLimit` so a
+ * reader (`isSaveSizeRefusal`) can tell "this save is too big" from any other
+ * schema failure without matching on English.
+ */
+function overLimit(message: string) {
+    return { message, params: { saveLimit: true } };
+}
+
+const tooManyKeys = overLimit(`At most ${SAVE_LIMITS.recordEntriesMax} entries`);
+
+/** A string-keyed record of the save, bounded in key length and count. */
+function boundedRecord<V extends z.ZodType>(value: V) {
+    return z
+        .record(z.string().max(SAVE_LIMITS.recordKeyMax), value)
+        .refine(fewEnoughKeys, tooManyKeys);
+}
+
+const IdSchema = z.string().max(SAVE_LIMITS.idMax);
+const NameSchema = z.string().max(SAVE_LIMITS.nameMax);
+const StampSchema = z.string().max(SAVE_LIMITS.stampMax);
+
 const StoryRecordShape = {
     /** 'spine.act1.awakening' → true. */
-    beats: z.record(z.string(), z.boolean()).default({}),
+    beats: boundedRecord(z.boolean()).default({}),
     /** 'spine.bidoof-savings' → optionKey. */
-    choices: z.record(z.string(), z.string()).default({}),
+    choices: boundedRecord(NameSchema).default({}),
     /** Scenes seen in a friend's game first (doc 14 decision 2). */
-    witnessed: z.record(z.string(), z.boolean()).default({}),
+    witnessed: boundedRecord(z.boolean()).default({}),
 };
 
 /**
@@ -60,38 +180,46 @@ export const PmdStoryRecordSchema = z
     .passthrough() as unknown as z.ZodObject<typeof StoryRecordShape>;
 
 export const PmdProfileSchema = z.object({
-    id: z.string(),
-    teamName: z.string(),
-    quizCompletedAt: z.string().nullish(),
-    quizNature: z.string().nullish(),
+    id: IdSchema,
+    teamName: z.string().max(SAVE_LIMITS.teamNameMax),
+    quizCompletedAt: StampSchema.nullish(),
+    quizNature: NameSchema.nullish(),
     money: z.number().int().nonnegative(),
     /** Persian Bank balance (doc 08) — absent = 0. Added in v2. */
     bankMoney: z.number().int().nonnegative().optional(),
     rankPoints: z.number().int().nonnegative(),
-    storyFlags: z.record(z.string(), z.boolean()),
-    /** Structured story state (doc 14 §8) — absent = nothing seen. Added in v2. */
-    story: PmdStoryRecordSchema.optional(),
+    storyFlags: boundedRecord(z.boolean()),
+    /**
+     * Structured story state (doc 14 §8) — absent = nothing seen. Added in v2.
+     * Bounded as a whole, because `.passthrough()` keys are bounded by nothing else.
+     */
+    story: PmdStoryRecordSchema.refine(
+        fitsIn(SAVE_LIMITS.storyBytes),
+        overLimit(`Story record over ${SAVE_LIMITS.storyBytes} bytes`),
+    ).optional(),
     /** The quiz starter the human woke up in (doc 13 §13). Added in v2. */
-    heroRosterId: z.string().nullish(),
+    heroRosterId: IdSchema.nullish(),
     /** The one-time post-quiz partner pick (doc 13 §13). Added in v2. */
-    partnerRosterId: z.string().nullish(),
+    partnerRosterId: IdSchema.nullish(),
     /** Durable rescue gift recovery and permanent receipts. Absent = empty on
      * the client; preserve absence on the wire for older saves (no version bump). */
-    rescueThanksJournal: RescueThanksJournalSchema.optional(),
-    settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
-    updatedAt: z.string(),
+    rescueThanksJournal: RescueThanksJournalSchema.refine(fewEnoughKeys, tooManyKeys).optional(),
+    settings: boundedRecord(
+        z.union([z.string().max(SAVE_LIMITS.settingValueMax), z.number(), z.boolean()]),
+    ).optional(),
+    updatedAt: StampSchema,
 });
 
 export const PmdRosterEntrySchema = z.object({
-    id: z.string(),
-    species: z.string(),
+    id: IdSchema,
+    species: NameSchema,
     dexNo: z.number().int().min(0).max(1025),
     level: z.number().int().min(1).max(100),
     xp: z.number().int().nonnegative(),
-    moves: z.array(z.string()).max(4),
+    moves: z.array(NameSchema).max(4),
     /** Remaining PP parallel to `moves`; absent = fully rested. */
     pp: z.array(z.number().int().nonnegative()).max(4).optional(),
-    heldItem: z.string().nullish(),
+    heldItem: NameSchema.nullish(),
     /**
      * The held item is stuck to this Pokémon (Sticky Trap, doc 30 §1.4);
      * absent = clean. Declared rather than left off: `z.object` STRIPS an
@@ -182,12 +310,12 @@ export const PmdRosterEntrySchema = z.object({
      * silently become untradeable and unable to spar.
      */
     registered: z.boolean().optional(),
-    registeredAt: z.string().optional(),
-    recruitedAt: z.string(),
+    registeredAt: StampSchema.optional(),
+    recruitedAt: StampSchema,
 });
 
 export const PmdBagEntrySchema = z.object({
-    itemId: z.string(),
+    itemId: NameSchema,
     qty: z.number().int().positive(),
 });
 
@@ -197,16 +325,16 @@ export const PmdBagEntrySchema = z.object({
  * withdraw-only overflow that cap-exempt run-loot banking produced.
  */
 export const PmdStorageEntrySchema = z.object({
-    itemId: z.string(),
+    itemId: NameSchema,
     qty: z.number().int().min(0),
     lockedQty: z.number().int().min(0).optional(),
     /** Pending collapse credits: stamped atomically with this item's quantity.
      * Kept even on an empty stack until the profile's completed receipt lands. */
-    collapseReceipts: z.record(z.string(), z.boolean()).optional(),
+    collapseReceipts: boundedRecord(z.boolean()).optional(),
 });
 
 export const PmdProgressSchema = z.object({
-    id: z.string(),
+    id: IdSchema,
     /**
      * Doc 21 §3.4: retained with its `max(105)` bound and its
      * meaning-for-the-server, but it is no longer the unlock rule. Under the
@@ -217,7 +345,7 @@ export const PmdProgressSchema = z.object({
      * which is stricter and correct.
      */
     highestUnlockedIndex: z.number().int().min(1).max(105),
-    clearedIds: z.array(z.string()),
+    clearedIds: z.array(IdSchema).max(SAVE_LIMITS.dungeonIdsMax),
     /**
      * Doc 21 §3.5 — the real unlock set, by dungeon id. OPTIONAL, because
      * `z.object` strips unknown keys and an older api-time build parsing
@@ -229,22 +357,27 @@ export const PmdProgressSchema = z.object({
      * backfill re-opens every index up to the highest one that was ever
      * unlocked — a superset, never less (§3.5's hard rule).
      */
-    unlockedIds: z.array(z.string()).optional(),
+    unlockedIds: z.array(IdSchema).max(SAVE_LIMITS.dungeonIdsMax).optional(),
     /** Doc 21 §2.2 — regions arrived at. Optional for the same reason. */
-    arrivedRegionIds: z.array(z.string()).optional(),
+    arrivedRegionIds: z.array(IdSchema).max(SAVE_LIMITS.dungeonIdsMax).optional(),
     /** dungeonId → ISO timestamp of the first clear (doc 08 §1 silhouette reveal). */
-    firstClearedAt: z.record(z.string(), z.string()).optional(),
-    updatedAt: z.string(),
+    firstClearedAt: boundedRecord(StampSchema).optional(),
+    updatedAt: StampSchema,
 });
 
 /** An accepted-mission doc, synced verbatim (doc 09 §2 blob `missions`). */
 export const PmdMissionDocSchema = z.object({
-    id: z.string(),
-    boardDate: z.string(),
-    missionJson: z.record(z.string(), z.unknown()),
+    id: IdSchema,
+    boardDate: StampSchema,
+    missionJson: z
+        .record(z.string(), z.unknown())
+        .refine(
+            fitsIn(SAVE_LIMITS.missionJsonBytes),
+            overLimit(`missionJson over ${SAVE_LIMITS.missionJsonBytes} bytes`),
+        ),
     status: z.enum(['accepted', 'completed', 'claimed']),
-    progress: z.record(z.string(), z.boolean()),
-    acceptedAt: z.string(),
+    progress: boundedRecord(z.boolean()),
+    acceptedAt: StampSchema,
 });
 
 export const PmdSaveBlobSchema = z.object({
@@ -256,18 +389,25 @@ export const PmdSaveBlobSchema = z.object({
      * sort last, and the player would find out weeks later.
      */
     roster: z.array(PmdRosterEntrySchema).max(REGISTER_CONFIG.rosterCap),
-    bag: z.array(PmdBagEntrySchema),
+    bag: z.array(PmdBagEntrySchema).max(SAVE_LIMITS.bagMax),
     /** Kangaskhan storage inventory (doc 09 §1). Optional for pre-storage blobs. */
-    storage: z.array(PmdStorageEntrySchema).default([]),
+    storage: z.array(PmdStorageEntrySchema).max(SAVE_LIMITS.storageMax).default([]),
     progress: PmdProgressSchema,
     /** Accepted missions (doc 09 §2). Optional for pre-missions blobs. */
-    missions: z.array(PmdMissionDocSchema).default([]),
+    missions: z.array(PmdMissionDocSchema).max(SAVE_LIMITS.missionsMax).default([]),
     /**
      * Player home (doc 22) — opaque on purpose. The server never reads it, so
      * keeping it unvalidated here means a client-only shape change ships
      * without an api-time redeploy. Doc 22 owns the real shape client-side.
+     * Opaque is not unbounded: its serialized size is capped (`SAVE_LIMITS`).
      */
-    home: z.unknown().optional(),
+    home: z
+        .unknown()
+        .refine(
+            fitsIn(SAVE_LIMITS.homeBytes),
+            overLimit(`home over ${SAVE_LIMITS.homeBytes} bytes`),
+        )
+        .optional(),
     /**
      * Town-wide standings/records (doc 19 §8) — opaque, same reasoning. The
      * Marowak Dojo's belts and tickets ride here (pmd-online
@@ -275,9 +415,16 @@ export const PmdSaveBlobSchema = z.object({
      * still a black belt on a laptop. Typing the shape HERE would strip the
      * next facility's keys until api-time redeployed — the exact failure
      * M-A exists to fix — so the client owns it and the wire carries it.
+     * Size-capped like `home`.
      */
-    townRecords: z.unknown().optional(),
-    savedAt: z.string(),
+    townRecords: z
+        .unknown()
+        .refine(
+            fitsIn(SAVE_LIMITS.townRecordsBytes),
+            overLimit(`townRecords over ${SAVE_LIMITS.townRecordsBytes} bytes`),
+        )
+        .optional(),
+    savedAt: StampSchema,
     schemaVersion: z.literal(SUPPORTED_SAVE_SCHEMA_VERSIONS),
     /**
      * Which save slot this blob is (`save-slots.ts`). Absent means slot 1, so
@@ -289,8 +436,26 @@ export const PmdSaveBlobSchema = z.object({
      * The parked slots, keyed by slot id: opaque here and written by the
      * server only (`parkedSaveSlots`). A client's own copy is ignored on PUT
      * and never served back (a GET answers one slot's view).
+     *
+     * Each parked slot was once a request body, so each is capped at the body
+     * ceiling, and there are only as many as there are slots: the stored row
+     * is bounded at `SAVE_SLOT_IDS.length` bodies.
      */
-    slots: z.record(z.string(), z.unknown()).optional(),
+    slots: z
+        .record(
+            z.string().max(4),
+            z
+                .unknown()
+                .refine(
+                    fitsIn(SAVE_LIMITS.maxBodyBytes),
+                    overLimit(`A parked slot over ${SAVE_LIMITS.maxBodyBytes} bytes`),
+                ),
+        )
+        .refine(
+            parked => Object.keys(parked).length <= SAVE_SLOT_IDS.length,
+            overLimit(`At most ${SAVE_SLOT_IDS.length} parked slots`),
+        )
+        .optional(),
 });
 
 export type PmdSaveBlob = z.infer<typeof PmdSaveBlobSchema>;
@@ -329,8 +494,45 @@ export type PutSaveRequest = z.infer<typeof PutSaveRequestSchema>;
 export const SAVE_ERRORS = {
     /** 409: the PUT's `basedOnRevision` is below the server's; adopt the server copy. */
     superseded: 'save.superseded',
+    /**
+     * 413, or refused before sending: the save is over `SAVE_LIMITS` (the body
+     * ceiling, or a field bound the client's own parse enforces). Nothing was
+     * stored; the save stays on the device, and a retry is the same refusal,
+     * so the client tells the player instead of retrying in silence.
+     */
+    tooLarge: 'save.tooLarge',
 } as const;
 export type SaveErrorCode = (typeof SAVE_ERRORS)[keyof typeof SAVE_ERRORS];
+
+/**
+ * Is this schema failure a SIZE refusal, every issue a `SAVE_LIMITS` bound
+ * (an over-long string, an over-long array, a record or opaque field over its
+ * cap), rather than a malformed save? The client asks before it PUTs: its own
+ * parse of the save is the same schema, and a save that fails only on size is
+ * reported to the player as `SAVE_ERRORS.tooLarge`, not lost as a silent
+ * failed push. Duck-typed on `issues`, so a second bundled copy of zod's
+ * error class still answers.
+ */
+export function isSaveSizeRefusal(error: unknown): boolean {
+    const issues = (error as { issues?: unknown } | null)?.issues;
+    return Array.isArray(issues) && issues.length > 0 && issues.every(isSizeIssue);
+}
+
+function isSizeIssue(issue: unknown): boolean {
+    if (typeof issue !== 'object' || issue === null) return false;
+    const { code, origin, params, issues } = issue as {
+        code?: unknown;
+        origin?: unknown;
+        params?: { saveLimit?: unknown };
+        issues?: unknown;
+    };
+    if (code === 'too_big') return origin === 'string' || origin === 'array';
+    if (code === 'custom') return params?.saveLimit === true;
+    // A record key over `recordKeyMax`: the key's own issues are nested.
+    if (code === 'invalid_key')
+        return Array.isArray(issues) && issues.length > 0 && issues.every(isSizeIssue);
+    return false;
+}
 
 /** GET/PUT /api/pmd/save response. */
 export const SaveResponseSchema = z.object({

@@ -11,7 +11,10 @@ export {
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
     SAVE_ERRORS,
+    SAVE_LIMITS,
     SaveResponseSchema,
+    isSaveSizeRefusal,
+    serializedSaveBytes,
     SaveRevisionSchema,
 } from './save-schema';
 export type {
