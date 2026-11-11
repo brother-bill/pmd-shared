@@ -468,7 +468,10 @@ export type WorldClientFrame = z.infer<typeof WorldClientFrameSchema>;
 
 // ── Server → client ──────────────────────────────────────────────────────────
 
-/** The session is open. `self` is this connection's peer id; `resume` is valid for 10 min. */
+/**
+ * The session is open. `self` is this connection's peer id; `resume` is valid
+ * for 10 min, and never past 12 h from the ticket its chain started with.
+ */
 export const WorldWelcomeFrameSchema = z.object({
     t: z.literal('welcome'),
     self: WorldPeerIdSchema,
@@ -710,7 +713,8 @@ function parseJson(text: string): unknown {
  * The claims of api-time's world ticket (doc 50 §8): an HS256 JWT signed with
  * `PMD_WORLD_TICKET_SECRET`, never `JWT_ACCESS_SECRET`. `alias` is the
  * player's pseudonym, which the server writes over `presence.name` (doc 50 §9);
- * `sub` never leaves the world server.
+ * `sub` never leaves the world server. `jti` is a random id, unique per
+ * ticket; the world server refuses a second `hello` carrying the same one.
  */
 export const WorldTicketClaimsSchema = z
     .object({
@@ -719,6 +723,10 @@ export const WorldTicketClaimsSchema = z
         aud: z.literal('pmd-world'),
         iat: z.number().int().nonnegative(),
         exp: z.number().int().nonnegative(),
+        // The ticket's own id (audit LIB-31): the world server admits each one
+        // once. Optional until api-time mints it; a ticket without one is not
+        // replay-checked.
+        jti: z.string().min(8).max(64).optional(),
     })
     .refine(claims => claims.exp > claims.iat, { message: 'exp must be after iat' });
 export type WorldTicketClaims = z.infer<typeof WorldTicketClaimsSchema>;
