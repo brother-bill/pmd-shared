@@ -233,6 +233,10 @@ void describe('save revisions', () => {
     });
 
     void it('names the keyed save refusals', () => {
-        assert.deepEqual(SAVE_ERRORS, { superseded: 'save.superseded', tooLarge: 'save.tooLarge' });
+        assert.deepEqual(SAVE_ERRORS, {
+            superseded: 'save.superseded',
+            tooLarge: 'save.tooLarge',
+            accountMismatch: 'save.accountMismatch',
+        });
     });
 });

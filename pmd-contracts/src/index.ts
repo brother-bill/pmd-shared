@@ -16,6 +16,7 @@ export {
     isSaveSizeRefusal,
     serializedSaveBytes,
     SaveRevisionSchema,
+    SaveAccountIdSchema,
 } from './save-schema';
 export type {
     PmdSaveBlob,

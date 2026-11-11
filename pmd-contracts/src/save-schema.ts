@@ -480,6 +480,26 @@ export type PmdStoryRecord = z.infer<typeof PmdStoryRecordSchema>;
 export const SaveRevisionSchema = z.number().int().nonnegative();
 
 /**
+ * Whose save: the api-time account id (`User.id`) a save request was answered
+ * for or is meant for (ticket #4061, found reviewing pmd-online #1399).
+ *
+ * Save sync authenticates with cookies the browser shares between tabs, and
+ * nothing else in a request says which account it is for. Between another
+ * tab's sign-in and this tab hearing of it (one `storage` event, about a
+ * round trip) a PUT built for account A goes out under B's cookies and is
+ * stored as B's save, and a GET answers C's save to a tab that still believes
+ * it is B. Neither the revision handshake nor the staleness guard sees it:
+ * both compare a save with the session's own row, and a brand-new account's
+ * row is at revision 0 like every other.
+ *
+ * So every save response says whose save it is (`SaveResponse.accountId`),
+ * and a PUT may say whose it is meant to be (`PutSaveRequest.expectedAccountId`).
+ * A client discards a response for another account and reconciles again; a
+ * PUT for another account is refused before it touches anything.
+ */
+export const SaveAccountIdSchema = z.number().int().positive();
+
+/**
  * PUT /api/pmd/save request body: the blob itself, plus the revision the
  * client last adopted. `basedOnRevision` is a top-level sibling of the blob's
  * keys so a pre-revision client's body still parses; it is request metadata,
@@ -487,6 +507,14 @@ export const SaveRevisionSchema = z.number().int().nonnegative();
  */
 export const PutSaveRequestSchema = PmdSaveBlobSchema.extend({
     basedOnRevision: SaveRevisionSchema.optional(),
+    /**
+     * The account the client believes it is pushing for (`SaveAccountIdSchema`).
+     * Request metadata like `basedOnRevision`, never stored. Present, and not
+     * the session's account, the PUT is refused 409 `SAVE_ERRORS.accountMismatch`
+     * before anything is read or written. Absent, the PUT is not checked, so a
+     * client from before the field keeps syncing.
+     */
+    expectedAccountId: SaveAccountIdSchema.optional(),
 });
 export type PutSaveRequest = z.infer<typeof PutSaveRequestSchema>;
 
@@ -501,6 +529,14 @@ export const SAVE_ERRORS = {
      * so the client tells the player instead of retrying in silence.
      */
     tooLarge: 'save.tooLarge',
+    /**
+     * 409: the PUT's `expectedAccountId` is not the account its session is
+     * signed in to (`SaveAccountIdSchema`): the shared cookies moved to
+     * another account while the push was being built. Nothing was read or
+     * written, and the body carries no save. The client stops pushing and
+     * reconciles once it knows whose session it holds.
+     */
+    accountMismatch: 'save.accountMismatch',
 } as const;
 export type SaveErrorCode = (typeof SAVE_ERRORS)[keyof typeof SAVE_ERRORS];
 
@@ -564,6 +600,13 @@ export const SaveResponseSchema = z.object({
      * it must not push them, or an old server would store them over slot 1.
      */
     slot: SaveSlotIdSchema.optional(),
+    /**
+     * The account this answer is about: the session's, which owns the save
+     * (`SaveAccountIdSchema`). A client compares it with the account it asked
+     * for and discards an answer for any other. An api-time from before the
+     * field never sets it, and a client then trusts the answer as before.
+     */
+    accountId: SaveAccountIdSchema.optional(),
 });
 
 export type SaveResponse = z.infer<typeof SaveResponseSchema>;
