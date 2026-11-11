@@ -12,7 +12,8 @@ import { RANK_TIER_RP } from './register';
  * The relay simulates nothing (doc 50 §6). It reads the envelope — kind,
  * action, target, room — and a few payload fields: `name` and `pt` on
  * `presence` (it stamps the one and copies the other into the roster), `k` on
- * `chat`, and a `presence` record, which it projects onto
+ * `chat` and, for free text, `t` (which it word-filters, audit WORLD-03), and
+ * a `presence` record, which it projects onto
  * `WORLD_PRESENCE_KEYS` and holds each value of to
  * `WORLD_PRESENCE_VALUE_SCHEMAS` (audit WORLD-04). Everything else inside `d`
  * is opaque to it: a bounded record of scalars, validated for *content* by the
@@ -355,9 +356,14 @@ export type WorldChatKind = z.infer<typeof WorldChatKindSchema>;
  * same room, "needs to feel like club penguin"). Was `q,e` only (decided
  * 2026-09-29: A). The server's `WORLD_CHAT_KINDS` default; it drops a `chat`
  * whose `k` is not listed, so `WORLD_CHAT_KINDS=q,e` turns free text back off
- * without a deploy of the client. pmd-online's `BALANCE.worldTeamTalk` is the
- * client half; the receive-side word filter, mute and the Team Talk switch
- * stay on the client, the chat bucket and `WORLD_CHAT_TEXT_MAX_CHARS` here.
+ * without a deploy of the client: **that is the kill switch** for free text
+ * among strangers. pmd-online's `BALANCE.worldTeamTalk` is the client half.
+ *
+ * The relay holds a `t` line to `WORLD_CHAT_TEXT_MAX_CHARS` and runs it
+ * through `filterChatText` (`chat-filter.ts`, the client's own list) before
+ * it reaches anyone, and keeps a short-lived hash of it for `report` (audit
+ * WORLD-03). Mute, the receive-side filter and the Team Talk switch stay on
+ * the client.
  */
 export const WORLD_CHAT_KINDS_DEFAULT = ['q', 'e', 't'] as const satisfies readonly WorldChatKind[];
 
@@ -458,11 +464,37 @@ export const WorldClientMsgFrameSchema = z.object({
     to: WorldPeerIdSchema.optional(),
 });
 
+/**
+ * A player reports a free-text line (audit WORLD-03): `peer` is who said it
+ * (the `from` of the `msg`), `line` its `d.t` as received or as shown, since
+ * the relay trims and filters both the same way before comparing. Never
+ * relayed and never answered. The relay looks the line up among what that
+ * peer sent in the last `WORLD_REPORT_WINDOW_MS` and logs the reporter's and
+ * the sender's account ids and a hash of the line, never the line itself.
+ *
+ * A relay older than this frame strikes it as malformed, so the client sends
+ * it only once the relay that reads it is deployed. No version bump: the
+ * relay deploys first and an older client simply never sends one.
+ */
+export const WorldReportFrameSchema = z.object({
+    t: z.literal('report'),
+    peer: WorldPeerIdSchema,
+    line: z.string().min(1).max(WORLD_CHAT_TEXT_MAX_CHARS),
+});
+
+/**
+ * How long after a line was sent a report of it can still be matched. The
+ * relay keeps only a hash of each `t` line, in memory, for this long; past
+ * it a report is still logged, as unmatched.
+ */
+export const WORLD_REPORT_WINDOW_MS = 10 * 60_000;
+
 export const WorldClientFrameSchema = z.discriminatedUnion('t', [
     WorldHelloFrameSchema,
     WorldRoomFrameSchema,
     WorldStateFrameSchema,
     WorldClientMsgFrameSchema,
+    WorldReportFrameSchema,
 ]);
 export type WorldClientFrame = z.infer<typeof WorldClientFrameSchema>;
 

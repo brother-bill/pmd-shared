@@ -681,6 +681,7 @@ export {
     WORLD_PRESENCE_VALUE_SCHEMAS,
     WORLD_PROTOCOL_VERSION,
     WORLD_PUBLIC_ROOMS,
+    WORLD_REPORT_WINDOW_MS,
     WORLD_SPECIES_RE,
     WORLD_TICK_MS,
     WORLD_UNKNOWN_BYE_REASON,
@@ -706,6 +707,7 @@ export {
     WorldRefuseFrameSchema,
     WorldRefuseReasonSchema,
     WorldRelayKindSchema,
+    WorldReportFrameSchema,
     WorldRoomFrameSchema,
     WorldRoomKeySchema,
     WorldRosterEntrySchema,
@@ -739,6 +741,9 @@ export type {
     WorldServerFrame,
     WorldTicketClaims,
 } from './world';
+
+// The chat word filter, shared by the client and the world relay (audit WORLD-03).
+export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-filter';
 
 // The world ticket api-time issues; its claims are WorldTicketClaimsSchema above.
 export { WorldTicketResponseSchema } from './world-ticket';
