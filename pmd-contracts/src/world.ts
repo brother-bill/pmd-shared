@@ -723,9 +723,10 @@ export const WorldTicketClaimsSchema = z
         aud: z.literal('pmd-world'),
         iat: z.number().int().nonnegative(),
         exp: z.number().int().nonnegative(),
-        // The ticket's own id (audit LIB-31): the world server admits each one
-        // once. Optional until api-time mints it; a ticket without one is not
-        // replay-checked.
+        // The ticket's own id (audits LIB-31, WORLD-05): the world server
+        // admits each one once. api-time mints 128 random bits, base64url.
+        // Optional while tickets from an api-time build that mints none can
+        // still arrive; a ticket without one is not replay-checked.
         jti: z.string().min(8).max(64).optional(),
     })
     .refine(claims => claims.exp > claims.iat, { message: 'exp must be after iat' });
