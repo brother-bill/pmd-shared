@@ -20,7 +20,12 @@ The automation entry point preserves every exported helper signature from
 pmd-online's `e2e/helpers/{app-url,boot,walk,dungeon-turn}.ts`, extracted from
 `origin/main` at `4e0bb2d282aac76e3c56bc9474db430df27ecc6d`. It imports only
 Playwright **types**, and uses engine predicates rather than Playwright Test
-assertions. Existing pmd-online wrappers are unchanged. It requires the game's
+assertions. So `playwright` is an **optional peer** (and a devDependency, for
+this package's own typecheck), never a dependency: a consumer that calls the
+automation helpers declares its own `playwright` (mediabot does), and one that
+only parses recipes installs none on this library's account (audit LIB-38;
+`test/manifest.spec.ts` fails a hard dependency or a value import). Existing
+pmd-online wrappers are unchanged. It requires the game's
 existing `window.__pmdTestApi` hook, without importing any app, Phaser or Angular.
 `appUrl` preserves the original query merging behavior, including `title=0`
 by default. The caller owns the context's baseURL.
