@@ -476,6 +476,7 @@ export {
     ATTESTATION_TTL_MS,
     AttestationHolderSchema,
     AttestationPayloadSchema,
+    AttestationRequestSchema,
     AttestationResponseSchema,
     AttestedPokemonSchema,
     PMD_REGISTRY_PUBLIC_KEY,
@@ -486,6 +487,7 @@ export type {
     AttestationCheck,
     AttestationHolder,
     AttestationPayload,
+    AttestationRequest,
     AttestationResponse,
     AttestedPokemon,
 } from './attestation';
@@ -751,6 +753,15 @@ export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-
 // The world ticket api-time issues; its claims are WorldTicketClaimsSchema above.
 export { WorldTicketResponseSchema } from './world-ticket';
 export type { WorldTicketResponse } from './world-ticket';
+
+// PMD's public population: the anonymous presence heartbeat and install
+// writes, and `GET /pmd/population`'s counts (api-time's population module).
+export {
+    InstallRequestSchema,
+    PopulationResponseSchema,
+    PresenceHeartbeatRequestSchema,
+} from './population';
+export type { InstallRequest, PopulationResponse, PresenceHeartbeatRequest } from './population';
 
 // Short-lived TURN credentials for the client's P2P sessions (pmd-online
 // doc 52 §2.4, #1230).

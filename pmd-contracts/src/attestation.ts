@@ -118,6 +118,17 @@ export const AttestationResponseSchema = z.object({
 });
 export type AttestationResponse = z.infer<typeof AttestationResponseSchema>;
 
+/**
+ * `POST /pmd/registry/attestation` (doc 62 §3): the device's Ed25519 public
+ * key, base64 of the raw 32 bytes, to sign into the attestation as its
+ * `holder`. Only the type is checked here. Whether the string is such a key is
+ * the server's keyed 400 (api-time `holder-key.ts`), so every bad key reaches
+ * the client as one code rather than as a zod issue list for some and a code
+ * for others. Unknown fields are stripped, as on every pmd request.
+ */
+export const AttestationRequestSchema = z.object({ holderKey: z.string() });
+export type AttestationRequest = z.infer<typeof AttestationRequestSchema>;
+
 /** Canonical bytes for a payload — what gets signed, and what gets verified. */
 export function attestationBytes(payload: AttestationPayload): Uint8Array<ArrayBuffer> {
     return utf8(canonicalJson(payload));
