@@ -32,6 +32,10 @@ export type CanonicalValue =
  * `undefined`, `NaN`, `Infinity`, functions, symbols. Silently dropping them,
  * the way `JSON.stringify` does, is how a payload comes to hash differently
  * from the payload someone thought they signed.
+ *
+ * api-time's `stableStringify` (`src/utils/request-hash.ts`) is not a copy
+ * of this to fold in: it hashes an idempotent request body that never leaves
+ * the process, and must treat `{ qty: undefined }` and `{}` as one request.
  */
 export function canonicalJson(value: unknown): string {
     return serialize(value, []);

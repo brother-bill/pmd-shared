@@ -541,6 +541,20 @@ export const SAVE_ERRORS = {
 export type SaveErrorCode = (typeof SAVE_ERRORS)[keyof typeof SAVE_ERRORS];
 
 /**
+ * Keyed reasons `PUT /pmd/save` refused a blob outright, in the shape
+ * `REGISTER_SYNC_ERRORS` established: a key the client turns into a
+ * `story.*` string, not a sentence it has to match on. Moved here from
+ * api-time's `pmd.service.ts` (audit APIPERF-17), values unchanged.
+ */
+export const SAVE_SYNC_ERRORS = {
+    /** The blob is stamped older than the stored one — 409, nothing written. */
+    stale: 'save.sync.stale',
+    /** `savedAt` is not a timestamp the server can read — 400. */
+    unreadableSavedAt: 'save.sync.unreadable-saved-at',
+} as const;
+export type SaveSyncErrorCode = (typeof SAVE_SYNC_ERRORS)[keyof typeof SAVE_SYNC_ERRORS];
+
+/**
  * Is this schema failure a SIZE refusal, every issue a `SAVE_LIMITS` bound
  * (an over-long string, an over-long array, a record or opaque field over its
  * cap), rather than a malformed save? The client asks before it PUTs: its own

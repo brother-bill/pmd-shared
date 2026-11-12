@@ -12,6 +12,7 @@ export {
     PutSaveRequestSchema,
     SAVE_ERRORS,
     SAVE_LIMITS,
+    SAVE_SYNC_ERRORS,
     SaveResponseSchema,
     isSaveSizeRefusal,
     serializedSaveBytes,
@@ -24,6 +25,7 @@ export type {
     PutSaveRequest,
     SaveErrorCode,
     SaveResponse,
+    SaveSyncErrorCode,
 } from './save-schema';
 
 // Save slots (owner 2026-11-03): a second save inside the same jsonb row.
