@@ -757,9 +757,9 @@ export const WorldTicketClaimsSchema = z
         exp: z.number().int().nonnegative(),
         // The ticket's own id (audits LIB-31, WORLD-05): the world server
         // admits each one once. api-time mints 128 random bits, base64url.
-        // Optional while tickets from an api-time build that mints none can
-        // still arrive; a ticket without one is not replay-checked.
-        jti: z.string().min(8).max(64).optional(),
+        // Required: a ticket without one is refused, since it could not be
+        // replay-checked.
+        jti: z.string().min(8).max(64),
     })
     .refine(claims => claims.exp > claims.iat, { message: 'exp must be after iat' });
 export type WorldTicketClaims = z.infer<typeof WorldTicketClaimsSchema>;
