@@ -127,7 +127,6 @@ export type AttestationResponse = z.infer<typeof AttestationResponseSchema>;
  * for others. Unknown fields are stripped, as on every pmd request.
  */
 export const AttestationRequestSchema = z.object({ holderKey: z.string() });
-export type AttestationRequest = z.infer<typeof AttestationRequestSchema>;
 
 /** Canonical bytes for a payload — what gets signed, and what gets verified. */
 export function attestationBytes(payload: AttestationPayload): Uint8Array<ArrayBuffer> {

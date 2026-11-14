@@ -445,7 +445,6 @@ export const MintStarterRequestSchema = z.object({
      */
     slot: SaveSlotIdSchema.optional(),
 });
-export type MintStarterRequest = z.infer<typeof MintStarterRequestSchema>;
 
 /** POST /pmd/registry/partner — the one-time pick. */
 export const MintPartnerRequestSchema = z.object({
@@ -453,13 +452,11 @@ export const MintPartnerRequestSchema = z.object({
     /** As the starter's: one partner per save slot, absent = 1. */
     slot: SaveSlotIdSchema.optional(),
 });
-export type MintPartnerRequest = z.infer<typeof MintPartnerRequestSchema>;
 
 /** POST /pmd/raid/claim — the week whose prize is being taken home. */
 export const ClaimRaidRequestSchema = z.object({
     weekKey: z.string().max(16),
 });
-export type ClaimRaidRequest = z.infer<typeof ClaimRaidRequestSchema>;
 
 /**
  * Every mint answers the same way. `alreadyMinted` is how a replay is told

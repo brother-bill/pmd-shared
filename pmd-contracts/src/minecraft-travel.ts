@@ -221,8 +221,6 @@ export const MINECRAFT_TRAVEL_ERRORS = {
     /** 409 — another move of the same Pokémon is in flight. */
     inProgress: 'minecraft_travel_in_progress',
 } as const;
-export type MinecraftTravelErrorCode =
-    (typeof MINECRAFT_TRAVEL_ERRORS)[keyof typeof MINECRAFT_TRAVEL_ERRORS];
 
 // ── the server-to-api-time API ─────────────────────────────────────────────
 
@@ -391,7 +389,6 @@ export const MinecraftDeliveryRefusalSchema = z.enum([
     'unknown-species',
     'invalid-delivery',
 ]);
-export type MinecraftDeliveryRefusal = z.infer<typeof MinecraftDeliveryRefusalSchema>;
 
 /**
  * `POST /api/internal/minecraft/travel/deliveries/confirm`. `delivered`

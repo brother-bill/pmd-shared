@@ -107,13 +107,11 @@ export const HomeSurfaceSchema = z.union([
         variant: z.string().min(1).max(64),
     }),
 ]);
-export type HomeSurface = z.infer<typeof HomeSurfaceSchema>;
 
 export const HomeRoomSchema = z.object({
     wallpaper: HomeSurfaceSchema,
     floor: HomeSurfaceSchema,
 });
-export type HomeRoom = z.infer<typeof HomeRoomSchema>;
 
 /**
  * The ceiling every placement axis stays under: `[0, 256)` tiles, so the old
@@ -193,7 +191,6 @@ export const HomePlacementSchema = z.object({
         .strict()
         .optional(),
 });
-export type HomePlacement = z.infer<typeof HomePlacementSchema>;
 
 /**
  * The camp a base stands on, and the structure standing on it (design doc 33
@@ -341,7 +338,6 @@ export type PmdHome = z.infer<typeof PmdHomeSchema>;
 
 /** `PUT /pmd/homes/mine` request body. */
 export const PutHomeRequestSchema = PmdHomeSchema;
-export type PutHomeRequest = z.infer<typeof PutHomeRequestSchema>;
 
 /**
  * The player card (doc 19 §4).
@@ -425,7 +421,6 @@ export const FRIEND_PLOT_CONFIG = {
 
 export const FriendPlotSlotSchema = z.number().int().min(0)
     .max(FRIEND_PLOT_CONFIG.maxPlotsPerHome - 1);
-export type FriendPlotSlot = z.infer<typeof FriendPlotSlotSchema>;
 
 /** Home placement vocabulary, bounded to plot-local tiles (`[0, plotSize)`, continuous) rather than room tiles. */
 const FriendPlotPlacementSchema = HomePlacementSchema.extend({
@@ -469,7 +464,6 @@ export type PutFriendPlotLayoutRequest = z.infer<typeof PutFriendPlotLayoutReque
 
 /** Permission starts off; only the host grants it. */
 export const SetPlotPermissionRequestSchema = z.object({ mayDecorate: z.boolean() });
-export type SetPlotPermissionRequest = z.infer<typeof SetPlotPermissionRequestSchema>;
 
 /** Pack up and give up remain available even when the host's home is private. */
 export const MyDeedsResponseSchema = z.object({

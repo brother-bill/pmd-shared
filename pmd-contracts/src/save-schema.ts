@@ -538,7 +538,6 @@ export const SAVE_ERRORS = {
      */
     accountMismatch: 'save.accountMismatch',
 } as const;
-export type SaveErrorCode = (typeof SAVE_ERRORS)[keyof typeof SAVE_ERRORS];
 
 /**
  * Keyed reasons `PUT /pmd/save` refused a blob outright, in the shape
@@ -552,7 +551,6 @@ export const SAVE_SYNC_ERRORS = {
     /** `savedAt` is not a timestamp the server can read — 400. */
     unreadableSavedAt: 'save.sync.unreadable-saved-at',
 } as const;
-export type SaveSyncErrorCode = (typeof SAVE_SYNC_ERRORS)[keyof typeof SAVE_SYNC_ERRORS];
 
 /**
  * Is this schema failure a SIZE refusal, every issue a `SAVE_LIMITS` bound

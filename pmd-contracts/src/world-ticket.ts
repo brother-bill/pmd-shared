@@ -12,4 +12,3 @@ export const WorldTicketResponseSchema = z.object({
     ticket: z.string().min(1),
     expiresIn: z.number().int().positive(),
 });
-export type WorldTicketResponse = z.infer<typeof WorldTicketResponseSchema>;

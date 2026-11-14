@@ -16,9 +16,7 @@ import { hashString, mulberry32, pick } from './rng';
  * instant. Which key is "today" is game-day.ts's question: one game day for
  * everything, starting 02:00 America/New_York (owner 2026-10-04), so every
  * daily surface in the game rolls over at the same instant for every player,
- * regardless of the device's clock or timezone. (Until then it was 00:00 UTC,
- * which `utcDayKey` below still computes for the servers and clients that
- * have not moved yet.)
+ * regardless of the device's clock or timezone. (Until then it was 00:00 UTC.)
  *
  * What is NOT here: the coin flip's win/lose outcome. Everything in this lib
  * is public and reproducible, so a deterministic flip would be a flip the
@@ -27,17 +25,6 @@ import { hashString, mulberry32, pick } from './rng';
  * outcome; only the day's *potential* prize is deterministic, so the hub can
  * advertise it offline.
  */
-
-/**
- * UTC day key for an instant, e.g. `2026-09-08`. Days flip at 00:00 UTC.
- *
- * @deprecated The game day starts at 02:00 New York time (owner 2026-10-04):
- * use `gameDayKey` from game-day.ts. Kept only while api-time and pmd-online
- * still import it.
- */
-export function utcDayKey(date: Date): string {
-    return date.toISOString().slice(0, 10);
-}
 
 /**
  * Parse a `YYYY-MM-DD` key to the UTC midnight it names, or null when it is
@@ -185,7 +172,6 @@ export const ClaimDailyRequestSchema = z.object({
     kind: DailyClaimKindSchema,
 });
 
-export type ClaimDailyRequest = z.infer<typeof ClaimDailyRequestSchema>;
 
 export const ClaimDailyResponseSchema = z.object({
     /**

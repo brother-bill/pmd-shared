@@ -190,7 +190,6 @@ export const CaptureRecipeSchema = z
 export type CaptureGhost = z.infer<typeof CaptureGhostSchema>;
 export type CaptureSetup = z.infer<typeof CaptureSetupSchema>;
 export type CaptureAction = z.infer<typeof CaptureActionSchema>;
-export type Capture = z.infer<typeof CaptureSchema>;
 export type CaptureShot = z.infer<typeof CaptureShotSchema>;
 export type CaptureRecipe = z.infer<typeof CaptureRecipeSchema>;
 

@@ -42,7 +42,6 @@ export const ACQUISITION_PROTOCOL_VERSION = 1 as const;
  */
 export const ACQUISITION_SOURCES = ['wild'] as const;
 export const AcquisitionSourceSchema = z.enum(ACQUISITION_SOURCES);
-export type AcquisitionSource = z.infer<typeof AcquisitionSourceSchema>;
 
 const HOUR_MS = 60 * 60 * 1_000;
 
@@ -182,7 +181,6 @@ export type AcquisitionRunGrant = z.infer<typeof AcquisitionRunGrantSchema>;
 
 /** `:runKey` of `POST /pmd/registry/acquisition/runs/:runKey/slots`. */
 export const AcquisitionRunParamsSchema = z.object({ runKey: AcquisitionRunKeySchema });
-export type AcquisitionRunParams = z.infer<typeof AcquisitionRunParamsSchema>;
 
 /** The species the client saw faint, and the floor it fainted on. Nothing else. */
 export const ReserveAcquisitionSlotRequestSchema = z.object({
@@ -235,7 +233,6 @@ export type RedeemAcquisitionRequest = z.infer<typeof RedeemAcquisitionRequestSc
  * row with `alreadyMinted: true`, even after `redeemBy`.
  */
 export const RedeemAcquisitionResponseSchema = MintResponseSchema;
-export type RedeemAcquisitionResponse = z.infer<typeof RedeemAcquisitionResponseSchema>;
 
 // ── eligibility ─────────────────────────────────────────────────────────────
 

@@ -4,7 +4,6 @@ import { TRADE_RULES, VAULT_ELIGIBLE_ITEM_IDS, tradeRuleFor } from './market-ite
 import type { TradeRule } from './market-items.generated';
 import { pageOf } from './paging';
 import { RegisteredPokemonSchema } from './register';
-import type { RegisterHolder } from './register';
 
 /**
  * Pelipper's Trade Post — the server-authoritative market (design doc 24).
@@ -323,7 +322,6 @@ export const VaultItemSchema = z.object({
  * owns values it does not.
  */
 export const VaultPokemonSchema = RegisteredPokemonSchema;
-export type VaultPokemonHolder = RegisterHolder;
 
 export const VaultSchema = z.object({
     items: z.array(VaultItemSchema),

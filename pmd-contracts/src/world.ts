@@ -394,7 +394,6 @@ export const WorldActionNameSchema = z
 
 /** A connection's peer id, assigned by the server in `welcome`. Never an account id (doc 50 §8). */
 export const WorldPeerIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
-export type WorldPeerId = z.infer<typeof WorldPeerIdSchema>;
 
 /** A world id as the directory lists it. `'auto'` is reserved by `hello.world`. */
 export const WorldIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);

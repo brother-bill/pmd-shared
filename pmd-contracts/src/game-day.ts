@@ -9,8 +9,8 @@ import { isoWeekKey } from './raid-gen';
  * York civil time. The daily board, the hub visitor, the coin-flip prize, the
  * pacing caps and the weekly raid all roll over at that one instant, for
  * every player, whatever their device's zone. It replaces both earlier
- * boundaries — 00:00 UTC for shared content and device-local midnight for
- * caps — which day-key.ts used to choose between.
+ * boundaries: 00:00 UTC for shared content and device-local midnight for
+ * caps.
  *
  * DST comes from the IANA zone through Intl, never from a hand-coded table:
  * when the US moves its rules, the runtime's tz data moves with it. New York
@@ -155,7 +155,7 @@ export function gameWeekKey(instant: Date): string {
 /**
  * Normalise a stored pacing-cap day stamp against today's game day key.
  *
- * The clamp from day-key.ts's `healDayKey`, with today passed in instead of
+ * The clamp the device-local caps used, with today passed in instead of
  * read from a device clock. A stamp from the future names the period the
  * player is in right now — it was written under an older boundary that ran
  * ahead of this one, or by a clock since wound back — so it is clamped to

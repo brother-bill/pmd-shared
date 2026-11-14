@@ -21,7 +21,6 @@ import { RegisteredPokemonSchema } from './register';
  */
 export const GIFT_STATUSES = ['pending', 'declined', 'accepted', 'withdrawn'] as const;
 export const GiftStatusSchema = z.enum(GIFT_STATUSES);
-export type GiftStatus = z.infer<typeof GiftStatusSchema>;
 
 export const GIFT_LIMITS = {
     /** The admin-written note shown to the player alongside the gift. */
@@ -44,7 +43,6 @@ export const GIFT_LIMITS = {
  */
 export const GIFT_REPLY_MODES = ['none', 'freeText'] as const;
 export const GiftReplyModeSchema = z.enum(GIFT_REPLY_MODES);
-export type GiftReplyMode = z.infer<typeof GiftReplyModeSchema>;
 
 /**
  * An HTML tag — `<b>`, `</div>`, `<img src=…>` — and deliberately not every
@@ -169,7 +167,6 @@ export type DeclineGiftResponse = z.infer<typeof DeclineGiftResponseSchema>;
 export const ReplyToGiftRequestSchema = z.object({
     text: GiftReplyBodySchema,
 });
-export type ReplyToGiftRequest = z.infer<typeof ReplyToGiftRequestSchema>;
 
 /** The gift as it now reads, `reply` filled in. */
 export const ReplyToGiftResponseSchema = z.object({

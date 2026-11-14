@@ -647,7 +647,6 @@ export const FlaggedUnlockSchema = z.object({
     flaggedAt: z.string(),
     snapshot: UnlockPrereqSnapshotSchema,
 });
-export type FlaggedUnlock = z.infer<typeof FlaggedUnlockSchema>;
 
 /**
  * `GET /admin/pmd/unlocks/:userId`. `total` is the whole ledger for the

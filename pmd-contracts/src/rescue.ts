@@ -10,7 +10,6 @@ export const RESCUE_THANKS_POKE_CAP = RESCUE_LIMITS.thanksPokeCap;
  * the rescuer replays the same dungeon.
  */
 export const RescueJobStatusSchema = z.enum(['open', 'claimed', 'rescued', 'expired', 'cancelled']);
-export type RescueJobStatus = z.infer<typeof RescueJobStatusSchema>;
 
 export const RescueJobSchema = z.object({
     id: z.number().int(),
@@ -56,7 +55,6 @@ export type PostRescueRequest = z.infer<typeof PostRescueRequestSchema>;
 export const RescueJobsListResponseSchema = z.object({
     jobs: z.array(RescueJobSchema),
 });
-export type RescueJobsListResponse = z.infer<typeof RescueJobsListResponseSchema>;
 
 /** A thank-you chosen after the rescue, rather than attached when posting.
  * This is the backwards-compatible wire shape. Validate item membership with
@@ -101,7 +99,6 @@ export const RESCUE_ERROR_CODES = [
     'already-thanked',
     'bad-gift',
 ] as const;
-export type RescueErrorCode = (typeof RESCUE_ERROR_CODES)[number];
 
 /** Sender-only durable proof, returned only after authenticating the SOS poster.
  * A null requestId identifies an old send and cannot authorize a new local debit.

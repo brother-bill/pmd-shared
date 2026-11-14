@@ -55,7 +55,6 @@ export function pmdXpForLevel(level: number): number {
 
 /** Which game may currently use a brobot Pokémon. */
 export const BrobotActiveGameSchema = z.enum(['brobot', 'pmd']);
-export type BrobotActiveGame = z.infer<typeof BrobotActiveGameSchema>;
 
 /**
  * One brobot Pokémon row as brobot's internal API returns it.
@@ -103,7 +102,6 @@ export type BrobotPokemon = z.infer<typeof BrobotPokemonSchema>;
 export const BrobotPokemonListResponseSchema = z.object({
     pokemon: z.array(BrobotPokemonSchema),
 });
-export type BrobotPokemonListResponse = z.infer<typeof BrobotPokemonListResponseSchema>;
 
 /**
  * `POST /api/internal/transfer/pokemon/:id/depart` — brobot → PMD.
@@ -174,7 +172,6 @@ export type BrobotReturnRequest = z.infer<typeof BrobotReturnRequestSchema>;
 export const BrobotPokemonResponseSchema = z.object({
     pokemon: BrobotPokemonSchema,
 });
-export type BrobotPokemonResponse = z.infer<typeof BrobotPokemonResponseSchema>;
 
 // ── the player-facing API (ticket A1) ──────────────────────────────────────
 

@@ -23,9 +23,7 @@ export type {
     PmdSaveBlob,
     PmdStoryRecord,
     PutSaveRequest,
-    SaveErrorCode,
     SaveResponse,
-    SaveSyncErrorCode,
 } from './save-schema';
 
 // Save slots (owner 2026-11-03): a second save inside the same jsonb row.
@@ -68,11 +66,8 @@ export type {
     GiftErrorCode,
     GiftPokemonSpec,
     GiftReply,
-    GiftReplyMode,
-    GiftStatus,
     GiftsResponse,
     PlayerGift,
-    ReplyToGiftRequest,
     ReplyToGiftResponse,
 } from './gifts';
 // The catalogue an admin-composed gift is checked against.
@@ -111,9 +106,6 @@ export {
     DEFAULT_BOARD_DUNGEONS,
 } from './mission';
 export type {
-    BoardResponse,
-    CompleteBoardMissionRequest,
-    CompleteBoardMissionResponse,
     Mission,
     MissionType,
     BoardDungeon,
@@ -141,9 +133,6 @@ export type {
     PendingRescueThanksResponse,
     PostRescueRequest,
     RescueJob,
-    RescueJobStatus,
-    RescueJobsListResponse,
-    RescueErrorCode,
     RescueThanksGift,
     RescueThanksReceipt,
     RescueThanksReceiptResponse,
@@ -184,10 +173,8 @@ export {
     coinPrizeForDayKey,
     hubVisitorForDayKey,
     parseDayKey,
-    utcDayKey,
 } from './daily-gen';
 export type {
-    ClaimDailyRequest,
     ClaimDailyResponse,
     CoinFlipPrize,
     DailyClaimKind,
@@ -205,10 +192,6 @@ export {
     healGameDayStamp,
     nextGameDayRollover,
 } from './game-day';
-
-// Deprecated: the device-local boundary pacing caps used before the game day.
-// Kept while api-time and pmd-online still import it.
-export { healDayKey, localDayKey } from './day-key';
 
 export {
     TRADE_RULES,
@@ -284,7 +267,6 @@ export type {
     PokeConservation,
     Provenance,
     ProvenanceLink,
-    VaultPokemonHolder,
     VaultResponse,
     Withdrawal,
 } from './market';
@@ -330,10 +312,7 @@ export {
 } from './register';
 export type {
     ArrivedAs,
-    ClaimRaidRequest,
-    MintPartnerRequest,
     MintResponse,
-    MintStarterRequest,
     RegisterHolder,
     RegisterMirror,
     RegisterMirrorSource,
@@ -366,7 +345,6 @@ export {
     checkUnlockLedger,
 } from './unlock-ledger';
 export type {
-    FlaggedUnlock,
     FlaggedUnlocksResponse,
     PrizeSource,
     RecordUnlocksRequest,
@@ -402,14 +380,10 @@ export {
 } from './home';
 export type {
     HomeDirectoryEntry,
-    HomePlacement,
-    HomeRoom,
-    HomeSurface,
     HomeVisibility,
     MyHomeResponse,
     PlayerCard,
     PmdHome,
-    PutHomeRequest,
     VisitHomeResponse,
 } from './home';
 
@@ -431,7 +405,6 @@ export type {
     PostWikiCommentRequest,
     WikiComment,
     WikiCommentErrorCode,
-    WikiCommentListQuery,
     WikiCommentPage,
     WikiCommentPageQuery,
 } from './wiki';
@@ -450,7 +423,6 @@ export {
     PatchNoteTagSchema,
 } from './patch-notes';
 export type {
-    GameVersion,
     PatchNote,
     PatchNotePage,
     PatchNotePageQuery,
@@ -487,7 +459,6 @@ export type {
     AttestationCheck,
     AttestationHolder,
     AttestationPayload,
-    AttestationRequest,
     AttestationResponse,
     AttestedPokemon,
 } from './attestation';
@@ -513,11 +484,8 @@ export {
     pmdXpForLevel,
 } from './transfer';
 export type {
-    BrobotActiveGame,
     BrobotDepartRequest,
     BrobotPokemon,
-    BrobotPokemonListResponse,
-    BrobotPokemonResponse,
     BrobotReturnRequest,
     TransferBlockedReason,
     TransferDirection,
@@ -642,7 +610,6 @@ export type {
     MinecraftConfirmDeliveryResponse,
     MinecraftDelivery,
     MinecraftDeliveryApply,
-    MinecraftDeliveryRefusal,
     MinecraftDepositRefusal,
     MinecraftDepositRequest,
     MinecraftDepositResponse,
@@ -652,7 +619,6 @@ export type {
     MinecraftReleaseRequest,
     MinecraftReleaseResponse,
     MinecraftTravelAction,
-    MinecraftTravelErrorCode,
     MinecraftTravelListResponse,
     MinecraftTravelPath,
     MinecraftTravelResponse,
@@ -760,7 +726,6 @@ export type {
     WorldDirectory,
     WorldDirectoryEntry,
     WorldPayload,
-    WorldPeerId,
     WorldPhase,
     WorldPopulation,
     WorldPresenceKey,
@@ -777,7 +742,6 @@ export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-
 
 // The world ticket api-time issues; its claims are WorldTicketClaimsSchema above.
 export { WorldTicketResponseSchema } from './world-ticket';
-export type { WorldTicketResponse } from './world-ticket';
 
 // PMD's public population: the anonymous presence heartbeat and install
 // writes, and `GET /pmd/population`'s counts (api-time's population module).
@@ -808,7 +772,6 @@ export type {
     FriendRequest,
     FriendsResponse,
     FriendRequestsResponse,
-    SendFriendRequest,
     FriendErrorCode,
 } from './friends';
 export {
@@ -822,11 +785,9 @@ export {
     MyDeedsResponseSchema,
 } from './home';
 export type {
-    FriendPlotSlot,
     FriendPlot,
     FriendPlotsResponse,
     PutFriendPlotLayoutRequest,
-    SetPlotPermissionRequest,
     MyDeedsResponse,
     FriendPlotErrorCode,
 } from './home';
@@ -870,15 +831,12 @@ export {
     acquisitionEligibility,
 } from './acquisition';
 export type {
-    AcquisitionSource,
     AcquisitionErrorCode,
     OpenAcquisitionRunRequest,
     AcquisitionRunGrant,
-    AcquisitionRunParams,
     ReserveAcquisitionSlotRequest,
     AcquisitionSlotGrant,
     RedeemAcquisitionRequest,
-    RedeemAcquisitionResponse,
     AcquisitionEligibilityQuery,
     AcquisitionEligibility,
 } from './acquisition';

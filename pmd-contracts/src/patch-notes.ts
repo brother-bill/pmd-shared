@@ -92,7 +92,6 @@ export const GameVersionSchema = z
     .regex(/^(?:\d{4}\.\d{2}\.\d{2}\+[0-9a-fA-F]{7}|dev)$/, {
         message: 'game_version_invalid',
     });
-export type GameVersion = z.infer<typeof GameVersionSchema>;
 
 // ── wire shapes ─────────────────────────────────────────────────────────────
 

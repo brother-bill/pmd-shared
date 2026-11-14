@@ -24,8 +24,9 @@ assertions. So `playwright` is an **optional peer** (and a devDependency, for
 this package's own typecheck), never a dependency: a consumer that calls the
 automation helpers declares its own `playwright` (mediabot does), and one that
 only parses recipes installs none on this library's account (audit LIB-38;
-`test/manifest.spec.ts` fails a hard dependency or a value import). Existing
-pmd-online wrappers are unchanged. It requires the game's
+`test/manifest.spec.ts` fails a hard dependency or a value import). pmd-online's
+`e2e/helpers/{app-url,walk,dungeon-turn}.ts` re-export these helpers;
+its `boot.ts` still keeps its own `openGateMap`. It requires the game's
 existing `window.__pmdTestApi` hook, without importing any app, Phaser or Angular.
 `appUrl` preserves the original query merging behavior, including `title=0`
 by default. The caller owns the context's baseURL.
@@ -110,4 +111,4 @@ From this directory run `pnpm run lint`, `pnpm run typecheck`, `pnpm run test`
 and `pnpm run build`. Tests use Node's unit runner and controlled page doubles;
 one plain Node subprocess resolves both compiled package exports while refusing
 all Playwright runtime imports. No browser suite is run here. Real-game recipe
-verification and adoption of the pmd-online wrappers are separate deliverables.
+verification is a separate deliverable.

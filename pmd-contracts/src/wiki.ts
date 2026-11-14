@@ -265,7 +265,6 @@ export const WikiCommentListQuerySchema = WikiCommentPageQuerySchema.extend({
     topicId: WikiTopicIdSchema.optional(),
     patch: PatchNoteTagSchema.optional(),
 });
-export type WikiCommentListQuery = z.infer<typeof WikiCommentListQuerySchema>;
 
 /** One page of comments — roots, or one thread's replies. */
 export const WikiCommentPageSchema = pageOf(WikiCommentSchema);

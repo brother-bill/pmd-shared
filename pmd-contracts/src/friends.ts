@@ -40,7 +40,6 @@ export type FriendRequestsResponse = z.infer<typeof FriendRequestsResponseSchema
 export const SendFriendRequestSchema = z.object({
     toUserId: z.number().int().positive(),
 });
-export type SendFriendRequest = z.infer<typeof SendFriendRequestSchema>;
 
 export const FRIEND_ERROR_CODES = [
     'player-gone',
