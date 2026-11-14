@@ -666,6 +666,7 @@ export type {
 // per-key shape bound on presence values (audit WORLD-04); payload content
 // stays with the client's `parse*`.
 export {
+    CAFE_DEFAULT_SETTINGS,
     CAFE_DISH_RE,
     CAFE_LIMITS,
     CAFE_ORDER_STATES,

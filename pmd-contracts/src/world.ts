@@ -585,6 +585,18 @@ export const CafeSettingsSchema = z.object({
 });
 export type CafeSettings = z.infer<typeof CafeSettingsSchema>;
 
+/**
+ * A café nobody has set up: what it shows before its first head chef
+ * changes anything, and what the relay resets it to whenever it goes
+ * `vacant`. Closed, so nobody orders from an empty kitchen.
+ */
+export const CAFE_DEFAULT_SETTINGS: Readonly<CafeSettings> = Object.freeze({
+    name: "Spinda's Café",
+    menu: [],
+    theme: 'classic',
+    open: 0,
+});
+
 /** Where an order is. The relay places it; the head chef or crew move it on with `orderState`. */
 export const CAFE_ORDER_STATES = ['placed', 'cooking', 'ready', 'served'] as const;
 export const CafeOrderStateSchema = z.enum(CAFE_ORDER_STATES);
@@ -781,9 +793,10 @@ export type CafeOrder = z.infer<typeof CafeOrderSchema>;
  * no head chef; `crew` lists the head chef too, so it holds at most
  * `CAFE_LIMITS.crewMax`.
  *
- * Two fields go to one audience only, and the relay leaves them out of
+ * Three fields go to one audience only, and the relay leaves them out of
  * everyone else's copy: `prompt` (the idle prompt: answer `active` by `until`)
- * to the head chef, and `code` (the crew's P2P room code) to crew members.
+ * and `requests` (who asked to join the crew, for `crew accept`) to the head
+ * chef, and `code` (the crew's P2P room code) to crew members.
  */
 export const WorldCafeServerFrameSchema = z.object({
     t: z.literal('cafe'),
@@ -797,6 +810,7 @@ export const WorldCafeServerFrameSchema = z.object({
     crew: z.array(WorldPeerIdSchema).max(CAFE_LIMITS.crewMax),
     orders: z.array(CafeOrderSchema).max(CAFE_LIMITS.ordersMax),
     prompt: z.object({ until: cafeTime }).optional(),
+    requests: z.array(WorldPeerIdSchema).max(CAFE_LIMITS.waitlistMax).optional(),
     code: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
 });
 export type WorldCafeServerFrame = z.infer<typeof WorldCafeServerFrameSchema>;

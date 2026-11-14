@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    CAFE_DEFAULT_SETTINGS,
     CAFE_LIMITS,
     CAFE_ROOM,
     CAFE_TIMING_MS,
@@ -198,9 +199,24 @@ async function runTests(): Promise<void> {
                 claimUntil: 1_700_000_005_000,
                 offer: { peer: 'p3', until: 1_700_000_015_000 },
                 prompt: { until: 1_700_000_030_000 },
+                requests: ['p6'],
                 code: 'kitchen-a1B2',
             };
             assert.deepEqual(parseWorldServerFrame(JSON.stringify(frame)), frame);
+        });
+
+        await it('parses a vacant café with the default settings', () => {
+            const vacant = {
+                t: 'cafe',
+                status: 'vacant',
+                chef: null,
+                waitlist: [],
+                settings: CAFE_DEFAULT_SETTINGS,
+                crew: [],
+                orders: [],
+            };
+            assert.deepEqual(parseWorldServerFrame(JSON.stringify(vacant)), vacant);
+            assert.equal(CAFE_DEFAULT_SETTINGS.open, 0);
         });
 
         await it('refuses an unknown status', () => {
@@ -224,6 +240,8 @@ async function runTests(): Promise<void> {
             assert.equal(parses({ waitlist: peers(CAFE_LIMITS.waitlistMax + 1) }), false);
             assert.equal(parses({ crew: peers(CAFE_LIMITS.crewMax) }), true);
             assert.equal(parses({ crew: peers(CAFE_LIMITS.crewMax + 1) }), false);
+            assert.equal(parses({ requests: peers(CAFE_LIMITS.waitlistMax) }), true);
+            assert.equal(parses({ requests: peers(CAFE_LIMITS.waitlistMax + 1) }), false);
             assert.equal(parses({ orders: filled(CAFE_LIMITS.ordersMax, order) }), true);
             assert.equal(parses({ orders: filled(CAFE_LIMITS.ordersMax + 1, order) }), false);
             assert.equal(
