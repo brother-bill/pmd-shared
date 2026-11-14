@@ -5,6 +5,9 @@ import {
     WORLD_PROTOCOL_VERSION,
     WORLD_UNKNOWN_BYE_REASON,
     WORLD_UNKNOWN_REFUSE_REASON,
+    WorldClientFrameSchema,
+    WorldServerFrameSchema,
+    parseWorldClientFrame,
     parseWorldServerFrame,
 } from '../src';
 
@@ -121,6 +124,32 @@ async function runTests(): Promise<void> {
         await it('applies the readable tick deltas and skips the rest', () => {
             const frame = { t: 'tick', s: { p1: { x: 1 }, p2: { arr: [1, 2] }, 'bad id!': { x: 2 } } };
             assert.deepEqual(parseWorldServerFrame(JSON.stringify(frame)), { t: 'tick', s: { p1: { x: 1 } } });
+        });
+    });
+
+    await describe('the café frames (#4189)', async () => {
+        const settings = { name: 'Bistro', menu: ['berry-tart'], theme: 'seaside', open: 0 };
+        const cafe = { t: 'cafe', status: 'vacant', chef: null, waitlist: [], settings, crew: [], orders: [] };
+
+        await it('are members of both unions', () => {
+            assert.equal(WorldClientFrameSchema.safeParse({ t: 'cafe', op: 'active' }).success, true);
+            assert.equal(WorldServerFrameSchema.safeParse(cafe).success, true);
+            assert.deepEqual(parseWorldClientFrame(JSON.stringify({ t: 'cafe', op: 'order', dish: 'berry-tart' })), {
+                t: 'cafe',
+                op: 'order',
+                dish: 'berry-tart',
+            });
+            assert.deepEqual(parseWorldServerFrame(JSON.stringify(cafe)), cafe);
+        });
+
+        await it('strip a key a newer relay adds, as every envelope does', () => {
+            assert.deepEqual(parseWorldServerFrame(JSON.stringify({ ...cafe, later: 1 })), cafe);
+        });
+
+        await it('are read strictly: a café frame that does not parse is dropped whole', () => {
+            assert.equal(parseWorldServerFrame(JSON.stringify({ ...cafe, status: 'renovating' })), null);
+            assert.equal(parseWorldServerFrame(JSON.stringify({ ...cafe, crew: ['p1', 'p2', 'p3', 'p4', 'p5'] })), null);
+            assert.equal(parseWorldClientFrame(JSON.stringify({ t: 'cafe', op: 'unknown' })), null);
         });
     });
 }

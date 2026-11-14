@@ -489,12 +489,155 @@ export const WorldReportFrameSchema = z.object({
  */
 export const WORLD_REPORT_WINDOW_MS = 10 * 60_000;
 
+// ── The café (#4189) ─────────────────────────────────────────────────────────
+
+/**
+ * The café (#4189; the head-chef design in pmd-online's café doc): one player
+ * at a time runs the `restaurant` room as its head chef, names it, sets its
+ * menu and theme, takes up to three crew and cooks the orders visitors place.
+ *
+ * Unlike every other frame here, the relay *holds state* for it: who the head
+ * chef is, the waitlist, the settings, the crew and the open orders, and it
+ * runs the timers in `CAFE_TIMING_MS`. It still simulates no cooking: an
+ * order's progress is whatever the head chef or crew say it is (`orderState`),
+ * and the crew cook together over their own P2P room (`code`), not the relay.
+ *
+ * Compatibility, by the rules in the header (no `WORLD_PROTOCOL_VERSION`
+ * bump): the server frame is a new `t`, which an older client's
+ * `parseWorldServerFrame` returns `null` for and so drops. The client frame is
+ * a new `t` too, which a relay older than it strikes as malformed, so — as
+ * with `report` — the client sends café frames only once a relay that reads
+ * them is deployed; an older client simply never sends one.
+ */
+
+/** The one room the café is in. */
+export const CAFE_ROOM = 'restaurant' satisfies WorldRoomKey;
+
+/** Café bounds. The relay refuses past them; the frames below are bounded by them too. */
+export const CAFE_LIMITS = {
+    /** The café's name, in UTF-16 code units. */
+    nameMaxChars: 24,
+    /** Dishes on the menu. */
+    menuMax: 6,
+    /** The crew, the head chef included: the head chef plus 3. */
+    crewMax: 4,
+    /** Players queued to be head chef next. */
+    waitlistMax: 20,
+    /** Open (not yet served) orders across the café. */
+    ordersMax: 12,
+    /** Open orders one visitor may have at once. */
+    ordersPerVisitor: 1,
+} as const;
+
+/** Café timers, in milliseconds. The relay runs every one of them. */
+export const CAFE_TIMING_MS = {
+    /** A vacant café's `claiming` window: who volunteers in it may take it. */
+    claimWindow: 5_000,
+    /** How long the head of the waitlist has to `accept` the café once offered it. */
+    offer: 15_000,
+    /** How long a head chef who dropped keeps the café (`grace`) before it passes on. */
+    disconnectGrace: 20_000,
+    /** A head chef with no activity this long is sent `prompt`. */
+    idle: 120_000,
+    /** How long a prompted head chef has to answer `active` before the café passes on. */
+    idlePrompt: 30_000,
+    /** How long one head chef's tenure lasts. */
+    tenure: 900_000,
+    /** Last orders: how long before the tenure ends it is called (`lastOrdersAt`). */
+    lastOrders: 120_000,
+    /** The relay counts a head chef's activity toward `idle` at most this often. */
+    activityMinInterval: 10_000,
+    /** An order placed while the café has no head chef expires after this long. */
+    cheflessOrderExpiry: 60_000,
+} as const;
+
+/** A dish id on the menu (`berry-tart`), shaped like an accessory id. */
+export const CAFE_DISH_RE = new RegExp(`^${ACCESSORY_ID}$`);
+export const CafeDishIdSchema = z.string().regex(CAFE_DISH_RE);
+
+/** A café theme id (`seaside`), shaped like an accessory id. */
+export const CAFE_THEME_RE = new RegExp(`^${ACCESSORY_ID}$`);
+export const CafeThemeIdSchema = z.string().regex(CAFE_THEME_RE);
+
+/** An order's id, assigned by the relay when the order is placed. */
+export const CafeOrderIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,16}$/);
+
+/**
+ * The café's name: free text every visitor reads, so bounded and on one line
+ * (no control characters). The relay word-filters it as it does a `t` chat
+ * line, and a visitor can `report` it.
+ */
+export const CafeNameSchema = z
+    .string()
+    .min(1)
+    .max(CAFE_LIMITS.nameMaxChars)
+    .regex(/^[^\p{Cc}]+$/u);
+
+/** What the head chef sets: the name, the menu (distinct dishes), the theme, and whether orders are open. */
+export const CafeSettingsSchema = z.object({
+    name: CafeNameSchema,
+    menu: z
+        .array(CafeDishIdSchema)
+        .max(CAFE_LIMITS.menuMax)
+        .refine(menu => new Set(menu).size === menu.length, { message: 'a menu lists each dish once' }),
+    theme: CafeThemeIdSchema,
+    open: presenceBit,
+});
+export type CafeSettings = z.infer<typeof CafeSettingsSchema>;
+
+/** Where an order is. The relay places it; the head chef or crew move it on with `orderState`. */
+export const CAFE_ORDER_STATES = ['placed', 'cooking', 'ready', 'served'] as const;
+export const CafeOrderStateSchema = z.enum(CAFE_ORDER_STATES);
+export type CafeOrderState = z.infer<typeof CafeOrderStateSchema>;
+
+const cafeOp = <Op extends string, Shape extends z.ZodRawShape>(op: Op, shape: Shape) =>
+    z.object({ t: z.literal('cafe'), op: z.literal(op), ...shape });
+
+/**
+ * A café request, `{ t: 'cafe', op, ... }`. Who may send which op is the
+ * relay's rule, not the schema's:
+ *
+ *  - `volunteer` / `withdraw`: offer to run the café (a claim, or a place on
+ *    the waitlist), or take that back.
+ *  - `accept` / `decline`: answer an `offer` of the café.
+ *  - `active`: the head chef answers `prompt`, or is otherwise still there.
+ *  - `settings`: the head chef sets the whole of `CafeSettingsSchema`.
+ *  - `crew`: `request` to join the crew and `leave` it carry no `peer`; the
+ *    head chef's `accept` (of a request) and `remove` name the `peer`.
+ *  - `order` a dish from the menu; `cancel` one's own order.
+ *  - `orderState`: the head chef or crew move an order on.
+ *  - `report` the café's name (`kind: 'name'`), logged as a chat `report` is.
+ *
+ * A relay that does not know an op strikes the frame as malformed, so a new op
+ * follows the same deploy order as the frame itself.
+ */
+export const WorldCafeClientFrameSchema = z.discriminatedUnion('op', [
+    cafeOp('volunteer', {}),
+    cafeOp('withdraw', {}),
+    cafeOp('accept', {}),
+    cafeOp('decline', {}),
+    cafeOp('active', {}),
+    cafeOp('settings', CafeSettingsSchema.shape),
+    cafeOp('crew', {
+        action: z.enum(['request', 'leave', 'accept', 'remove']),
+        peer: WorldPeerIdSchema.optional(),
+    }).refine(crew => (crew.peer !== undefined) === (crew.action === 'accept' || crew.action === 'remove'), {
+        message: 'crew accept and remove name a peer; request and leave do not',
+    }),
+    cafeOp('order', { dish: CafeDishIdSchema }),
+    cafeOp('cancel', { order: CafeOrderIdSchema }),
+    cafeOp('orderState', { order: CafeOrderIdSchema, st: z.enum(['cooking', 'ready', 'served']) }),
+    cafeOp('report', { kind: z.literal('name') }),
+]);
+export type WorldCafeClientFrame = z.infer<typeof WorldCafeClientFrameSchema>;
+
 export const WorldClientFrameSchema = z.discriminatedUnion('t', [
     WorldHelloFrameSchema,
     WorldRoomFrameSchema,
     WorldStateFrameSchema,
     WorldClientMsgFrameSchema,
     WorldReportFrameSchema,
+    WorldCafeClientFrameSchema,
 ]);
 export type WorldClientFrame = z.infer<typeof WorldClientFrameSchema>;
 
@@ -598,6 +741,66 @@ export const WorldByeFrameSchema = z.object({
     reason: WorldByeReasonSchema,
 });
 
+/**
+ * Where the café is in its hand-over (#4189):
+ *
+ *  - `vacant` — no head chef, and nobody waiting;
+ *  - `claiming` — a `CAFE_TIMING_MS.claimWindow` in which a volunteer may take it;
+ *  - `offering` — offered to the head of the waitlist, until `offer.until`;
+ *  - `held` — a head chef is running it;
+ *  - `grace` — the head chef dropped, and has `disconnectGrace` to come back.
+ */
+export const CAFE_STATUSES = ['vacant', 'claiming', 'offering', 'held', 'grace'] as const;
+export const CafeStatusSchema = z.enum(CAFE_STATUSES);
+export type CafeStatus = z.infer<typeof CafeStatusSchema>;
+
+/** A time on the relay's clock, epoch milliseconds. */
+const cafeTime = z.number().int().nonnegative();
+
+/** The head chef: their peer id, when they took the café and, once set, when their tenure and last orders fall. */
+export const CafeHeadChefSchema = z.object({
+    peer: WorldPeerIdSchema,
+    since: cafeTime,
+    tenureEndsAt: cafeTime.optional(),
+    lastOrdersAt: cafeTime.optional(),
+});
+
+/** One open order: its id, the visitor who placed it, the dish and where it is. */
+export const CafeOrderSchema = z.object({
+    id: CafeOrderIdSchema,
+    from: WorldPeerIdSchema,
+    dish: CafeDishIdSchema,
+    st: CafeOrderStateSchema,
+});
+export type CafeOrder = z.infer<typeof CafeOrderSchema>;
+
+/**
+ * The café's state (#4189), to everyone in `CAFE_ROOM`. Every frame carries
+ * the whole of it (it is a few hundred bytes); `full: 1` marks the one sent on
+ * entering the room, the rest follow a change. `chef` is `null` while there is
+ * no head chef; `crew` lists the head chef too, so it holds at most
+ * `CAFE_LIMITS.crewMax`.
+ *
+ * Two fields go to one audience only, and the relay leaves them out of
+ * everyone else's copy: `prompt` (the idle prompt: answer `active` by `until`)
+ * to the head chef, and `code` (the crew's P2P room code) to crew members.
+ */
+export const WorldCafeServerFrameSchema = z.object({
+    t: z.literal('cafe'),
+    full: z.literal(1).optional(),
+    status: CafeStatusSchema,
+    chef: CafeHeadChefSchema.nullable(),
+    claimUntil: cafeTime.optional(),
+    offer: z.object({ peer: WorldPeerIdSchema, until: cafeTime }).optional(),
+    waitlist: z.array(WorldPeerIdSchema).max(CAFE_LIMITS.waitlistMax),
+    settings: CafeSettingsSchema,
+    crew: z.array(WorldPeerIdSchema).max(CAFE_LIMITS.crewMax),
+    orders: z.array(CafeOrderSchema).max(CAFE_LIMITS.ordersMax),
+    prompt: z.object({ until: cafeTime }).optional(),
+    code: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+});
+export type WorldCafeServerFrame = z.infer<typeof WorldCafeServerFrameSchema>;
+
 export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldWelcomeFrameSchema,
     WorldRefuseFrameSchema,
@@ -606,6 +809,7 @@ export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldServerMsgFrameSchema,
     WorldRosterFrameSchema,
     WorldByeFrameSchema,
+    WorldCafeServerFrameSchema,
 ]);
 export type WorldServerFrame = z.infer<typeof WorldServerFrameSchema>;
 
@@ -760,6 +964,10 @@ export const WorldTicketClaimsSchema = z
         // Required: a ticket without one is refused, since it could not be
         // replay-checked.
         jti: z.string().min(8).max(64),
+        // The account's creation time, unix seconds, for the café's rules
+        // (#4189). Optional, so a ticket from an api-time that does not mint
+        // it, and a relay that does not read it, are unaffected.
+        ca: z.number().int().nonnegative().optional(),
     })
     .refine(claims => claims.exp > claims.iat, { message: 'exp must be after iat' });
 export type WorldTicketClaims = z.infer<typeof WorldTicketClaimsSchema>;
