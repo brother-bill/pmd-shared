@@ -546,7 +546,7 @@ export const CAFE_TIMING_MS = {
     lastOrders: 120_000,
     /** The relay counts a head chef's activity toward `idle` at most this often. */
     activityMinInterval: 10_000,
-    /** An order placed while the café has no head chef expires after this long. */
+    /** Every open order is cancelled once the café has had no head chef this long (a handover inside it keeps them). */
     cheflessOrderExpiry: 60_000,
 } as const;
 
