@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PageQuerySchema, pageOf } from './paging';
 import { GameVersionSchema, PATCH_NOTE_ERRORS, PatchNoteTagSchema } from './patch-notes';
+import { WikiVoteTallySchema } from './wiki-votes';
 
 /**
  * Wiki comments (owner, 2026-09-21: "I want players who are logged into their
@@ -228,6 +229,12 @@ export const WikiCommentSchema = z.object({
      * The pattern is enforced once, on the way in.
      */
     gameVersion: z.string().max(32).nullable().optional(),
+    /**
+     * Thumbs up/down on this comment, per viewer (`mine`) — see
+     * `wiki-votes.ts`. Optional so a server or client older than votes still
+     * parses; absent means "no tally to show", not zero.
+     */
+    votes: WikiVoteTallySchema.optional(),
 });
 export type WikiComment = z.infer<typeof WikiCommentSchema>;
 

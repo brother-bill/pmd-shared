@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PageQuerySchema, pageOf } from './paging';
+import { WikiVoteTallySchema } from './wiki-votes';
 
 /**
  * Patch notes (owner, 2026-09-23).
@@ -110,6 +111,12 @@ export const PatchNoteSchema = z.object({
     publishedAt: z.string(),
     /** Always false: prereleases are never mirrored. See the file header. */
     isPrerelease: z.literal(false),
+    /**
+     * Thumbs up/down on this note, per viewer (`mine`) — see `wiki-votes.ts`.
+     * Optional so a server or client older than votes still parses; absent
+     * means "no tally to show", not zero.
+     */
+    votes: WikiVoteTallySchema.optional(),
 });
 export type PatchNote = z.infer<typeof PatchNoteSchema>;
 

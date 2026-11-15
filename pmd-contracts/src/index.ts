@@ -409,6 +409,22 @@ export type {
     WikiCommentPageQuery,
 } from './wiki';
 
+// Wiki votes (owner playtest 2026-11-15): thumbs up/down on wiki comments and
+// patch notes. Routes and semantics are in the file header.
+export {
+    CastWikiVoteSchema,
+    WIKI_VOTE_ERRORS,
+    WIKI_VOTE_ERROR_CODES,
+    WikiVoteTallySchema,
+    WikiVoteValueSchema,
+} from './wiki-votes';
+export type {
+    CastWikiVoteRequest,
+    WikiVoteErrorCode,
+    WikiVoteTally,
+    WikiVoteValue,
+} from './wiki-votes';
+
 // Patch notes (owner 2026-09-23): a public mirror of the pmd-online repo's
 // GitHub Releases, plus the game-version string a wiki comment remembers.
 export {
