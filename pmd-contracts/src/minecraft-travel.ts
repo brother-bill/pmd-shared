@@ -132,12 +132,12 @@ export const MinecraftTravellerStateSchema = z.enum(['arrived', 'on-the-way', 'i
 export type MinecraftTravellerState = z.infer<typeof MinecraftTravellerStateSchema>;
 
 export const MinecraftTravellerSchema = z.object({
-    registerId: z.string().uuid(),
+    registerId: z.uuid(),
     /**
      * The open transfer: the deposit to bring while `arrived`, the delivery to
      * cancel while `on-the-way`; null while `in-minecraft`.
      */
-    transferId: z.string().uuid().nullable(),
+    transferId: z.uuid().nullable(),
     state: MinecraftTravellerStateSchema,
     species: z.string(),
     dexNo: z.number().int().min(0).max(1025),

@@ -65,7 +65,7 @@ export const BrobotActiveGameSchema = z.enum(['brobot', 'pmd']);
  * (nature, ability, item, battle record, the verbatim moveset).
  */
 export const BrobotPokemonSchema = z.object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     /** `@pkmn` species id, e.g. `charizard`. */
     nameId: z.string(),
     dexNum: z.number().int().min(0),
@@ -87,7 +87,7 @@ export const BrobotPokemonSchema = z.object({
     draws: z.number().int().nonnegative(),
     activeGame: BrobotActiveGameSchema,
     /** The register row id it travelled as; kept after return for the next trip. */
-    pmdRegisterId: z.string().uuid().nullable(),
+    pmdRegisterId: z.uuid().nullable(),
     /** brobot's level when it last departed; null while it has never left. */
     levelAtDeparture: z.number().int().nullable(),
     createdDate: z.string(),
@@ -115,8 +115,8 @@ export const BrobotPokemonListResponseSchema = z.object({
  */
 export const BrobotDepartRequestSchema = z.object({
     twitchId: z.string().min(1),
-    pmdRegisterId: z.string().uuid(),
-    nonce: z.string().uuid(),
+    pmdRegisterId: z.uuid(),
+    nonce: z.uuid(),
 });
 export type BrobotDepartRequest = z.infer<typeof BrobotDepartRequestSchema>;
 
@@ -137,7 +137,7 @@ export type BrobotDepartRequest = z.infer<typeof BrobotDepartRequestSchema>;
  */
 export const BrobotReturnRequestSchema = z.object({
     twitchId: z.string().min(1),
-    pmdRegisterId: z.string().uuid(),
+    pmdRegisterId: z.uuid(),
     /**
      * PMD's level for it — the client's last synced mirror. Capped at PMD's
      * 100 on this wire because brobot's body schema caps it there; the travel
@@ -164,7 +164,7 @@ export const BrobotReturnRequestSchema = z.object({
      * row then keeps its own, including any PMD does not implement.
      */
     moves: z.array(z.string().regex(/^[a-z0-9]+$/).max(40)).min(1).max(4).optional(),
-    nonce: z.string().uuid(),
+    nonce: z.uuid(),
 });
 export type BrobotReturnRequest = z.infer<typeof BrobotReturnRequestSchema>;
 
@@ -206,7 +206,7 @@ export const TransferBlockedReasonSchema = z.enum([
 export type TransferBlockedReason = z.infer<typeof TransferBlockedReasonSchema>;
 
 export const TravellingPokemonSchema = z.object({
-    brobotId: z.string().uuid(),
+    brobotId: z.uuid(),
     species: z.string(),
     dexNo: z.number().int().min(0),
     shiny: z.boolean(),

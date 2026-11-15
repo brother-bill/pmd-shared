@@ -130,7 +130,7 @@ function fewEnoughKeys(value: Record<string, unknown>): boolean {
  * schema failure without matching on English.
  */
 function overLimit(message: string) {
-    return { message, params: { saveLimit: true } };
+    return { error: message, params: { saveLimit: true } };
 }
 
 const tooManyKeys = overLimit(`At most ${SAVE_LIMITS.recordEntriesMax} entries`);
@@ -160,14 +160,14 @@ const StoryRecordShape = {
  * (pmd-online `database.service.ts`): completed beats, recorded choices and
  * scenes first seen in a friend's game.
  *
- * `.passthrough()` is deliberate: doc 20/21 add `standing`, `tokens` and
+ * `z.looseObject` is deliberate: doc 20/21 add `standing`, `tokens` and
  * `keys` to this record later, and the server stores the blob opaquely. Keys
  * it has never heard of must survive the round-trip rather than be stripped —
  * otherwise every client-only story field needs a server redeploy first, which
  * is the exact failure M-A exists to fix.
  *
  * The cast keeps that runtime behaviour while typing the record as just its
- * named fields. `.passthrough()` otherwise infers an `[x: string]: unknown`
+ * named fields. `z.looseObject` otherwise infers an `[x: string]: unknown`
  * index signature, and a TypeScript *interface* is never assignable to one —
  * so every consumer declaring this record as an interface (which the client
  * did, and any client older than this contract still does) would stop
@@ -176,8 +176,7 @@ const StoryRecordShape = {
  * `record.beats`-style typos an error.
  */
 export const PmdStoryRecordSchema = z
-    .object(StoryRecordShape)
-    .passthrough() as unknown as z.ZodObject<typeof StoryRecordShape>;
+    .looseObject(StoryRecordShape) as unknown as z.ZodObject<typeof StoryRecordShape>;
 
 export const PmdProfileSchema = z.object({
     id: IdSchema,
@@ -191,7 +190,7 @@ export const PmdProfileSchema = z.object({
     storyFlags: boundedRecord(z.boolean()),
     /**
      * Structured story state (doc 14 §8) — absent = nothing seen. Added in v2.
-     * Bounded as a whole, because `.passthrough()` keys are bounded by nothing else.
+     * Bounded as a whole, because `z.looseObject` keys are bounded by nothing else.
      */
     story: PmdStoryRecordSchema.refine(
         fitsIn(SAVE_LIMITS.storyBytes),

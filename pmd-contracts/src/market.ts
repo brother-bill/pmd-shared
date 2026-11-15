@@ -383,7 +383,7 @@ export const CreateListingSchema = z
         itemId: z.string().max(64).optional(),
         qty: z.number().int().min(1).max(MARKET_CONFIG.maxListingQty).optional(),
         /** kind = pokemon: a register row uuid the caller holds in the vault. */
-        pokemonId: z.string().uuid().optional(),
+        pokemonId: z.uuid().optional(),
         priceEach: z.number().int().min(1).max(MARKET_CONFIG.maxPrice),
     })
     .refine(
@@ -391,12 +391,12 @@ export const CreateListingSchema = z
             input.kind === 'item'
                 ? typeof input.itemId === 'string' && input.pokemonId === undefined
                 : typeof input.pokemonId === 'string' && input.itemId === undefined,
-        { message: 'item listings name an itemId; pokemon listings name a pokemonId' },
+        { error: 'item listings name an itemId; pokemon listings name a pokemonId' },
     )
     // A Pokémon is one Pokémon. Saying so in the schema means the service
     // never has to decide what `qty: 4` on a unique row would mean.
     .refine(input => input.kind !== 'pokemon' || (input.qty ?? 1) === 1, {
-        message: 'a pokemon listing is exactly one pokemon',
+        error: 'a pokemon listing is exactly one pokemon',
     });
 
 export type CreateListingRequest = z.infer<typeof CreateListingSchema>;
@@ -417,7 +417,7 @@ export const ParcelSideSchema = z.object({
         )
         .max(8)
         .default([]),
-    pokemonIds: z.array(z.string().uuid()).max(4).default([]),
+    pokemonIds: z.array(z.uuid()).max(4).default([]),
     poke: z.number().int().min(0).max(MARKET_CONFIG.maxPrice).default(0),
 });
 
@@ -489,14 +489,14 @@ export const WithdrawSchema = z
         kind: z.enum(['item', 'pokemon', 'poke']),
         itemId: z.string().max(64).optional(),
         qty: z.number().int().min(1).max(MARKET_CONFIG.maxListingQty).optional(),
-        pokemonId: z.string().uuid().optional(),
+        pokemonId: z.uuid().optional(),
         poke: z.number().int().min(1).max(MARKET_CONFIG.maxPrice).optional(),
     })
     .refine(input => {
         if (input.kind === 'item') return typeof input.itemId === 'string' && !!input.qty;
         if (input.kind === 'pokemon') return typeof input.pokemonId === 'string';
         return typeof input.poke === 'number';
-    }, { message: 'withdraw names exactly the fields its kind needs' });
+    }, { error: 'withdraw names exactly the fields its kind needs' });
 
 export const WithdrawalPayloadSchema = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('item'), itemId: z.string(), qty: z.number().int().positive() }),

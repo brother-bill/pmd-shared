@@ -389,7 +389,7 @@ export const WorldActionNameSchema = z
     .string()
     .regex(/^[A-Za-z][A-Za-z0-9]*$/)
     .refine(name => utf8(name).length <= WORLD_ACTION_NAME_MAX_BYTES, {
-        message: `action names are at most ${WORLD_ACTION_NAME_MAX_BYTES} bytes`,
+        error: `action names are at most ${WORLD_ACTION_NAME_MAX_BYTES} bytes`,
     });
 
 /** A connection's peer id, assigned by the server in `welcome`. Never an account id (doc 50 §8). */
@@ -409,7 +409,7 @@ export const WorldPayloadSchema = z
         z.union([z.string().max(WORLD_PAYLOAD_LIMITS.maxStringChars), z.number()]),
     )
     .refine(d => Object.keys(d).length <= WORLD_PAYLOAD_LIMITS.maxKeys, {
-        message: `a payload has at most ${WORLD_PAYLOAD_LIMITS.maxKeys} keys`,
+        error: `a payload has at most ${WORLD_PAYLOAD_LIMITS.maxKeys} keys`,
     });
 export type WorldPayload = z.infer<typeof WorldPayloadSchema>;
 
@@ -431,7 +431,7 @@ export const WorldHelloFrameSchema = z
         build: z.string().min(1).max(64),
     })
     .refine(hello => (hello.ticket === undefined) !== (hello.resume === undefined), {
-        message: 'hello carries exactly one of ticket or resume',
+        error: 'hello carries exactly one of ticket or resume',
     });
 
 /**
@@ -578,7 +578,7 @@ export const CafeSettingsSchema = z.object({
     menu: z
         .array(CafeDishIdSchema)
         .max(CAFE_LIMITS.menuMax)
-        .refine(menu => new Set(menu).size === menu.length, { message: 'a menu lists each dish once' }),
+        .refine(menu => new Set(menu).size === menu.length, { error: 'a menu lists each dish once' }),
     theme: CafeThemeIdSchema,
     open: presenceBit,
 });
@@ -633,7 +633,7 @@ export const WorldCafeClientFrameSchema = z.discriminatedUnion('op', [
         action: z.enum(['request', 'leave', 'accept', 'remove']),
         peer: WorldPeerIdSchema.optional(),
     }).refine(crew => (crew.peer !== undefined) === (crew.action === 'accept' || crew.action === 'remove'), {
-        message: 'crew accept and remove name a peer; request and leave do not',
+        error: 'crew accept and remove name a peer; request and leave do not',
     }),
     cafeOp('order', { dish: CafeDishIdSchema }),
     cafeOp('cancel', { order: CafeOrderIdSchema }),
@@ -700,7 +700,7 @@ export const WorldTickFrameSchema = z.object({
     s: z
         .record(WorldPeerIdSchema, WorldPayloadSchema)
         .refine(s => Object.keys(s).length <= WORLD_CAPACITY_MAX, {
-            message: `a tick names at most ${WORLD_CAPACITY_MAX} peers`,
+            error: `a tick names at most ${WORLD_CAPACITY_MAX} peers`,
         }),
 });
 
@@ -982,7 +982,7 @@ export const WorldTicketClaimsSchema = z
         // it, and a relay that does not read it, are unaffected.
         ca: z.number().int().nonnegative().optional(),
     })
-    .refine(claims => claims.exp > claims.iat, { message: 'exp must be after iat' });
+    .refine(claims => claims.exp > claims.iat, { error: 'exp must be after iat' });
 export type WorldTicketClaims = z.infer<typeof WorldTicketClaimsSchema>;
 
 /** One row of the public `GET /worlds` (doc 50 §4): "Zosma 23/50". */

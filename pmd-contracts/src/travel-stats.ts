@@ -29,7 +29,7 @@ export const IvSpreadSchema = spread(STAT_LIMITS.ivMax);
 
 export const EvSpreadSchema = spread(STAT_LIMITS.evMax).refine(
     evs => STAT_KEYS.reduce((total, key) => total + evs[key], 0) <= STAT_LIMITS.evTotalMax,
-    { message: `EVs total at most ${STAT_LIMITS.evTotalMax}` },
+    { error: `EVs total at most ${STAT_LIMITS.evTotalMax}` },
 );
 
 /** Zero in every stat: a first visit's EVs. */

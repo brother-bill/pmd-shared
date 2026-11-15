@@ -147,7 +147,7 @@ export const WikiCommentBodySchema = z
     .trim()
     .min(1)
     .max(WIKI_COMMENT_LIMITS.bodyMax)
-    .refine(body => !HTML_TAG.test(body), { message: WIKI_COMMENT_ERRORS.html });
+    .refine(body => !HTML_TAG.test(body), { error: WIKI_COMMENT_ERRORS.html });
 
 /**
  * Which wiki page a thread belongs to.
@@ -280,7 +280,7 @@ export type WikiCommentPage = z.infer<typeof WikiCommentPageSchema>;
  */
 export const PostWikiCommentSchema = z.object({
     topicId: WikiTopicIdSchema.optional(),
-    parentId: z.string().uuid().optional(),
+    parentId: z.uuid().optional(),
     body: WikiCommentBodySchema,
     /**
      * The build the player is running — validated, stored verbatim, used for

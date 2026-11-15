@@ -90,7 +90,7 @@ export const GameVersionSchema = z
     .string()
     .max(32)
     .regex(/^(?:\d{4}\.\d{2}\.\d{2}\+[0-9a-fA-F]{7}|dev)$/, {
-        message: 'game_version_invalid',
+        error: 'game_version_invalid',
     });
 
 // ── wire shapes ─────────────────────────────────────────────────────────────

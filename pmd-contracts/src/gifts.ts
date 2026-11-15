@@ -63,7 +63,7 @@ export const GiftReplyBodySchema = z
     .trim()
     .min(1)
     .max(GIFT_LIMITS.replyMax)
-    .refine(text => !HTML_TAG.test(text), { message: 'A reply is plain text: no HTML tags' });
+    .refine(text => !HTML_TAG.test(text), { error: 'A reply is plain text: no HTML tags' });
 
 /** The reply a player wrote back, once; null until they do. */
 export const GiftReplySchema = z.object({
@@ -102,7 +102,7 @@ export const GiftPokemonSpecSchema = z.object({
 export type GiftPokemonSpec = z.infer<typeof GiftPokemonSpecSchema>;
 
 export const PlayerGiftSchema = z.object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     status: GiftStatusSchema,
     /**
      * What the gift is; null = a message-only gift (parent #3380), which

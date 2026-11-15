@@ -182,13 +182,12 @@ export const HomePlacementSchema = z.object({
      * drawn. This is the wire bound; that is the meaning.
      */
     state: z
-        .object({
+        .strictObject({
             genes: z.string().max(8),
             stage: z.string().max(16),
             wateredDay: z.string().max(10).optional(),
             birthDay: z.string().max(10).optional(),
         })
-        .strict()
         .optional(),
 });
 
@@ -283,9 +282,9 @@ const VisitorPmdHomeSchema = z.object({
     rooms: z.array(VisitorRoomSchema).min(1).max(3),
     // Forbidden rather than ignored: no mixed legacy/visitor room assignment.
     placed: z.never().optional(),
-    residents: z.array(z.object({
+    residents: z.array(z.strictObject({
         species: z.string().min(1).max(32), shiny: z.boolean(),
-    }).strict()).max(HOME_LIMITS.maxResidents),
+    })).max(HOME_LIMITS.maxResidents),
     teamName: z.string().max(32),
     leaderSpecies: z.string().max(32),
     badge: z.string().max(16),
@@ -445,7 +444,7 @@ export type FriendPlot = z.infer<typeof FriendPlotSchema>;
 export const FriendPlotsResponseSchema = z.object({
     plots: z.array(FriendPlotSchema).length(FRIEND_PLOT_CONFIG.maxPlotsPerHome)
         .refine(plots => new Set(plots.map(plot => plot.slot)).size === plots.length, {
-            message: 'each friend-plot slot appears exactly once',
+            error: 'each friend-plot slot appears exactly once',
         }),
     viewer: z.object({
         isFriend: z.boolean(),
