@@ -118,6 +118,15 @@ export const RescueThanksReceiptResponseSchema = z.object({
 });
 export type RescueThanksReceiptResponse = z.infer<typeof RescueThanksReceiptResponseSchema>;
 
+/**
+ * The journal's bounds. It lives in the save, so every string in it is
+ * bounded as the save's are (`SAVE_LIMITS` in save-schema.ts, which imports
+ * this file and so cannot be imported here): a row id at `idMax` (128), a
+ * name at `nameMax` (64; a pseudonym is at most 27), a team name at
+ * `teamNameMax` (80, what `PostRescueRequestSchema` accepts).
+ */
+const JOURNAL_LIMITS = { idMax: 128, nameMax: 64, teamNameMax: 80 } as const;
+
 const journalCommon = {
     jobId: z.number().int().positive(),
     gift: RescueThanksGiftSchema,
@@ -127,15 +136,15 @@ const journalCommon = {
 
 /** Exact owned stack saved before a one-item debit. Any other quantity fails closed. */
 const itemDebitSchema = z.strictObject({
-    bagRowId: z.string().min(1),
+    bagRowId: z.string().min(1).max(JOURNAL_LIMITS.idMax),
     beforeQty: z.number().int().nonnegative(),
     afterQty: z.number().int().nonnegative(),
 }).refine(row => row.beforeQty === row.afterQty + 1, 'An item gift debits exactly one item');
 
 const itemDeliverySchema = z.strictObject({
-    grantId: z.string().min(1),
+    grantId: z.string().min(1).max(JOURNAL_LIMITS.idMax),
     destination: z.enum(['bag', 'storage']),
-    rowId: z.string().min(1),
+    rowId: z.string().min(1).max(JOURNAL_LIMITS.idMax),
     beforeQty: z.number().int().nonnegative(),
     afterQty: z.number().int().nonnegative(),
 }).refine(row => row.afterQty === row.beforeQty + 1, 'An item gift delivers exactly one item');
@@ -159,8 +168,8 @@ export const RescueThanksJournalEntrySchema = z.discriminatedUnion('direction', 
         ...journalCommon,
         direction: z.literal('receive'),
         thanksId: z.number().int().positive(),
-        fromName: z.string(),
-        teamName: z.string(),
+        fromName: z.string().max(JOURNAL_LIMITS.nameMax),
+        teamName: z.string().max(JOURNAL_LIMITS.teamNameMax),
         phase: z.enum(['queued', 'delivering', 'applied', 'collected']),
         itemDelivery: itemDeliverySchema.optional(),
     }),

@@ -353,6 +353,21 @@ export const MinecraftFreshApplySchema = z.strictObject({
 });
 export type MinecraftFreshApply = z.infer<typeof MinecraftFreshApplySchema>;
 
+/**
+ * A field that is always null in one branch of a union and carries a value in
+ * the other: the other branch's schema, nullable, refined to null. It
+ * validates exactly as `z.null()` would, but is published as a nullable field
+ * (`type: [string, null]`, or a nullable reference) rather than a bare
+ * `type: null`, which client generators cannot always name (typescript-angular
+ * 7.18 imports a `Null` model nobody generates).
+ *
+ * Typed as what the refinement guarantees, a schema that accepts and yields
+ * only `null`, so `z.infer` is `null` exactly as with `z.null()` and a
+ * consumer still narrows the union on the field (`Extract<…, { base: null }>`).
+ */
+const nullInThisBranch = <T extends z.ZodType>(other: T): z.ZodType<null, null> =>
+    other.nullable().refine(value => value === null, { message: 'Must be null in this branch' }) as unknown as z.ZodType<null, null>;
+
 const deliveryIds = {
     transferId: UuidSchema,
     playerUuid: UuidSchema,
@@ -361,7 +376,7 @@ const deliveryIds = {
 };
 
 export const MinecraftDeliverySchema = z.union([
-    z.object({ ...deliveryIds, base: z.null(), apply: MinecraftFreshApplySchema }),
+    z.object({ ...deliveryIds, base: nullInThisBranch(MinecraftNativeSchema), apply: MinecraftFreshApplySchema }),
     z.object({ ...deliveryIds, base: MinecraftNativeSchema, apply: MinecraftDeliveryApplySchema }),
 ]);
 export type MinecraftDelivery = z.infer<typeof MinecraftDeliverySchema>;
@@ -400,14 +415,14 @@ export const MinecraftConfirmDeliveryRequestSchema = z.discriminatedUnion('outco
     z.object({
         transferId: UuidSchema,
         outcome: z.literal('delivered'),
-        reason: z.null(),
+        reason: nullInThisBranch(MinecraftDeliveryRefusalSchema),
         cobblemonUuid: UuidSchema,
     }),
     z.object({
         transferId: UuidSchema,
         outcome: z.literal('refused'),
         reason: MinecraftDeliveryRefusalSchema,
-        cobblemonUuid: z.null(),
+        cobblemonUuid: nullInThisBranch(UuidSchema),
     }),
 ]);
 export type MinecraftConfirmDeliveryRequest = z.infer<typeof MinecraftConfirmDeliveryRequestSchema>;
@@ -496,13 +511,19 @@ export interface MinecraftTravelSigningFields {
     bodySha256: string;
 }
 
-const SIGNING_PATTERNS: Record<Exclude<keyof MinecraftTravelSigningFields, 'path'>, RegExp> = {
+/**
+ * The format of each signed field, which is its header's format too: the
+ * route definitions in libs/contracts publish these exact patterns.
+ */
+export const MINECRAFT_TRAVEL_SIGNING_PATTERNS: Readonly<Record<Exclude<keyof MinecraftTravelSigningFields, 'path'>, RegExp>> = {
     serverId: /^[a-z0-9][a-z0-9_-]{0,62}$/,
     keyId: /^[A-Za-z0-9_-]{1,64}$/,
     timestamp: /^[1-9][0-9]{9}$/,
     nonce: UUID,
     bodySha256: /^[0-9a-f]{64}$/,
 };
+
+const SIGNING_PATTERNS = MINECRAFT_TRAVEL_SIGNING_PATTERNS;
 
 const SIGNED_PATHS: ReadonlySet<string> = new Set(Object.values(MINECRAFT_TRAVEL_PATHS));
 

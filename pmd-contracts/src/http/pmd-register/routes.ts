@@ -1,0 +1,370 @@
+/**
+ * The guild register and wild-recruit acquisition (api-time): the register
+ * routes of `PmdController` (`/pmd/registry*`, `POST /pmd/raid/claim`) and
+ * all of `PmdAcquisitionController` (`/pmd/registry/acquisition/*`).
+ */
+import { defineRoute, doc } from '@singularity/http-contract';
+import {
+    AcquisitionRunGrantSchema,
+    AcquisitionSlotGrantSchema,
+    AttestationRequestSchema,
+    AttestationResponseSchema,
+    ClaimRaidRequestSchema,
+    MintPartnerRequestSchema,
+    MintResponseSchema,
+    MintStarterRequestSchema,
+    OpenAcquisitionRunRequestSchema,
+    RedeemAcquisitionRequestSchema,
+    RegisterOriginSchema,
+    RegisterStatusSchema,
+    ReleaseResponseSchema,
+    ReserveAcquisitionSlotRequestSchema,
+} from '@singularity/pmd-contracts';
+import { z } from 'zod';
+import { PmdErrorResponse, idempotencyKeyHeader, pageQuery, session, signedIn, throttled, uuidParam } from '../pmd-common/schemas';
+import { PmdRegistryPage } from './schemas';
+
+export const pmdListRegistry = defineRoute({
+    operationId: 'pmdListRegistry',
+    method: 'get',
+    path: '/pmd/registry',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'One page of your registered Pokémon, newest first',
+    description: doc`
+        The signed-in player's register rows, keyset-paged newest first, so
+        a row minted or released while the pages are read is neither skipped
+        nor repeated. \`status\` and \`origin\` narrow the page; without them
+        every row is listed, released and transferred ones included.
+    `,
+    query: z.object({
+        ...pageQuery(),
+        status: RegisterStatusSchema.optional().meta({ description: 'Only rows in this status; absent lists every status.' }),
+        origin: RegisterOriginSchema.optional().meta({ description: 'Only rows minted by this path; absent lists every origin.' }),
+    }),
+    responses: {
+        200: { description: 'The page, and the cursor to the next one', body: PmdRegistryPage },
+        400: { description: 'A query value out of bounds, or a `cursor` this endpoint did not issue', body: PmdErrorResponse },
+        ...signedIn,
+        ...throttled('registry-read'),
+    },
+});
+
+export const pmdGetAttestation = defineRoute({
+    operationId: 'pmdGetAttestation',
+    method: 'get',
+    path: '/pmd/registry/attestation',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Signed, 24h statement of your roster for a battle peer',
+    description: doc`
+        A signed statement of what the player holds, for the peer on the
+        other side of a battle to verify with the register's public key
+        (\`PMD_REGISTRY_PUBLIC_KEY\`). It lists the active, roster-held rows
+        only: a Pokémon in the vault is not in the party about to battle, and
+        one on the market is not the player's to bring. Team name and rank
+        tier come off the synced save; a player who never synced attests with
+        an empty team name and tier 1. A row never synced attests at level 1
+        with no moves and a null \`mirrorHash\`.
+
+        \`payload\` is the base64 of the signed bytes (so nothing on the way
+        can re-serialise them) and \`sig\` the base64 Ed25519 signature over
+        them; it expires 24 hours after \`issuedAt\`. This GET signs no
+        \`holder\`, so its bytes are what they always were; the POST binds a
+        device key.
+    `,
+    responses: {
+        200: { description: 'The signed statement', body: AttestationResponseSchema },
+        ...signedIn,
+        ...throttled('registry-read'),
+    },
+});
+
+export const pmdCreateHolderAttestation = defineRoute({
+    operationId: 'pmdCreateHolderAttestation',
+    method: 'post',
+    path: '/pmd/registry/attestation',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Signed, 24h roster statement bound to a device key',
+    description: doc`
+        The same statement as \`GET /pmd/registry/attestation\`, with the
+        device's Ed25519 public key signed in as \`holder\`: what a Dojo seat
+        binds to. It says that whoever held this account's login at
+        \`issuedAt\` registered that key, nothing more. Nothing is stored; the
+        signature is the record. Same \`registry-read\` limit as the GET.
+
+        \`holderKey\` must be the canonical base64 of the raw 32-byte public
+        key and a point on the curve; anything else (base64url, an SPKI DER,
+        32 bytes that are no point) is refused 400 with \`code\`
+        \`register.attestation.bad-holder-key\`.
+    `,
+    body: AttestationRequestSchema,
+    responses: {
+        200: { description: 'The signed statement, `holder` included', body: AttestationResponseSchema },
+        400: { description: 'No `holderKey` string, or `register.attestation.bad-holder-key` (in `code`): not a raw Ed25519 public key', body: PmdErrorResponse },
+        ...signedIn,
+        ...throttled('registry-read'),
+    },
+});
+
+export const pmdMintStarter = defineRoute({
+    operationId: 'pmdMintStarter',
+    method: 'post',
+    path: '/pmd/registry/starter',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Register the personality-quiz starter (one per nature)',
+    description: doc`
+        Mints the quiz starter into the roster as a server-minted Pokémon
+        (\`origin\` \`starter\`, never shiny). The quiz runs offline, so the
+        server checks only that the answer is possible: \`nature\` is one of
+        the sixteen quiz natures and \`species\` one of that nature's two
+        (\`NATURE_STARTERS\`); anything else is a 400.
+
+        One row per nature per save slot (\`slot\` absent is 1, and another
+        slot mints its own row), so sixteen per slot at most. Idempotent: a
+        second call for a nature and slot already minted answers with that
+        row and \`alreadyMinted: true\`, whichever of the pair it names, and
+        so does the loser of two racing calls.
+    `,
+    body: MintStarterRequestSchema,
+    responses: {
+        201: { description: 'The register row; `alreadyMinted` tells a replay from the first mint', body: MintResponseSchema },
+        400: { description: 'Not a valid body, or `species` is not a starter the `nature` can be assigned', body: PmdErrorResponse },
+        ...signedIn,
+        ...throttled('registry-write'),
+    },
+});
+
+export const pmdMintPartner = defineRoute({
+    operationId: 'pmdMintPartner',
+    method: 'post',
+    path: '/pmd/registry/partner',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Register the one-time partner pick (exactly one per account)',
+    description: doc`
+        Mints the one-time partner pick into the roster (\`origin\`
+        \`partner\`, never shiny). \`species\` must be on the partner
+        shortlist (\`PARTNER_CANDIDATES\`); anything else is a 400.
+
+        Exactly one partner per save slot, forever (\`slot\` absent is 1;
+        another slot's partner is a row of its own). A second call in a slot
+        answers with the partner already minted there and
+        \`alreadyMinted: true\`, whatever species it names.
+    `,
+    body: MintPartnerRequestSchema,
+    responses: {
+        201: { description: 'The register row; `alreadyMinted` tells a replay from the first mint', body: MintResponseSchema },
+        400: { description: 'Not a valid body, or `species` is not on the partner shortlist', body: PmdErrorResponse },
+        ...signedIn,
+        ...throttled('registry-write'),
+    },
+});
+
+export const pmdClaimRaid = defineRoute({
+    operationId: 'pmdClaimRaid',
+    method: 'post',
+    path: '/pmd/raid/claim',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Take home the live week\'s raid legendary (one per week)',
+    description: doc`
+        Mints the week's raid legendary into the roster (\`origin\` \`raid\`).
+        The species is read off the shared raid schedule, never reported, and
+        the shiny roll is the server's (\`REGISTER_CONFIG.raidShinyChance\`).
+
+        Only the live game week may be claimed: any other \`weekKey\`, past
+        weeks included, is a 400, so a new account cannot walk back through
+        the rotation. One claim per week: a replay answers with the same row
+        and \`alreadyMinted: true\`. The claim is recorded apart from the
+        Pokémon, so releasing the legendary does not hand the week back. A
+        first claim also credits the week's raid share of vault Poké.
+    `,
+    body: ClaimRaidRequestSchema,
+    responses: {
+        201: { description: 'The register row; `alreadyMinted` tells a replay from the first claim', body: MintResponseSchema },
+        400: { description: 'Not a valid body, or `weekKey` is not the live raid week', body: PmdErrorResponse },
+        ...signedIn,
+        ...throttled('registry-write'),
+    },
+});
+
+export const pmdReleasePokemon = defineRoute({
+    operationId: 'pmdReleasePokemon',
+    method: 'post',
+    path: '/pmd/registry/{id}/release',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Set a registered Pokémon free — final, and idempotent',
+    description: doc`
+        Releases one of the caller's register rows to make space under the
+        roster cap. Final: \`released\` is terminal, and the register keeps
+        the row so the history of what was minted stays complete. Idempotent:
+        releasing a row already released answers with it and
+        \`alreadyReleased: true\`.
+
+        Refused 409, with nothing changed, for a row that is not active (a
+        \`transferred\` one), one the market or the post office holds
+        (\`holder\` \`listing\` or \`parcel\`: withdraw it first), one in
+        Minecraft (bring it back first), and one that came from brobot (send
+        it back instead).
+    `,
+    params: z.object({
+        id: uuidParam('The register row\'s id.'),
+    }),
+    responses: {
+        201: { description: 'The row, now released; `alreadyReleased` tells a replay from the first call', body: ReleaseResponseSchema },
+        400: { description: '`id` is not a uuid', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: 'No such Pokémon in the caller\'s register', body: PmdErrorResponse },
+        409: { description: 'Not active, held by the market or post office, in Minecraft, or from brobot; nothing changed', body: PmdErrorResponse },
+        ...throttled('registry-release'),
+    },
+});
+
+export const pmdOpenAcquisitionRun = defineRoute({
+    operationId: 'pmdOpenAcquisitionRun',
+    method: 'post',
+    path: '/pmd/registry/acquisition/runs',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Open an acquisition run for a catalog dungeon',
+    description: doc`
+        Step 1 of wild-recruit acquisition (protocol v1): a run grant for one
+        dungeon of the acquisition catalog, with the window
+        (\`slotsUntil\`, \`ACQUISITION_CONFIG.runWindowMs\` after the server's
+        receipt) in which its slots may be reserved. Signed in only: a
+        guest's recruits stay local and unsealed.
+
+        A retry under the same \`Idempotency-Key\` returns the run it opened,
+        even after a deploy moved the catalog, and never opens a second; the
+        same key with a different body is a 422 \`idempotency-mismatch\`.
+
+        Every refusal is a keyed \`acquisition.*\` code (\`ACQUISITION_ERRORS\`)
+        as the \`message\`, which the client treats as a missed slot: 400
+        \`acquisition.protocol-unsupported\`, \`acquisition.catalog-mismatch\`
+        (not exactly the server's catalog) or \`acquisition.dungeon-unknown\`;
+        409 \`acquisition.run-day-cap\` past
+        \`ACQUISITION_CONFIG.runGrantsPerDay\` run grants this game day.
+    `,
+    headers: idempotencyKeyHeader(),
+    body: OpenAcquisitionRunRequestSchema,
+    responses: {
+        201: { description: 'The run grant (or, on a retry, the one already opened under the key)', body: AcquisitionRunGrantSchema },
+        400: { description: doc`
+            Not a valid body; no \`Idempotency-Key\` uuid
+            (\`idempotency-required\`); \`acquisition.protocol-unsupported\`,
+            \`acquisition.catalog-mismatch\` or \`acquisition.dungeon-unknown\`
+        `, body: PmdErrorResponse },
+        ...signedIn,
+        409: { description: '`acquisition.run-day-cap`: the game day\'s run grants are spent', body: PmdErrorResponse },
+        422: { description: '`idempotency-mismatch`: the key was used for a different request', body: PmdErrorResponse },
+        ...throttled('acquisition-write'),
+    },
+});
+
+export const pmdReserveAcquisitionSlot = defineRoute({
+    operationId: 'pmdReserveAcquisitionSlot',
+    method: 'post',
+    path: '/pmd/registry/acquisition/runs/{runKey}/slots',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Reserve a recruit slot; the server rolls its coat and gender',
+    description: doc`
+        Step 2: the species the client saw faint, and the floor. The server
+        authors the recruit's identity (the catalog's dex number, its own
+        coat and gender rolls) before the offer is shown, under the
+        \`acquisitionKey\` the roster entry is created with; the grant is
+        redeemable until \`redeemBy\`. No request names a time, seed, coat,
+        gender or dex number: every window and pace is measured from the
+        server's receipt. Once the day's rare-coat allowance is spent a slot
+        is plain, never refused, and that is not disclosed.
+
+        A retry under the same \`Idempotency-Key\` returns the same slot; the
+        same key with a different request is a 422 \`idempotency-mismatch\`.
+        The checks run in order, the first failure refusing with its keyed
+        code as the \`message\` (\`ACQUISITION_ERRORS\`) and writing nothing:
+        400 \`acquisition.protocol-unsupported\`,
+        \`acquisition.catalog-mismatch\`; 404 \`acquisition.run-unknown\` (no
+        such run of the caller's); 410 \`acquisition.run-expired\` (past
+        \`slotsUntil\`); 400 \`acquisition.dungeon-unknown\`,
+        \`acquisition.floor-out-of-range\`; 409 \`acquisition.floor-regressed\`
+        (below the run's last slot floor), \`acquisition.pace\` (floor N
+        sooner than \`(N − 1) × ACQUISITION_CONFIG.paceMsPerFloor\` after the
+        run grant); 400 \`acquisition.species-not-in-pool\`; 409
+        \`acquisition.run-cap\` (\`slotsPerRun\`) and \`acquisition.day-cap\`
+        (\`slotsPerDay\`).
+    `,
+    params: z.object({
+        runKey: uuidParam('The run grant\'s `runKey`.'),
+    }),
+    headers: idempotencyKeyHeader(),
+    body: ReserveAcquisitionSlotRequestSchema,
+    responses: {
+        201: { description: 'The slot grant: the identity the offer must show', body: AcquisitionSlotGrantSchema },
+        400: { description: doc`
+            Not a valid body, or \`runKey\` is not a uuid; no
+            \`Idempotency-Key\` uuid (\`idempotency-required\`);
+            \`acquisition.protocol-unsupported\`, \`acquisition.catalog-mismatch\`,
+            \`acquisition.dungeon-unknown\`, \`acquisition.floor-out-of-range\` or
+            \`acquisition.species-not-in-pool\`
+        `, body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: '`acquisition.run-unknown`: no run with this `runKey` belongs to the caller', body: PmdErrorResponse },
+        409: { description: '`acquisition.floor-regressed`, `acquisition.pace`, `acquisition.run-cap` or `acquisition.day-cap`', body: PmdErrorResponse },
+        410: { description: '`acquisition.run-expired`: received after the run\'s `slotsUntil`', body: PmdErrorResponse },
+        422: { description: '`idempotency-mismatch`: the key was used for a different request', body: PmdErrorResponse },
+        ...throttled('acquisition-write'),
+    },
+});
+
+export const pmdRedeemAcquisition = defineRoute({
+    operationId: 'pmdRedeemAcquisition',
+    method: 'post',
+    path: '/pmd/registry/acquisition/redeem',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Redeem a slot grant into a register row (single-use)',
+    description: doc`
+        Step 3: the slot grant becomes a register row with the grant's
+        identity, \`pokemon.id\` the \`acquisitionKey\` and \`origin\`
+        \`recruit\`. Keys only, and no \`Idempotency-Key\`: the keys are the
+        server's own. The catalog is not rechecked, so a deploy between the
+        grant and its redemption voids nothing.
+
+        Single-use: a replay, even after \`redeemBy\`, answers with the same
+        row and \`alreadyMinted: true\`, and so does the loser of two racing
+        redemptions. Refusals are keyed codes as the \`message\`
+        (\`ACQUISITION_ERRORS\`): 400 \`acquisition.protocol-unsupported\`; 404
+        \`acquisition.grant-unknown\` (no grant of the caller's matches both
+        keys, or it was purged); 410 \`acquisition.grant-expired\` (past
+        \`redeemBy\`, never redeemed); 409 \`acquisition.roster-cap\` (the
+        account holds \`REGISTER_CONFIG.rosterCap\` active rows; the grant
+        stays redeemable until \`redeemBy\`).
+    `,
+    body: RedeemAcquisitionRequestSchema,
+    responses: {
+        201: { description: 'The register row; `alreadyMinted` tells a replay from the first redemption', body: MintResponseSchema },
+        400: { description: 'Not a valid body, or `acquisition.protocol-unsupported`', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: '`acquisition.grant-unknown`', body: PmdErrorResponse },
+        409: { description: '`acquisition.roster-cap`: no room on the roster', body: PmdErrorResponse },
+        410: { description: '`acquisition.grant-expired`: past `redeemBy` and never redeemed', body: PmdErrorResponse },
+        ...throttled('acquisition-write'),
+    },
+});
+
+export const pmdRegisterRoutes = [
+    pmdListRegistry,
+    pmdGetAttestation,
+    pmdCreateHolderAttestation,
+    pmdMintStarter,
+    pmdMintPartner,
+    pmdClaimRaid,
+    pmdReleasePokemon,
+    pmdOpenAcquisitionRun,
+    pmdReserveAcquisitionSlot,
+    pmdRedeemAcquisition,
+] as const;

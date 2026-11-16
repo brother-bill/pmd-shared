@@ -313,6 +313,9 @@ void describe('minecraft travel wire', () => {
             apply: { level: 5, nickname: null, showdownId: 'raichunormal' },
         });
         refuses(MinecraftDeliverySchema, { ...ids, base: {}, apply: { level: 5, shiny: true } });
+        // A fresh delivery's `base` is null, nothing else: published as a nullable
+        // native, validated as null.
+        refuses(MinecraftDeliverySchema, { ...ids, base: { Species: 'x' }, apply: fresh });
         accepts(MinecraftClaimDeliveriesResponseSchema, {
             deliveries: [{ ...ids, base: null, apply: fresh }],
             leaseExpiresAt: 1792065720,
@@ -382,6 +385,20 @@ void describe('minecraft travel wire', () => {
             outcome: 'refused',
             reason: null,
             cobblemonUuid: null,
+        });
+        // The field each outcome leaves null is published nullable but must be
+        // null: a delivery has no reason, a refusal no Cobblemon uuid.
+        refuses(MinecraftConfirmDeliveryRequestSchema, {
+            transferId: uuid(1),
+            outcome: 'delivered',
+            reason: 'storage-full',
+            cobblemonUuid: uuid(4),
+        });
+        refuses(MinecraftConfirmDeliveryRequestSchema, {
+            transferId: uuid(1),
+            outcome: 'refused',
+            reason: 'storage-full',
+            cobblemonUuid: uuid(4),
         });
         accepts(MinecraftReleaseRequestSchema, { registerId: uuid(3), cobblemonUuid: uuid(4) });
     });

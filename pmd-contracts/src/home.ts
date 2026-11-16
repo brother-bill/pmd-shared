@@ -236,7 +236,8 @@ const LegacyPmdHomeSchema = z.object({
     placed: z.array(HomePlacementSchema).max(HOME_LIMITS.maxPlaced),
     /** Roster ids of the Pokémon shown at home. */
     residents: z.array(z.string().min(1).max(64)).max(HOME_LIMITS.maxResidents),
-    updatedAt: z.string(),
+    /** An ISO timestamp (24 characters); bounded as the save's stamps are (`SAVE_LIMITS.stampMax`). */
+    updatedAt: z.string().max(64),
 });
 /**
  * Render-only visitor layout. Rooms carry their own local geometry/furniture;

@@ -1,0 +1,111 @@
+/**
+ * PMD save sync and the unlock audit ledger (api-time `PmdController`):
+ * `GET`/`PUT /pmd/save` and `POST /pmd/unlocks`.
+ */
+import { defineRoute, doc } from '@singularity/http-contract';
+import { PutSaveRequestSchema, RecordUnlocksRequestSchema, RecordUnlocksResponseSchema, SAVE_SLOT_IDS, SaveResponseSchema } from '@singularity/pmd-contracts';
+import { z } from 'zod';
+import { PmdErrorResponse, session, signedIn, throttled } from '../pmd-common/schemas';
+
+const slot = z.enum(SAVE_SLOT_IDS.map(String) as [string, ...string[]]);
+
+export const pmdGetSave = defineRoute({
+    operationId: 'pmdGetSave',
+    method: 'get',
+    path: '/pmd/save',
+    tags: ['PmdSave'],
+    security: session,
+    summary: 'Latest save snapshot for the signed-in player',
+    description: doc`
+        One slot's stored save. The answer carries \`accountId\`, the
+        session's account, which owns the save: a client discards an
+        answer for an account other than the one it asked for. A slot
+        never stored reads as no save (\`savedAt\`, \`schemaVersion\` and
+        \`blob\` null).
+    `,
+    query: z.object({
+        slot: slot.optional().meta({ description: doc`
+            Which save slot to read; absent is 1. The answer is that slot
+            alone, and says which slot it is.
+        ` }),
+    }),
+    responses: {
+        200: { description: 'The slot\'s save, or nulls when it was never stored', body: SaveResponseSchema },
+        400: { description: '`slot` is not a save slot', body: PmdErrorResponse },
+        ...signedIn,
+    },
+});
+
+export const pmdPutSave = defineRoute({
+    operationId: 'pmdPutSave',
+    method: 'put',
+    path: '/pmd/save',
+    tags: ['PmdSave'],
+    security: session,
+    summary: 'Store a save snapshot (client-authoritative blob)',
+    description: doc`
+        Stores the blob as the signed-in player's save; \`basedOnRevision\`
+        and \`expectedAccountId\` are request metadata and are not stored.
+        Every answer carries \`accountId\`, the session's account.
+
+        Refused with 409 \`save.accountMismatch\`, before anything else,
+        when \`expectedAccountId\` is set and is not the session's account:
+        the shared cookies moved to another account while the push was
+        built. Refused with 409 \`save.superseded\`, whatever \`fork\` says,
+        when \`basedOnRevision\` (absent = 0) is below the stored revision:
+        an admin has replaced the save, and the body carries the current one
+        for the client to adopt. Refused with 409 \`save.sync.stale\` when the
+        blob is stamped older than the stored save; the body then carries
+        the stored \`savedAt\`, \`schemaVersion\` and \`blob\` so the client can
+        offer the player a choice. \`?fork=true\` is that choice ("keep
+        local") and overwrites regardless; the overwritten save is kept for
+        recovery.
+
+        A body over \`SAVE_LIMITS.maxBodyBytes\` (3 MiB) is refused 413
+        \`save.tooLarge\` before it is parsed.
+    `,
+    query: z.object({
+        fork: z.enum(['true', '1']).optional().meta({ description: doc`
+            \`true\` (or \`1\`) overwrites a newer stored save deliberately.
+            Set by the restore prompt only.
+        ` }),
+    }),
+    body: PutSaveRequestSchema,
+    responses: {
+        200: { description: 'Stored. `awayInBrobot` and `awayInMinecraft` name roster entries the server dropped', body: SaveResponseSchema },
+        400: { description: 'Not a valid save, or `savedAt` is unreadable (`save.sync.unreadable-saved-at`)', body: PmdErrorResponse },
+        ...signedIn,
+        409: { description: doc`
+            Nothing written: \`save.accountMismatch\` (no save in the body),
+            \`save.superseded\` or \`save.sync.stale\` (the stored save's
+            \`SaveResponse\` fields beside \`code\` and \`message\`)
+        `, body: PmdErrorResponse },
+        413: { description: 'Over 3 MiB: `save.tooLarge`, refused before parsing, nothing written', body: PmdErrorResponse },
+    },
+});
+
+export const pmdRecordUnlocks = defineRoute({
+    operationId: 'pmdRecordUnlocks',
+    method: 'post',
+    path: '/pmd/unlocks',
+    tags: ['PmdSave'],
+    security: session,
+    summary: 'Record a batch of progression unlocks (append-only audit ledger)',
+    description: doc`
+        One flush of the client's offline unlock queue. Idempotent per
+        client-minted \`eventId\`: a retry through a dropped response records
+        nothing twice. The response names every id now durably held, so the
+        client can dequeue exactly those. Detection, not prevention: the
+        route refuses nothing for what it records, and its answer never says
+        whether anything was flagged.
+    `,
+    body: RecordUnlocksRequestSchema,
+    responses: {
+        201: { description: 'The ids now held', body: RecordUnlocksResponseSchema },
+        400: { description: 'Not a valid batch (over the batch ceiling, or a malformed event)', body: PmdErrorResponse },
+        ...signedIn,
+        ...throttled('unlock-write'),
+    },
+});
+
+export const pmdSaveRoutes = [pmdGetSave, pmdPutSave, pmdRecordUnlocks] as const;

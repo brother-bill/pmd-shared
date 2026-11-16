@@ -597,6 +597,7 @@ export {
     MINECRAFT_TRAVEL_PATHS,
     MINECRAFT_TRAVEL_SIGNATURE_VERSION,
     MINECRAFT_TRAVEL_SIGNED_METHOD,
+    MINECRAFT_TRAVEL_SIGNING_PATTERNS,
     MinecraftClaimDeliveriesRequestSchema,
     MinecraftClaimDeliveriesResponseSchema,
     MinecraftConfirmDeliveryRequestSchema,

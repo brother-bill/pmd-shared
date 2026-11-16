@@ -125,8 +125,13 @@ export type AttestationResponse = z.infer<typeof AttestationResponseSchema>;
  * the server's keyed 400 (api-time `holder-key.ts`), so every bad key reaches
  * the client as one code rather than as a zod issue list for some and a code
  * for others. Unknown fields are stripped, as on every pmd request.
+ *
+ * The one bound is a ceiling on the body, as every request string has (the
+ * contract's `request-body-bounds` rule): a key is 44 characters, so no
+ * client holding one comes near it, and only a string no key could be is
+ * refused here rather than by the keyed check.
  */
-export const AttestationRequestSchema = z.object({ holderKey: z.string() });
+export const AttestationRequestSchema = z.object({ holderKey: z.string().max(1024) });
 
 /** Canonical bytes for a payload — what gets signed, and what gets verified. */
 export function attestationBytes(payload: AttestationPayload): Uint8Array<ArrayBuffer> {
