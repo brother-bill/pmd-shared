@@ -93,6 +93,29 @@ export const WORLD_TICK_MS = 100;
  */
 export const WORLD_MAX_FRAME_BYTES = 4096;
 
+/**
+ * The transport's own ceiling on one frame, either way, in bytes: a frame
+ * past it closes the socket (1009, "message too big"). It is well above
+ * `WORLD_MAX_FRAME_BYTES` on purpose: a 5 KB frame is a strike the relay
+ * counts, not a protocol error that drops the socket; this only stops a
+ * client from making the server buffer megabytes.
+ */
+export const WORLD_SOCKET_MAX_PAYLOAD_BYTES = 64 * 1024;
+
+/** A socket that has not sent a `hello` this long after it opened is answered `refuse{auth}` and closed. */
+export const WORLD_HELLO_TIMEOUT_MS = 10_000;
+
+/**
+ * The close codes the relay ends a socket with. The frame before the close
+ * (`refuse`, `bye`) is what a client acts on; these are for logs and
+ * devtools. 1012 is the WebSocket "service restart" code, after `bye{restart}`.
+ */
+export const WORLD_CLOSE_CODES = {
+    refused: 4000,
+    bye: 4001,
+    restart: 1012,
+} as const;
+
 /** The stars of Leo, Zosma first (doc 50 §4). The server's `WORLD_NAMES` default; fill order is list order. */
 export const WORLD_NAMES_DEFAULT = [
     'Zosma',
@@ -985,13 +1008,21 @@ export const WorldTicketClaimsSchema = z
     .refine(claims => claims.exp > claims.iat, { error: 'exp must be after iat' });
 export type WorldTicketClaims = z.infer<typeof WorldTicketClaimsSchema>;
 
+/**
+ * How far the world server's clock may be from api-time's when it checks a
+ * ticket's `iat` and `exp` (api-time in the US, the relay in the EU, both
+ * NTP-synced): a ticket is live while `iat - leeway <= now < exp + leeway`,
+ * in unix seconds. The same leeway holds for the relay's own resume tokens.
+ */
+export const WORLD_TICKET_CLOCK_LEEWAY_S = 10;
+
 /** One row of the public `GET /worlds` (doc 50 §4): "Zosma 23/50". */
 export const WorldDirectoryEntrySchema = z.object({
-    id: WorldIdSchema,
-    name: z.string().min(1).max(32),
-    population: z.number().int().nonnegative(),
-    capacity: z.number().int().positive().max(WORLD_CAPACITY_MAX),
-    open: z.boolean(),
+    id: WorldIdSchema.meta({ description: 'The world\'s id, its name in lower case: what `hello.world` names.' }),
+    name: z.string().min(1).max(32).meta({ description: 'Its name, a star of Leo (`Zosma`).' }),
+    population: z.number().int().nonnegative().meta({ description: 'Seats held, away players included.' }),
+    capacity: z.number().int().positive().max(WORLD_CAPACITY_MAX).meta({ description: 'Seats in all (`WORLD_CAPACITY`).' }),
+    open: z.boolean().meta({ description: '`false` while the relay refuses every `hello` with `closed` (`WORLD_OPEN`).' }),
 });
 export type WorldDirectoryEntry = z.infer<typeof WorldDirectoryEntrySchema>;
 
@@ -1005,8 +1036,8 @@ export type WorldDirectory = z.infer<typeof WorldDirectorySchema>;
  * counted them. Aggregates only: no names, aliases or ids.
  */
 export const WorldPopulationSchema = z.object({
-    inWorlds: z.number().int().nonnegative(),
-    worlds: z.number().int().nonnegative(),
-    at: z.iso.datetime(),
+    inWorlds: z.number().int().nonnegative().meta({ description: 'Seats held across every world, away players included.' }),
+    worlds: z.number().int().nonnegative().meta({ description: 'How many worlds `GET /worlds` lists.' }),
+    at: z.iso.datetime().meta({ description: 'When they were counted.' }),
 });
 export type WorldPopulation = z.infer<typeof WorldPopulationSchema>;

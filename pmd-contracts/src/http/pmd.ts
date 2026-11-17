@@ -4,8 +4,9 @@
  *
  * The schemas are @singularity/pmd-contracts': pmd-online and api-time
  * validate those very objects, so the definitions name them rather than
- * restate them, and pmd-contracts stays free of any dependency but zod (the
- * pmd-world image builds it alone). This package depends on it instead.
+ * restate them, and pmd-contracts depends on nothing but zod and the zod-only
+ * route format (@singularity/http-contract, for pmd-world's own routes), which
+ * the pmd-world image builds before it. This package depends on it instead.
  *
  * Every zod schema pmd-contracts exports as `<Name>Schema` is a component
  * here, `Pmd<Name>` (`<Name>` itself when it already starts with `Pmd`), in

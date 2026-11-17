@@ -675,6 +675,8 @@ export {
     WORLD_CAPACITY_MAX,
     WORLD_CHAT_KINDS_DEFAULT,
     WORLD_CHAT_TEXT_MAX_CHARS,
+    WORLD_CLOSE_CODES,
+    WORLD_HELLO_TIMEOUT_MS,
     WORLD_MAX_FRAME_BYTES,
     WORLD_NAMES_DEFAULT,
     WORLD_PARTY_TAG_RE,
@@ -687,7 +689,9 @@ export {
     WORLD_PROTOCOL_VERSION,
     WORLD_PUBLIC_ROOMS,
     WORLD_REPORT_WINDOW_MS,
+    WORLD_SOCKET_MAX_PAYLOAD_BYTES,
     WORLD_SPECIES_RE,
+    WORLD_TICKET_CLOCK_LEEWAY_S,
     WORLD_TICK_MS,
     WORLD_UNKNOWN_BYE_REASON,
     WORLD_UNKNOWN_REFUSE_REASON,
@@ -753,6 +757,22 @@ export type {
     WorldServerFrame,
     WorldTicketClaims,
 } from './world';
+
+// The relay's own HTTP routes (`GET /worlds`, `/population`, `/health`,
+// `/version`) as route definitions (@singularity/http-contract), and the
+// bodies of the two probes. libs/contracts builds pmd-world's OpenAPI
+// document from them; the relay's served-routes spec holds it to them.
+export {
+    WorldHealthSchema,
+    WorldHealthWorldSchema,
+    WorldVersionSchema,
+    getWorldDirectoryRoute,
+    getWorldHealthRoute,
+    getWorldPopulationRoute,
+    getWorldVersionRoute,
+    worldHttpRoutes,
+} from './world-http';
+export type { WorldHealth, WorldVersion } from './world-http';
 
 // The chat word filter, shared by the client and the world relay (audit WORLD-03).
 export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-filter';
