@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PlayerCardSchema } from './home';
+import { WorldCardTokenSchema } from './world';
 
 /**
  * Account friends (doc 19 §4), carried by api-time rather than party presence.
@@ -39,6 +40,18 @@ export type FriendRequestsResponse = z.infer<typeof FriendRequestsResponseSchema
 /** POST /api/pmd/friends; accepting and declining requests need no body. */
 export const SendFriendRequestSchema = z.object({
     toUserId: z.number().int().positive(),
+});
+
+/**
+ * `POST /api/pmd/friends/world` (#4541): a friend request to a world
+ * stranger, named by the card token the relay minted for them (`world.ts`,
+ * `WorldCardTokenClaimsSchema`), since the client never learns a stranger's
+ * account id. It behaves as `SendFriendRequestSchema`'s route, and a token
+ * that does not verify, has expired or was minted for another session is
+ * refused as `player-gone`: there is no error code of its own.
+ */
+export const SendWorldFriendRequestSchema = z.object({
+    token: WorldCardTokenSchema,
 });
 
 export const FRIEND_ERROR_CODES = [

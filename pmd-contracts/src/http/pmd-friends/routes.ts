@@ -6,7 +6,13 @@
  * included.
  */
 import { defineRoute, doc, intParam } from '@singularity/http-contract';
-import { FriendRequestsResponseSchema, FriendsResponseSchema, SendFriendRequestSchema } from '@singularity/pmd-contracts';
+import {
+    FriendRequestsResponseSchema,
+    FriendsResponseSchema,
+    SendFriendRequestSchema,
+    SendWorldFriendRequestSchema,
+    WORLD_CARD_TOKEN_TTL_S,
+} from '@singularity/pmd-contracts';
 import { z } from 'zod';
 import { PmdErrorResponse, session, signedIn } from '../pmd-common/schemas';
 
@@ -89,6 +95,38 @@ export const pmdSendFriendRequest = defineRoute({
         400: { description: 'Not a valid body, or `self-request`', body: PmdErrorResponse },
         ...signedIn,
         404: { description: '`player-gone`: either account is not live', body: PmdErrorResponse },
+        409: { description: '`already-friends`, `request-pending`, `pending-outgoing-limit` or `friend-limit`', body: PmdErrorResponse },
+        ...friendsThrottled('friends-write'),
+    },
+});
+
+export const pmdSendWorldFriendRequest = defineRoute({
+    operationId: 'pmdSendWorldFriendRequest',
+    method: 'post',
+    path: '/pmd/friends/world',
+    tags: ['PmdFriends'],
+    security: session,
+    summary: 'Send a request to a world stranger, by the relay\'s card token',
+    description: doc`
+        \`pmdSendFriendRequest\` for a player met in a Zosma world (#4541),
+        who carries no account id there: \`token\` is the card token the
+        world relay answered a \`card\` frame with (pmd-world's WebSocket
+        document, \`x-world-card-token\`), live for at most ${WORLD_CARD_TOKEN_TTL_S} s, and
+        names the player. A POST, so the token never sits in a URL. When that
+        player already has a request pending to the caller, this accepts it
+        instead and the two are friends.
+
+        Refused as \`pmdSendFriendRequest\` is, with the code as the
+        \`message\`; a token that does not verify, has expired or was minted
+        for another account (its \`by\` is not the caller) is 404
+        \`player-gone\`, as is either account not being live.
+    `,
+    body: SendWorldFriendRequestSchema,
+    responses: {
+        204: { description: 'Sent, or the reverse request accepted' },
+        400: { description: 'Not a valid body, or `self-request`', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: '`player-gone`: the token is not valid, live and the caller\'s, or either account is not live', body: PmdErrorResponse },
         409: { description: '`already-friends`, `request-pending`, `pending-outgoing-limit` or `friend-limit`', body: PmdErrorResponse },
         ...friendsThrottled('friends-write'),
     },
@@ -182,6 +220,7 @@ export const pmdFriendsRoutes = [
     pmdListFriends,
     pmdListFriendRequests,
     pmdSendFriendRequest,
+    pmdSendWorldFriendRequest,
     pmdAcceptFriendRequest,
     pmdDeclineFriendRequest,
     pmdRemoveFriend,

@@ -673,6 +673,9 @@ export {
     WORLD_BADGE_RE,
     WORLD_CAPACITY_DEFAULT,
     WORLD_CAPACITY_MAX,
+    WORLD_CARD_TOKEN_AUDIENCE,
+    WORLD_CARD_TOKEN_MAX_CHARS,
+    WORLD_CARD_TOKEN_TTL_S,
     WORLD_CHAT_KINDS_DEFAULT,
     WORLD_CHAT_TEXT_MAX_CHARS,
     WORLD_CLOSE_CODES,
@@ -702,6 +705,10 @@ export {
     WorldByeReasonSchema,
     WorldCafeClientFrameSchema,
     WorldCafeServerFrameSchema,
+    WorldCardClientFrameSchema,
+    WorldCardServerFrameSchema,
+    WorldCardTokenClaimsSchema,
+    WorldCardTokenSchema,
     WorldChatKindSchema,
     WorldClientFrameSchema,
     WorldClientMsgFrameSchema,
@@ -742,6 +749,8 @@ export type {
     WorldByeReason,
     WorldCafeClientFrame,
     WorldCafeServerFrame,
+    WorldCardServerFrame,
+    WorldCardTokenClaims,
     WorldChatKind,
     WorldClientFrame,
     WorldDirectory,
@@ -780,6 +789,21 @@ export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-
 // The world ticket api-time issues; its claims are WorldTicketClaimsSchema above.
 export { WorldTicketResponseSchema } from './world-ticket';
 
+// A world stranger's player card, through the relay's card token (#4541).
+export {
+    PlayerProfileStatsSchema,
+    WORLD_PLAYER_RELATIONS,
+    WorldPlayerCardRequestSchema,
+    WorldPlayerCardResponseSchema,
+    WorldPlayerRelationSchema,
+} from './world-card';
+export type {
+    PlayerProfileStats,
+    WorldPlayerCardRequest,
+    WorldPlayerCardResponse,
+    WorldPlayerRelation,
+} from './world-card';
+
 // PMD's public population: the anonymous presence heartbeat and install
 // writes, and `GET /pmd/population`'s counts (api-time's population module).
 export {
@@ -808,6 +832,7 @@ export {
     FriendsResponseSchema,
     FriendRequestsResponseSchema,
     SendFriendRequestSchema,
+    SendWorldFriendRequestSchema,
 } from './friends';
 export type {
     Friend,

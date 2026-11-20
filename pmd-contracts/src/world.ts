@@ -42,6 +42,12 @@ import { RANK_TIER_RP } from './register';
  *    peers entry, a tick delta or a refuse/bye reason the client does not
  *    know costs that entry or that word, never the whole frame. So adding a
  *    room, a refuse reason or a bye reason needs no version bump.
+ *
+ * A new frame kind (`report`, `cafe`, `card`) needs no bump either, and
+ * ships relay first: a relay older than a client frame strikes it as
+ * malformed, so the client sends one only once the relay that reads it is
+ * deployed, while an older client's `parseWorldServerFrame` returns `null`
+ * for a server frame whose `t` it does not know and so drops it.
  */
 
 /**
@@ -511,6 +517,34 @@ export const WorldReportFrameSchema = z.object({
  */
 export const WORLD_REPORT_WINDOW_MS = 10 * 60_000;
 
+// ── Player cards (#4541) ─────────────────────────────────────────────────────
+
+/**
+ * Asks for a short-lived token that opens `peer`'s player card (#4541, the
+ * hub player card). A stranger in a world carries no account id (doc 50 §8):
+ * only the relay knows which account a peer id is, so it mints a card token
+ * (`WorldCardTokenClaimsSchema`) naming the peer's account and the
+ * requester's, and the client trades it with api-time for the card
+ * (`POST /pmd/players/world-card`) or a friend request
+ * (`POST /pmd/friends/world`). The account id itself never reaches the
+ * client.
+ *
+ * Answered with `card` (`WorldCardServerFrameSchema`) to the requester alone;
+ * never relayed. Deploy order as `report` (header): relay first, then the
+ * client sends it. No `WORLD_PROTOCOL_VERSION` bump: an older client never
+ * sends one, and drops the unknown `t` of the answer.
+ */
+export const WorldCardClientFrameSchema = z.object({
+    t: z.literal('card'),
+    peer: WorldPeerIdSchema,
+});
+
+/** The longest card token a frame or request body carries; a real one is a few hundred bytes. */
+export const WORLD_CARD_TOKEN_MAX_CHARS = 2048;
+
+/** A card token as the wire and api-time's bodies carry it: opaque to the client. */
+export const WorldCardTokenSchema = z.string().min(1).max(WORLD_CARD_TOKEN_MAX_CHARS);
+
 // ── The café (#4189) ─────────────────────────────────────────────────────────
 
 /**
@@ -672,6 +706,7 @@ export const WorldClientFrameSchema = z.discriminatedUnion('t', [
     WorldClientMsgFrameSchema,
     WorldReportFrameSchema,
     WorldCafeClientFrameSchema,
+    WorldCardClientFrameSchema,
 ]);
 export type WorldClientFrame = z.infer<typeof WorldClientFrameSchema>;
 
@@ -837,6 +872,19 @@ export const WorldCafeServerFrameSchema = z.object({
 });
 export type WorldCafeServerFrame = z.infer<typeof WorldCafeServerFrameSchema>;
 
+/**
+ * The answer to a client `card` (#4541), to the requester alone. `token` is a
+ * card token for `peer` (`WorldCardTokenClaimsSchema`), live for at most
+ * `WORLD_CARD_TOKEN_TTL_S`; `null` when `peer` is not in the requester's
+ * world or not in their room, so there is no card to open.
+ */
+export const WorldCardServerFrameSchema = z.object({
+    t: z.literal('card'),
+    peer: WorldPeerIdSchema,
+    token: WorldCardTokenSchema.nullable(),
+});
+export type WorldCardServerFrame = z.infer<typeof WorldCardServerFrameSchema>;
+
 export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldWelcomeFrameSchema,
     WorldRefuseFrameSchema,
@@ -846,6 +894,7 @@ export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldRosterFrameSchema,
     WorldByeFrameSchema,
     WorldCafeServerFrameSchema,
+    WorldCardServerFrameSchema,
 ]);
 export type WorldServerFrame = z.infer<typeof WorldServerFrameSchema>;
 
@@ -1015,6 +1064,40 @@ export type WorldTicketClaims = z.infer<typeof WorldTicketClaimsSchema>;
  * in unix seconds. The same leeway holds for the relay's own resume tokens.
  */
 export const WORLD_TICKET_CLOCK_LEEWAY_S = 10;
+
+/** A card token's `aud`: never `pmd-world`, so it can never pass as a world ticket, nor a ticket as one. */
+export const WORLD_CARD_TOKEN_AUDIENCE = 'pmd-card';
+
+/** The longest a card token lives, `exp - iat`, in seconds. */
+export const WORLD_CARD_TOKEN_TTL_S = 60;
+
+/**
+ * The claims of a card token (#4541): an HS256 JWT the relay mints in answer
+ * to a `card` frame and api-time verifies, signed with
+ * `PMD_WORLD_TICKET_SECRET`, the key the two already share for world tickets
+ * (the audience keeps the two kinds apart). `sub` is the account whose card
+ * it opens and `by` the account that asked (api-time refuses it from any
+ * other session), both account ids as strings, as a ticket's `sub` is. It
+ * is live while `iat - WORLD_TICKET_CLOCK_LEEWAY_S <= now < exp +
+ * WORLD_TICKET_CLOCK_LEEWAY_S`, and `exp - iat` is at most
+ * `WORLD_CARD_TOKEN_TTL_S`. `jti` is a random id, unique per token, for
+ * logs. A token is not single-use: while it is live, the card it opened may
+ * send a friend request with it too.
+ */
+export const WorldCardTokenClaimsSchema = z
+    .object({
+        aud: z.literal(WORLD_CARD_TOKEN_AUDIENCE),
+        sub: z.string().min(1).max(64),
+        by: z.string().min(1).max(64),
+        iat: z.number().int().nonnegative(),
+        exp: z.number().int().nonnegative(),
+        jti: z.string().min(8).max(64),
+    })
+    .refine(claims => claims.exp > claims.iat, { error: 'exp must be after iat' })
+    .refine(claims => claims.exp - claims.iat <= WORLD_CARD_TOKEN_TTL_S, {
+        error: `a card token lives at most ${WORLD_CARD_TOKEN_TTL_S} s`,
+    });
+export type WorldCardTokenClaims = z.infer<typeof WorldCardTokenClaimsSchema>;
 
 /** One row of the public `GET /worlds` (doc 50 §4): "Zosma 23/50". */
 export const WorldDirectoryEntrySchema = z.object({

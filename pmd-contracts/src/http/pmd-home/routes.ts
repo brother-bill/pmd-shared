@@ -13,6 +13,9 @@ import {
     PutFriendPlotLayoutRequestSchema,
     SetPlotPermissionRequestSchema,
     VisitHomeResponseSchema,
+    WORLD_CARD_TOKEN_TTL_S,
+    WorldPlayerCardRequestSchema,
+    WorldPlayerCardResponseSchema,
 } from '@singularity/pmd-contracts';
 import { z } from 'zod';
 import { PmdHomeUpload } from './schemas';
@@ -211,6 +214,43 @@ export const pmdGetPlayerCard = defineRoute({
         400: { description: '`id` is not an integer', body: PmdErrorResponse },
         404: { description: 'No account with that id (`no such player`)', body: PmdErrorResponse },
         ...throttled('home-read'),
+    },
+});
+
+export const pmdGetWorldPlayerCard = defineRoute({
+    operationId: 'pmdGetWorldPlayerCard',
+    method: 'post',
+    path: '/pmd/players/world-card',
+    tags: ['PmdHome'],
+    security: session,
+    summary: 'A world stranger\'s card, by the relay\'s card token',
+    description: doc`
+        The card of a player met in a Zosma world (#4541), who carries no
+        account id there: \`token\` is the card token the world relay
+        answered a \`card\` frame with (pmd-world's WebSocket document,
+        \`x-world-card-token\`), live for at most ${WORLD_CARD_TOKEN_TTL_S} s. A POST, so the
+        token never sits in a URL.
+
+        Answers the player's card without \`userId\` (projected from their
+        latest synced save, as \`pmdGetPlayerCard\`), their \`stats\` (each
+        \`null\` when the server cannot say) and the caller's \`relation\` to
+        them: \`self\`, \`friend\`, \`incoming\` (their request to the
+        caller is pending), \`outgoing\` (the caller's to them) or \`none\`.
+        With \`incoming\` or \`outgoing\`, \`requestId\` is that request's id,
+        to accept or decline it.
+
+        Refused 404 \`player-gone\` when the token does not verify, has
+        expired, was minted for another account (its \`by\` is not the
+        caller), or the player's account is not live: one answer for all, so
+        a token cannot probe for accounts.
+    `,
+    body: WorldPlayerCardRequestSchema,
+    responses: {
+        200: { description: 'The card, the stats and the caller\'s relation to the player', body: WorldPlayerCardResponseSchema },
+        400: { description: 'Not a valid body', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: '`player-gone`: the token is not valid, live and the caller\'s, or the player is not live', body: PmdErrorResponse },
+        ...throttled('world-card'),
     },
 });
 
@@ -496,6 +536,7 @@ export const pmdHomeRoutes = [
     pmdVisitHome,
     pmdGetMyPlayerCard,
     pmdGetPlayerCard,
+    pmdGetWorldPlayerCard,
     pmdListMyHomePlots,
     pmdListHomePlots,
     pmdListMyDeeds,
