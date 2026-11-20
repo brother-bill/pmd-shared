@@ -37,6 +37,7 @@ import { pmdPatchNotesRoutes } from './pmd-patch-notes/routes';
 import { pmdPopulationRoutes } from './pmd-population/routes';
 import { pmdTransferRoutes } from './pmd-transfer/routes';
 import { pmdWorldRoutes } from './pmd-world/routes';
+import { pmdDevToolsRoutes } from './pmd-dev-tools/routes';
 import { minecraftTravelRoutes } from './pmd-minecraft-travel/routes';
 
 /**
@@ -122,5 +123,6 @@ export const pmdRoutes: readonly RouteDefinition[] = [
     ...pmdPopulationRoutes,
     ...pmdTransferRoutes,
     ...pmdWorldRoutes,
+    ...pmdDevToolsRoutes,
     ...minecraftTravelRoutes,
 ];

@@ -794,6 +794,11 @@ export type { InstallRequest, PopulationResponse, PresenceHeartbeatRequest } fro
 export { TURN_UNCONFIGURED_CODE, TurnCredentialsSchema } from './turn';
 export type { TurnCredentials } from './turn';
 
+// Whether the signed-in player may open the Dev tools (ticket #4453):
+// `GET /pmd/dev-tools`, a boolean and nothing else about their roles.
+export { DevToolsAccessSchema } from './dev-tools';
+export type { DevToolsAccess } from './dev-tools';
+
 // Account friends and friend-plot deeds (doc 19 §4 / doc 22 §6.4).
 export {
     FRIEND_LIMITS,
