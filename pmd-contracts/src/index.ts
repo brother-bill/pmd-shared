@@ -272,6 +272,38 @@ export type {
     Withdrawal,
 } from './market';
 
+// Sudowoodo Wares (#4598): the day's stock api-time rolls from WARES_CATALOG,
+// its seasonal windows, and the check a purchase is held to.
+export {
+    WARES_CONFIG,
+    WARES_ERRORS,
+    WARES_ERROR_CODES,
+    WARES_SEASONS,
+    WARES_SEASON_IDS,
+    WARES_WEEKDAYS,
+    WaresActiveSeasonSchema,
+    WaresPurchaseCheckRequestSchema,
+    WaresPurchaseCheckResponseSchema,
+    WaresStockResponseSchema,
+    WaresStockRowSchema,
+    seasonForDayKey,
+    waresPurchaseVerdict,
+    waresStockForDayKey,
+    waresStockResponseFor,
+    waresWeekdayForDayKey,
+} from './wares';
+export type {
+    WaresErrorCode,
+    WaresPurchaseCheckRequest,
+    WaresPurchaseCheckResponse,
+    WaresPurchaseVerdict,
+    WaresSeason,
+    WaresSeasonId,
+    WaresStockResponse,
+    WaresStockRow,
+    WaresWeekday,
+} from './wares';
+
 export {
     RAID_FLOORS,
     RAID_SCHEDULE,

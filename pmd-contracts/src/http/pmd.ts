@@ -32,6 +32,7 @@ import { pmdHomeOwnSchemas, type PmdHomeOwnSchemas } from './pmd-home/schemas';
 import { pmdHomeRoutes } from './pmd-home/routes';
 import { pmdMarketOwnSchemas, type PmdMarketOwnSchemas } from './pmd-market/schemas';
 import { pmdMarketRoutes } from './pmd-market/routes';
+import { pmdWaresRoutes } from './pmd-wares/routes';
 import { pmdWikiRoutes } from './pmd-wiki/routes';
 import { pmdPatchNotesRoutes } from './pmd-patch-notes/routes';
 import { pmdPopulationRoutes } from './pmd-population/routes';
@@ -118,6 +119,7 @@ export const pmdRoutes: readonly RouteDefinition[] = [
     ...pmdGiftsRoutes,
     ...pmdHomeRoutes,
     ...pmdMarketRoutes,
+    ...pmdWaresRoutes,
     ...pmdWikiRoutes,
     ...pmdPatchNotesRoutes,
     ...pmdPopulationRoutes,
