@@ -3,17 +3,22 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
     canonical,
+    committedAt,
     compare,
     createModuleLoader,
+    generatedMatches,
     genderOf,
     installedPackages,
+    parseGeneratorArgs,
     PINNED_PACKAGES,
     readGit,
-    sameGeneratedCatalog,
+    renderSourceLine,
     showCommitted,
+    staleCatalogMessage,
     verifyCanonicalSource,
     type Gender,
     type GitReader,
+    type SourceCommit,
     type PackageLoader,
 } from './pmd-source';
 
@@ -115,12 +120,14 @@ export async function generateGiftCatalog(
     lockfile: string,
     read: GitReader = readGit,
     packages?: PackageLoader,
+    pick: SourceCommit = {},
 ): Promise<GiftCatalogOutput> {
-    const { source, commit } = verifyCanonicalSource(sourceArgument, read);
+    const { source, commit } = verifyCanonicalSource(sourceArgument, read, pick);
     return evaluateCatalog(
         commit,
         path => showCommitted(source, commit, path),
         packages ?? installedPackages(source, lockfile),
+        committedAt(source, commit, read),
     );
 }
 
@@ -142,7 +149,12 @@ export async function evaluateCatalog(
     commit: string,
     read: (path: string) => string,
     packages: PackageLoader,
+    /** `commit`'s committer date (ISO 8601, UTC), rendered as `GIFT_CATALOG_SOURCE`. */
+    date: string,
 ): Promise<GiftCatalogOutput> {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(date)) {
+        throw new Error(`Invalid source commit date: ${date}`);
+    }
     const pins = new Map<string, string>();
     const { load, hashes } = createModuleLoader(read, 'catalog', specifier => {
         if (!PINNED_PACKAGES.includes(specifier))
@@ -290,13 +302,14 @@ export async function evaluateCatalog(
         .update(canonical({ catalog, learnsets, inputs: Object.fromEntries(inputs) }))
         .digest('hex');
     return {
-        catalog: render(commit, inputs, version, catalog),
+        catalog: render(commit, date, inputs, version, catalog),
         learnsets: renderLearnsets(commit, catalog, learnsets),
     };
 }
 
 function render(
     commit: string,
+    date: string,
     inputs: readonly (readonly [string, string])[],
     version: string,
     catalog: Catalog,
@@ -329,6 +342,15 @@ function render(
         '}',
         '',
         `export const GIFT_CATALOG_VERSION = '${version}';`,
+        '',
+        '/**',
+        ' * The PMD commit this catalogue was last written from, and its committer',
+        ' * date (UTC). Not part of the version, and ignored by `--check`. The bump',
+        ' * gate rewrites the file only when its content moves, so later PMD commits',
+        ' * can match it too: the date is a lower bound on how current it is. A client',
+        ' * build stamped after that day may hold items this catalogue has not seen.',
+        ' */',
+        renderSourceLine('GIFT_CATALOG_SOURCE', commit, date),
         '',
         'function freeze<T>(value: T): T {',
         "    if (value && typeof value === 'object') {",
@@ -461,26 +483,33 @@ function renderLearnsets(
 }
 
 export async function main(args: string[]): Promise<void> {
-    const sourceIndex = args.indexOf('--source');
-    if (
-        sourceIndex < 0 ||
-        !args[sourceIndex + 1] ||
-        args.some((arg, i) => i !== sourceIndex && i !== sourceIndex + 1 && arg !== '--check')
-    ) {
-        throw new Error('Usage: --source <canonical-pmd-checkout> [--check]');
-    }
+    const { source, at, candidate, check, contentOnly } = parseGeneratorArgs(args);
     // The compiled script lives in .test-dist/scripts; output is always this root lib.
     if (readGit(ROOT, ['rev-parse', '--show-toplevel']) !== ROOT)
         throw new Error('Run from the root repository');
     // The committed root lockfile, never a working-tree edit, pins the species data.
     const lockfile = readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
-    const output = await generateGiftCatalog(args[sourceIndex + 1], lockfile);
-    if (args.includes('--check')) {
-        if (!sameGeneratedCatalog(readFileSync(OUTPUT, 'utf8'), output.catalog))
-            throw new Error('Gift catalog is stale');
-        if (!sameGeneratedCatalog(readFileSync(LEARNSETS_OUTPUT, 'utf8'), output.learnsets))
-            throw new Error('Gift learnsets are stale');
-    } else {
+    const output = await generateGiftCatalog(source, lockfile, readGit, undefined, {
+        at,
+        candidate,
+    });
+    const matches = (path: string, text: string) =>
+        generatedMatches(readFileSync(path, 'utf8'), text, contentOnly);
+    if (check) {
+        if (!matches(OUTPUT, output.catalog))
+            throw new Error(
+                staleCatalogMessage('Gift catalog', 'generate:gift-catalog', output.catalog),
+            );
+        if (!matches(LEARNSETS_OUTPUT, output.learnsets))
+            throw new Error(
+                staleCatalogMessage('Gift learnsets', 'generate:gift-catalog', output.learnsets),
+            );
+    } else if (
+        !contentOnly ||
+        !matches(OUTPUT, output.catalog) ||
+        !matches(LEARNSETS_OUTPUT, output.learnsets)
+    ) {
+        // Both or neither: the learnsets name the catalogue's commit and read its species.
         writeFileSync(OUTPUT, output.catalog);
         writeFileSync(LEARNSETS_OUTPUT, output.learnsets);
     }

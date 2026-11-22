@@ -18,6 +18,7 @@ const generationsPath = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
 const coveragePath = 'src/app/shared/config/sprite-coverage.ts';
 const registryPath = 'src/app/shared/config/item-registry.ts';
 const balancePath = 'src/app/shared/config/balance.config.ts';
+const FIXTURE_DATE = '2026-11-22T10:17:12.000Z';
 
 const inputs: Record<string, string> = {
     [adapterPath]: `
@@ -168,7 +169,7 @@ function packagesFor(
 const generateBoth = (
     read: (path: string) => string = path => inputs[path],
     packages = packagesFor(),
-): Promise<GiftCatalogOutput> => evaluateCatalog('a'.repeat(40), read, packages);
+): Promise<GiftCatalogOutput> => evaluateCatalog('a'.repeat(40), read, packages, FIXTURE_DATE);
 const generate = async (
     read?: (path: string) => string,
     packages?: PackageLoader,
@@ -248,7 +249,14 @@ void it('moves the version when any evaluated input or package pin changes, and 
     const version = versionOf(base);
     assert.equal(
         versionOf(
-            (await evaluateCatalog('b'.repeat(40), path => inputs[path], packagesFor())).catalog,
+            (
+                await evaluateCatalog(
+                    'b'.repeat(40),
+                    path => inputs[path],
+                    packagesFor(),
+                    FIXTURE_DATE,
+                )
+            ).catalog,
         ),
         version,
     );
@@ -530,4 +538,29 @@ void it('reads committed origin/main only, refusing a stale tracking ref or a di
     } finally {
         f.dispose();
     }
+});
+
+void it("records its source commit and that commit's date outside the version", async () => {
+    const { catalog } = await generateBoth();
+    assert.ok(
+        catalog.includes(
+            `export const GIFT_CATALOG_SOURCE = { commit: '${'a'.repeat(
+                40,
+            )}', committedAt: '${FIXTURE_DATE}' } as const;`,
+        ),
+    );
+    const later = (
+        await evaluateCatalog(
+            'a'.repeat(40),
+            path => inputs[path],
+            packagesFor(),
+            '2026-12-01T00:00:00.000Z',
+        )
+    ).catalog;
+    assert.equal(versionOf(later), versionOf(catalog));
+    assert.equal(sameGeneratedCatalog(catalog, later), true);
+    await assert.rejects(
+        evaluateCatalog('a'.repeat(40), path => inputs[path], packagesFor(), '2026-12-01'),
+        /Invalid source commit date/,
+    );
 });

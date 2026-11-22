@@ -14,7 +14,7 @@ import {
 import { sameGeneratedCatalog, type GitReader } from './pmd-source';
 
 const registryPath = 'src/app/shared/config/dungeon-registry.ts';
-const tablesPath = 'src/app/shared/config/dungeon-spawn-tables.generated.ts';
+const tablesPath = 'src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts';
 const balancePath = 'src/app/shared/config/balance.config.ts';
 const adapterPath = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
 const generationsPath = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';

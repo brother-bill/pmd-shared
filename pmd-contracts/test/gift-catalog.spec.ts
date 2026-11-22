@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import {
     GIFT_CATALOG,
+    GIFT_CATALOG_SOURCE,
     GIFT_CATALOG_VERSION,
     GIFT_SPEC_PROBLEMS,
     GIFT_SPEC_PROBLEM_CODES,
@@ -261,4 +262,10 @@ void it('applies each gender rule', () => {
     assert.equal(genderProblem('Charizard', 'F'), false);
     assert.equal(genderProblem('Charizard', 'M'), false);
     assert.equal(genderProblem('Charizard', null), true);
+});
+
+void it('names the PMD commit it was generated from and that commit\'s UTC date', () => {
+    assert.match(GIFT_CATALOG_SOURCE.commit, /^[a-f0-9]{40}$/);
+    assert.match(GIFT_CATALOG_SOURCE.committedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.000Z$/);
+    assert.equal(new Date(GIFT_CATALOG_SOURCE.committedAt).toISOString(), GIFT_CATALOG_SOURCE.committedAt);
 });

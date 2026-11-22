@@ -73,6 +73,7 @@ export type {
 // The catalogue an admin-composed gift is checked against.
 export {
     GIFT_CATALOG,
+    GIFT_CATALOG_SOURCE,
     GIFT_CATALOG_VERSION,
     giftSpecies,
     isGiftItem,

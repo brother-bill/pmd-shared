@@ -2,11 +2,16 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
     createModuleLoader,
+    generatedMatches,
+    parseGeneratorArgs,
     readGit,
+    sameCatalogContent,
     sameGeneratedCatalog,
     showCommitted,
+    staleCatalogMessage,
     verifyCanonicalSource,
     type GitReader,
+    type SourceCommit,
 } from './pmd-source';
 
 export { sameGeneratedCatalog, type GitReader };
@@ -20,8 +25,12 @@ function git(source: string, ...args: string[]): string {
 }
 
 /** Read only committed canonical inputs, never a working-tree catalog. */
-export function generateRescueGiftItems(sourceArgument: string, read: GitReader = readGit): string {
-    const { source, commit } = verifyCanonicalSource(sourceArgument, read);
+export function generateRescueGiftItems(
+    sourceArgument: string,
+    read: GitReader = readGit,
+    pick: SourceCommit = {},
+): string {
+    const { source, commit } = verifyCanonicalSource(sourceArgument, read, pick);
     return evaluateRegistry(commit, path => showCommitted(source, commit, path));
 }
 
@@ -73,22 +82,17 @@ export function evaluateRegistry(commit: string, read: (path: string) => string)
 }
 
 export function main(args: string[]): void {
-    const sourceIndex = args.indexOf('--source');
-    if (
-        sourceIndex < 0 ||
-        !args[sourceIndex + 1] ||
-        args.some((arg, i) => i !== sourceIndex && i !== sourceIndex + 1 && arg !== '--check')
-    ) {
-        throw new Error('Usage: --source <canonical-pmd-checkout> [--check]');
-    }
+    const { source, at, candidate, check, contentOnly } = parseGeneratorArgs(args);
     // The compiled script lives in .test-dist/scripts; output is always this root lib.
     if (git(ROOT, 'rev-parse', '--show-toplevel') !== ROOT)
         throw new Error('Run from the root repository');
-    const output = generateRescueGiftItems(args[sourceIndex + 1]);
-    if (args.includes('--check')) {
-        if (!sameGeneratedCatalog(readFileSync(OUTPUT, 'utf8'), output))
-            throw new Error('Rescue gift catalog is stale');
-    } else {
+    const output = generateRescueGiftItems(source, readGit, { at, candidate });
+    if (check) {
+        if (!generatedMatches(readFileSync(OUTPUT, 'utf8'), output, contentOnly))
+            throw new Error(
+                staleCatalogMessage('Rescue gift catalog', 'generate:rescue-gift-items', output),
+            );
+    } else if (!contentOnly || !sameCatalogContent(readFileSync(OUTPUT, 'utf8'), output)) {
         writeFileSync(OUTPUT, output);
     }
 }

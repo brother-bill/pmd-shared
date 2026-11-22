@@ -5,15 +5,19 @@ import {
     canonical,
     compare,
     createModuleLoader,
+    generatedMatches,
     genderOf,
     installedPackages,
+    parseGeneratorArgs,
     PINNED_PACKAGES,
     readGit,
-    sameGeneratedCatalog,
+    sameCatalogContent,
     showCommitted,
+    staleCatalogMessage,
     verifyCanonicalSource,
     type Gender,
     type GitReader,
+    type SourceCommit,
     type PackageLoader,
 } from './pmd-source';
 
@@ -34,7 +38,8 @@ export {
  */
 
 const REGISTRY = 'src/app/shared/config/dungeon-registry.ts';
-const SPAWN_TABLES = 'src/app/shared/config/dungeon-spawn-tables.generated.ts';
+/** In the dungeon's feature folder since pmd-online's feature layout (2026-11-16). */
+const SPAWN_TABLES = 'src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts';
 const BALANCE_CONFIG = 'src/app/shared/config/balance.config.ts';
 const SPECIES_ADAPTER = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
 const GENERATIONS = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
@@ -62,8 +67,9 @@ export function generateAcquisitionCatalog(
     lockfile: string,
     read: GitReader = readGit,
     packages?: PackageLoader,
+    pick: SourceCommit = {},
 ): string {
-    const { source, commit } = verifyCanonicalSource(sourceArgument, read);
+    const { source, commit } = verifyCanonicalSource(sourceArgument, read, pick);
     return evaluateCatalog(
         commit,
         path => showCommitted(source, commit, path),
@@ -319,24 +325,22 @@ function render(
 }
 
 export function main(args: string[]): void {
-    const sourceIndex = args.indexOf('--source');
-    if (
-        sourceIndex < 0 ||
-        !args[sourceIndex + 1] ||
-        args.some((arg, i) => i !== sourceIndex && i !== sourceIndex + 1 && arg !== '--check')
-    ) {
-        throw new Error('Usage: --source <canonical-pmd-checkout> [--check]');
-    }
+    const { source, at, candidate, check, contentOnly } = parseGeneratorArgs(args);
     // The compiled script lives in .test-dist/scripts; output is always this root lib.
     if (readGit(ROOT, ['rev-parse', '--show-toplevel']) !== ROOT)
         throw new Error('Run from the root repository');
     // The committed root lockfile, never a working-tree edit, pins the species data.
     const lockfile = readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
-    const output = generateAcquisitionCatalog(args[sourceIndex + 1], lockfile);
-    if (args.includes('--check')) {
-        if (!sameGeneratedCatalog(readFileSync(OUTPUT, 'utf8'), output))
-            throw new Error('Acquisition catalog is stale');
-    } else {
+    const output = generateAcquisitionCatalog(source, lockfile, readGit, undefined, {
+        at,
+        candidate,
+    });
+    if (check) {
+        if (!generatedMatches(readFileSync(OUTPUT, 'utf8'), output, contentOnly))
+            throw new Error(
+                staleCatalogMessage('Acquisition catalog', 'generate:acquisition-catalog', output),
+            );
+    } else if (!contentOnly || !sameCatalogContent(readFileSync(OUTPUT, 'utf8'), output)) {
         writeFileSync(OUTPUT, output);
     }
 }

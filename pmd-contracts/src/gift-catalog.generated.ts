@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 8ad795e5243e203704acd112cbfe844ecdb3035f
+// Canonical PMD origin/main commit: c282b105a85b97945125ebb270d4b81d9ec5d31b
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -41,6 +41,15 @@ export interface GiftCatalog {
 }
 
 export const GIFT_CATALOG_VERSION = 'ed5d039c5211a78d8b1a12359fe95136c67559f53f539e38897ac6cc1c05841a';
+
+/**
+ * The PMD commit this catalogue was last written from, and its committer
+ * date (UTC). Not part of the version, and ignored by `--check`. The bump
+ * gate rewrites the file only when its content moves, so later PMD commits
+ * can match it too: the date is a lower bound on how current it is. A client
+ * build stamped after that day may hold items this catalogue has not seen.
+ */
+export const GIFT_CATALOG_SOURCE = { commit: 'c282b105a85b97945125ebb270d4b81d9ec5d31b', committedAt: '2026-11-22T11:04:22.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {

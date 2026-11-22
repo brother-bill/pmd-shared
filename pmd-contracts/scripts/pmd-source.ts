@@ -27,25 +27,76 @@ export function showCommitted(source: string, commit: string, path: string): str
 }
 
 /**
+ * The canonical PMD origin as `git remote get-url` reports it. An https URL may
+ * carry userinfo: the pointer-bump workflow rewrites `git@github.com:` to
+ * `https://x-access-token:<token>@github.com/` through `url.<base>.insteadOf`,
+ * and `get-url` applies that rewrite. The host and path are what make it
+ * canonical; the credential is never printed.
+ */
+const CANONICAL_ORIGIN =
+    /^(https:\/\/(?:[^@/\s]+@)?github\.com\/|git@github\.com:)brother-bill\/pmd-online(?:\.git)?$/;
+
+const FULL_SHA = /^[a-f0-9]{40}$/;
+
+/** Which commit a generator reads, beyond the default (the verified origin/main). */
+export interface SourceCommit {
+    /**
+     * An earlier commit of origin/main, verified as its ancestor against the
+     * live remote (`--at`).
+     */
+    readonly at?: string;
+    /**
+     * A commit the CALLER resolved from canonical main itself (`--candidate`):
+     * the pointer bump's plan reads it with `ls-remote` on the submodule's
+     * registered URL, then checks it out for the gate. Read without asking the
+     * remote, because the gate may run where there is no GitHub credential
+     * (the fleet's `pointer.bump` sandbox) and pmd-online is private. The
+     * repository root, origin and clean tree are still checked, and the
+     * commit must be present.
+     */
+    readonly candidate?: string;
+}
+
+/**
  * Resolve the canonical PMD checkout and the origin/main commit it may be read
  * at: the repository root, the canonical origin, a tracking ref equal to the
  * live remote (never implicitly fetched), and a clean working tree.
+ *
+ * `at` reads an earlier commit of that same history instead: a full SHA that
+ * is an ancestor of (or equal to) the verified origin/main, so it is still
+ * canonical main's content and never a branch or a fork. `candidate` is
+ * `SourceCommit.candidate`: no remote is asked.
  */
 export function verifyCanonicalSource(
     sourceArgument: string,
     read: GitReader = readGit,
+    pick: SourceCommit = {},
 ): { source: string; commit: string } {
+    if (pick.at !== undefined && pick.candidate !== undefined) {
+        throw new Error('--at and --candidate are exclusive');
+    }
     const source = realpathSync(sourceArgument);
     if (realpathSync(read(source, ['rev-parse', '--show-toplevel'])) !== source) {
         throw new Error('Source must be the PMD repository root');
     }
     const origin = read(source, ['remote', 'get-url', 'origin']);
-    if (
-        !/^(https:\/\/github\.com\/|git@github\.com:)brother-bill\/pmd-online(?:\.git)?$/.test(
-            origin,
-        )
-    ) {
+    if (!CANONICAL_ORIGIN.test(origin)) {
         throw new Error('Source is not the canonical PMD repository');
+    }
+    const clean = () => {
+        if (read(source, ['status', '--porcelain', '--untracked-files=all'])) {
+            throw new Error('Source checkout must be clean');
+        }
+    };
+    if (pick.candidate !== undefined) {
+        const candidate = fullSha(pick.candidate, '--candidate');
+        clean();
+        try {
+            read(source, ['cat-file', '-e', `${candidate}^{commit}`]);
+        } catch (cause) {
+            throw new Error(`PMD commit ${candidate} is not in the source checkout`, { cause });
+        }
+        return { source, commit: candidate };
     }
     let remote: string;
     try {
@@ -61,10 +112,103 @@ export function verifyCanonicalSource(
             'Local origin/main is stale; explicitly fetch the canonical PMD repository first',
         );
     }
-    if (read(source, ['status', '--porcelain', '--untracked-files=all'])) {
-        throw new Error('Source checkout must be clean');
+    clean();
+    if (pick.at === undefined || pick.at === commit) return { source, commit };
+    const at = fullSha(pick.at, '--at');
+    try {
+        read(source, ['merge-base', '--is-ancestor', at, commit]);
+    } catch (cause) {
+        throw new Error(
+            `PMD commit ${at} is not on canonical origin/main (${commit}), or its history is not fetched`,
+            { cause },
+        );
     }
-    return { source, commit };
+    return { source, commit: at };
+}
+
+function fullSha(value: string, flag: string): string {
+    if (!FULL_SHA.test(value)) throw new Error(`${flag} must be a full 40-character commit SHA`);
+    return value;
+}
+
+/** A commit's committer date, in UTC: what a client build stamp's day is compared with. */
+export function committedAt(source: string, commit: string, read: GitReader = readGit): string {
+    const seconds = Number(read(source, ['show', '-s', '--format=%ct', commit]));
+    if (!Number.isSafeInteger(seconds) || seconds <= 0) {
+        throw new Error(`Cannot read the commit date of ${commit}`);
+    }
+    return new Date(seconds * 1000).toISOString();
+}
+
+/** What every catalogue generator's command line takes. */
+export interface GeneratorArgs {
+    readonly source: string;
+    readonly at?: string;
+    readonly candidate?: string;
+    readonly check: boolean;
+    /** Compare (and with no `--check`, rewrite) on catalogue content alone: `sameCatalogContent`. */
+    readonly contentOnly: boolean;
+}
+
+/**
+ * `--source <checkout> [--at <commit> | --candidate <commit>] [--check]
+ * [--content-only]`, each at most once.
+ */
+export function parseGeneratorArgs(args: readonly string[]): GeneratorArgs {
+    const usage = new Error(
+        'Usage: --source <canonical-pmd-checkout> [--at <commit> | --candidate <commit>] [--check] [--content-only]',
+    );
+    const values = new Map<string, string>();
+    const flags = new Set<string>();
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (arg === '--check' || arg === '--content-only') {
+            if (flags.has(arg)) throw usage;
+            flags.add(arg);
+        } else if (arg === '--source' || arg === '--at' || arg === '--candidate') {
+            const value = args[i + 1];
+            if (values.has(arg) || !value || value.startsWith('--')) throw usage;
+            values.set(arg, value);
+            i++;
+        } else {
+            throw usage;
+        }
+    }
+    const source = values.get('--source');
+    if (source === undefined || (values.has('--at') && values.has('--candidate'))) throw usage;
+    return {
+        source,
+        at: values.get('--at'),
+        candidate: values.get('--candidate'),
+        check: flags.has('--check'),
+        contentOnly: flags.has('--content-only'),
+    };
+}
+
+/**
+ * Whether a generated module's committed text still matches a fresh
+ * generation, by the rule its flags ask for: every byte but the provenance
+ * (`sameGeneratedCatalog`), or the content alone (`sameCatalogContent`).
+ */
+export function generatedMatches(recorded: string, current: string, contentOnly: boolean): boolean {
+    return contentOnly
+        ? sameCatalogContent(recorded, current)
+        : sameGeneratedCatalog(recorded, current);
+}
+
+/**
+ * The `--check` failure: which file, against which PMD commit (the one the
+ * freshly generated text records), and the command that regenerates it. The
+ * pointer-bump gate prints it when it holds a pointer.
+ */
+export function staleCatalogMessage(what: string, script: string, generated: string): string {
+    const commit = /^\/\/ Canonical PMD origin\/main commit: ([a-f0-9]{40})$/m.exec(generated)?.[1];
+    if (!commit) throw new Error('Missing recorded generation commit');
+    return (
+        `${what} is stale against PMD ${commit}. Regenerate it from a clean pmd-online checkout ` +
+        `whose origin/main is fetched: pnpm --filter @singularity/pmd-contracts run ${script} ` +
+        `--source <pmd-online checkout> --at ${commit}`
+    );
 }
 
 export interface ModuleLoader {
@@ -86,7 +230,9 @@ export function createModuleLoader(
     const hashes = new Map<string, string>();
     const modules = new Map<string, Record<string, unknown>>();
     const load = (path: string): Record<string, unknown> => {
-        if (!path.startsWith('src/app/shared/') || path.includes('..')) {
+        // Shared code, and a feature folder's own config: pmd-online's feature
+        // layout moved the dungeon spawn tables to src/app/features/dungeon/.
+        if (!/^src\/app\/(?:shared|features)\//.test(path) || path.includes('..')) {
             throw new Error(`Unsupported ${label} dependency: ${path}`);
         }
         const cached = modules.get(path);
@@ -123,7 +269,23 @@ export function createModuleLoader(
     return { load, hashes };
 }
 
-/** Ignore only the recorded generation SHA; input hashes and every other byte remain authoritative. */
+/**
+ * One generated module's source line: the PMD commit it was read at and that
+ * commit's date, for a reader that has to order the catalogue against a
+ * client build (`GIFT_CATALOG_SOURCE`).
+ */
+export function renderSourceLine(name: string, commit: string, date: string): string {
+    return `export const ${name} = { commit: '${commit}', committedAt: '${date}' } as const;`;
+}
+const SOURCE_LINE =
+    /^export const [A-Z][A-Z0-9_]*_SOURCE = \{ commit: '[a-f0-9]{40}', committedAt: '\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z' \} as const;$/;
+
+/**
+ * Ignore only the recorded generation provenance (the commit header and, where
+ * a module has one, its `*_SOURCE` line); input hashes and every other byte
+ * remain authoritative. So a check against a newer PMD commit that changed no
+ * input passes, and the file is rewritten only when its content moves.
+ */
 export function sameGeneratedCatalog(recorded: string, current: string): boolean {
     const normalize = (text: string): string => {
         const prefix = '// Canonical PMD origin/main commit: ';
@@ -136,10 +298,46 @@ export function sameGeneratedCatalog(recorded: string, current: string): boolean
             throw new Error('Missing, duplicate or malformed recorded generation commit');
         }
         return lines
-            .map(line => (line === metadata[0] ? `${prefix}<recorded-generation>` : line))
+            .map(line =>
+                line === metadata[0]
+                    ? `${prefix}<recorded-generation>`
+                    : SOURCE_LINE.test(line)
+                    ? line.replace(/ = \{.*$/, ' = <recorded-generation>')
+                    : line,
+            )
             .join('\n');
     };
     return normalize(recorded) === normalize(current);
+}
+
+const VERSION_LINE = /^export const [A-Z][A-Z0-9_]*_VERSION = '[a-f0-9]{64}';$/;
+
+/**
+ * The catalogue alone: the leading comment block (commit, input hashes), the
+ * `*_VERSION` line those hashes move and the `*_SOURCE` line are left out.
+ *
+ * What the pointer-bump gate compares (`--content-only`). The strict check
+ * fails whenever any evaluated input changes, and `balance.config.ts` is an
+ * input of all three catalogues and changes in most pmd-online merges; the
+ * gate would then rewrite every catalogue on nearly every bump, and moving
+ * `ACQUISITION_CATALOG_VERSION` refuses wild-recruit grants
+ * (`acquisition.catalog-mismatch`) until api-time and pmd-online are both
+ * redeployed from it. So the gate rewrites a catalogue only when what it
+ * lists changes, which is the drift that matters: an item, species, move or
+ * pool the server does not know.
+ */
+export function sameCatalogContent(recorded: string, current: string): boolean {
+    const content = (text: string): string => {
+        const lines = text.split('\n');
+        let start = 0;
+        while (start < lines.length && lines[start].startsWith('//')) start++;
+        if (start === 0) throw new Error('Missing generated-file header');
+        return lines
+            .slice(start)
+            .filter(line => !VERSION_LINE.test(line) && !SOURCE_LINE.test(line))
+            .join('\n');
+    };
+    return content(recorded) === content(current);
 }
 
 /** The species data `pmd-generations.ts` wraps; resolved only at the version the root lockfile pins. */
