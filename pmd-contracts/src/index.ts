@@ -196,10 +196,11 @@ export {
 export {
     TRADE_RULES,
     VAULT_ELIGIBLE_ITEM_IDS,
+    WARES_CATALOG,
     isVaultEligible,
     tradeRuleFor,
 } from './market-items.generated';
-export type { TradeBand, TradeRule } from './market-items.generated';
+export type { TradeBand, TradeRule, WaresCatalogRow } from './market-items.generated';
 
 export {
     AuditSchema,
