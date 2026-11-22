@@ -122,6 +122,16 @@ export const HOME_COORD_MAX = 256;
 /** A piece's height above the floor it stands on, in tiles (doc 73 §2.3). */
 export const HOME_ELEVATION_MAX = 16;
 
+/**
+ * A flower's `plantedAt` ceiling: 8.64e15 ms, the largest instant a `Date`
+ * can hold (±100,000,000 days from the epoch), so any value that parses is a
+ * real instant.
+ */
+export const FLOWER_PLANTED_AT_MAX_MS = 8.64e15;
+
+/** A flower's `boostMs` ceiling: seven days of growth taken off, in ms. */
+export const FLOWER_BOOST_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+
 export const HomePlacementSchema = z.object({
     furnitureId: z.string().min(1).max(64),
     /** Room-local tiles, continuous (doc 73 §2.1): the top-left of the rotated footprint. */
@@ -180,6 +190,23 @@ export const HomePlacementSchema = z.object({
      * The real clamp is the client's `sanitizeFlowerState` (shared/lib/home/
      * garden.ts), which every inbound layout passes through before it is
      * drawn. This is the wire bound; that is the meaning.
+     *
+     * **`plantedAt` and `boostMs` (#4607)** serve one rule: a planted bed grows
+     * from a mound to grown over `growHours` of SERVER time (see pmd-online
+     * shared/lib/garden). `plantedAt` is the epoch-millisecond instant on the
+     * server's clock it was planted at, an integer up to 8.64e15 (the largest
+     * instant a `Date` can hold); `boostMs` is the growth time watering or
+     * Compost has taken off it, an integer up to seven days. Both are numbers,
+     * not strings, because they are arithmetic, and both are bounded, so the
+     * size argument above still holds (save-size.spec measures it).
+     *
+     * ⚠️ **Same order again: api-time ships with this widening BEFORE
+     * pmd-online writes either field.** This object is strict, so the failure
+     * is louder than the strip described above but no kinder: an api-time on
+     * the narrow schema would 400 every `PUT /pmd/homes/mine` and friend-plot
+     * layout carrying a bed with `plantedAt`. An older cached client reading a
+     * layout with the new fields through its strict copy refuses it too, until
+     * it updates.
      */
     state: z
         .strictObject({
@@ -187,6 +214,8 @@ export const HomePlacementSchema = z.object({
             stage: z.string().max(16),
             wateredDay: z.string().max(10).optional(),
             birthDay: z.string().max(10).optional(),
+            plantedAt: z.number().int().min(0).max(FLOWER_PLANTED_AT_MAX_MS).optional(),
+            boostMs: z.number().int().min(0).max(FLOWER_BOOST_MAX_MS).optional(),
         })
         .optional(),
 });

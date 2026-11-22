@@ -51,6 +51,18 @@ async function runTests(): Promise<void> {
         assert.equal(FriendPlotsResponseSchema.safeParse({ plots, viewer: { ...viewer, ownedSlot: 3 } }).success, false);
         assert.equal(FriendPlotsResponseSchema.safeParse({ plots, viewer: { ...viewer, ownedSlot: 2 } }).success, true);
     });
+    await it('carries a bed\'s plantedAt and boostMs through the extended plot placement (#4607)', () => {
+        const growing = { ...piece, state: { ...piece.state, stage: 'mound', plantedAt: 1_795_000_000_000, boostMs: 3_600_000 } };
+        const grownPlot = { ...plot, placed: [growing] };
+        assert.deepEqual(FriendPlotSchema.parse(grownPlot), grownPlot);
+        assert.deepEqual(PutFriendPlotLayoutRequestSchema.parse({ placed: [growing], baseVersion: 0 }), { placed: [growing], baseVersion: 0 });
+        assert.equal(MyDeedsResponseSchema.safeParse({ deeds: [{ ...deed, placed: [growing] }], refunds: [] }).success, true);
+        for (const bad of [{ plantedAt: -1 }, { boostMs: 7 * 24 * 3_600_000 + 1 }, { extra: 1 }]) {
+            const placed = [{ ...growing, state: { ...growing.state, ...bad } }];
+            assert.equal(FriendPlotSchema.safeParse({ ...plot, placed }).success, false, JSON.stringify(bad));
+            assert.equal(PutFriendPlotLayoutRequestSchema.safeParse({ placed, baseVersion: 0 }).success, false, JSON.stringify(bad));
+        }
+    });
     await it('accepts 40 pieces and refuses 41 in reads, writes and deeds', () => {
         for (const length of [40, 41]) {
             const placed = Array.from({ length }, (_, i) => ({ ...piece, instanceId: `flower-${i}` }));

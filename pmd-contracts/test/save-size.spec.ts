@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    FLOWER_BOOST_MAX_MS,
+    FLOWER_PLANTED_AT_MAX_MS,
     HOME_LIMITS,
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
@@ -85,6 +87,11 @@ function fullHome() {
             stage: 's'.repeat(16),
             wateredDay: '2026-11-11',
             birthDay: '2026-11-01',
+            // #4607: both growth fields at their widest serialisation. The
+            // ceiling 8.64e15 prints as 16 digits, and boostMs at seven days
+            // as 9.
+            plantedAt: FLOWER_PLANTED_AT_MAX_MS,
+            boostMs: FLOWER_BOOST_MAX_MS,
         },
     }));
     const surface = {

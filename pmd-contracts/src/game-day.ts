@@ -129,6 +129,30 @@ export function nextGameDayRollover(instant: Date): Date {
 }
 
 /**
+ * The instant game day `dayKey` begins: 02:00 America/New_York on that
+ * calendar date, or null when `dayKey` is not a real `YYYY-MM-DD` date. The
+ * inverse of `gameDayKey`: `gameDayKey(gameDayStart(k)) === k`, and the
+ * millisecond before it belongs to the day before.
+ *
+ * DST-correct by construction, with no offset arithmetic: it is the rollover
+ * out of the day before, found by `nextGameDayRollover`'s bisection, so on the
+ * spring-forward Sunday (no 02:00 that night) it is 03:00 EDT, 07:00Z, and on
+ * the fall-back Sunday it is 02:00 EST, 07:00Z, the end of the 25-hour day.
+ * pmd-online uses it to stamp bred seeds and to settle a bed's growth at each
+ * day boundary of a catch-up roll.
+ */
+export function gameDayStart(dayKey: string): Date | null {
+    const date = parseDayKey(dayKey);
+    if (!date) return null;
+    // 12:00Z on the previous calendar date is 07:00 or 08:00 New York time on
+    // that date, past 02:00, so always inside the previous game day.
+    const start = nextGameDayRollover(new Date(date.getTime() - 12 * MS_PER_HOUR));
+    // A calendar date the zone data cannot place (far outside the modern
+    // tz rules) is refused rather than answered with a neighbour's start.
+    return gameDayKey(start) === dayKey ? start : null;
+}
+
+/**
  * Fractional New York minute-of-day, in `[0, 1440)`, for lighting. This is the
  * wall clock, not time since the game day began: it jumps 02:00 → 03:00 in
  * spring and 01:59 → 01:00 in autumn, as the sky outside does.

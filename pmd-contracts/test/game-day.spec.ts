@@ -6,6 +6,7 @@ import {
     RaidResponseSchema,
     gameCivilMinutes,
     gameDayKey,
+    gameDayStart,
     gameWeekKey,
     healGameDayStamp,
     nextGameDayRollover,
@@ -41,6 +42,12 @@ function assertDaySpan(key: string, startIso: string, endIso: string) {
     assert.notEqual(gameDayKey(end), key, `at ${endIso}`);
     assert.equal(nextGameDayRollover(new Date(start.getTime() - MINUTE)).toISOString(), start.toISOString());
     assert.equal(nextGameDayRollover(start).toISOString(), end.toISOString());
+}
+
+function nextKey(key: string): string {
+    const date = parseDayKey(key);
+    assert.ok(date);
+    return new Date(date.getTime() + 24 * HOUR).toISOString().slice(0, 10);
 }
 
 function previousKey(key: string): string {
@@ -151,6 +158,63 @@ async function runTests(): Promise<void> {
             assert.equal(lengths.get(23), 2);
             assert.equal(lengths.get(25), 2);
             assert.equal(lengths.get(24), 726);
+        });
+    });
+
+    await describe('gameDayStart', async () => {
+        const startIso = (key: string) => gameDayStart(key)?.toISOString();
+
+        await it('starts an ordinary day at 02:00 New York: 07:00Z in EST, 06:00Z in EDT', () => {
+            assert.equal(startIso('2026-01-15'), '2026-01-15T07:00:00.000Z');
+            assert.equal(startIso('2026-07-04'), '2026-07-04T06:00:00.000Z');
+            assert.equal(startIso('2027-01-01'), '2027-01-01T07:00:00.000Z');
+        });
+
+        await it('spring forward 2026-03-08: the Sunday starts at 03:00 EDT (07:00Z), the Monday at 06:00Z', () => {
+            assert.equal(startIso('2026-03-07'), '2026-03-07T07:00:00.000Z');
+            assert.equal(startIso('2026-03-08'), '2026-03-08T07:00:00.000Z');
+            assert.equal(startIso('2026-03-09'), '2026-03-09T06:00:00.000Z');
+        });
+
+        await it('fall back 2026-11-01: the Saturday starts at 06:00Z, the Sunday at 02:00 EST (07:00Z)', () => {
+            assert.equal(startIso('2026-10-31'), '2026-10-31T06:00:00.000Z');
+            assert.equal(startIso('2026-11-01'), '2026-11-01T07:00:00.000Z');
+            assert.equal(startIso('2026-11-02'), '2026-11-02T07:00:00.000Z');
+        });
+
+        await it('is the inverse of gameDayKey across both 2026 and 2027 DST changes, to the millisecond', () => {
+            // Every day from 2026-03-01 to 2027-11-30: both springs and both falls.
+            const from = parseDayKey('2026-03-01');
+            assert.ok(from);
+            let previousStart: Date | undefined;
+            for (let t = from.getTime(); t <= at('2027-11-30T00:00:00Z').getTime(); t += 24 * HOUR) {
+                const key = new Date(t).toISOString().slice(0, 10);
+                const start = gameDayStart(key);
+                assert.ok(start, key);
+                assert.equal(gameDayKey(start), key, `gameDayKey(gameDayStart(${key}))`);
+                assert.equal(gameDayKey(new Date(start.getTime() - 1)), previousKey(key), `the ms before ${key}`);
+                // …and the other way round: any instant inside the day maps back to its start.
+                assert.equal(gameDayStart(gameDayKey(new Date(start.getTime() + 13 * HOUR)))?.getTime(), start.getTime());
+                if (previousStart) {
+                    const hours = (start.getTime() - previousStart.getTime()) / HOUR;
+                    assert.ok(hours === 23 || hours === 24 || hours === 25, `${previousKey(key)} is ${hours}h`);
+                }
+                previousStart = start;
+            }
+        });
+
+        await it('agrees with nextGameDayRollover: a day ends where the next one starts', () => {
+            for (const key of ['2026-03-08', '2026-10-31', '2027-03-14', '2027-11-06']) {
+                const start = gameDayStart(key);
+                assert.ok(start);
+                assert.equal(nextGameDayRollover(start).toISOString(), startIso(nextKey(key)));
+            }
+        });
+
+        await it('refuses an invalid key with null', () => {
+            for (const key of ['', '2026-02-31', '2026-13-01', '2026-1-01', '2026-01-01T00:00', ' 2026-01-01', 'today', '20260101']) {
+                assert.equal(gameDayStart(key), null, JSON.stringify(key));
+            }
         });
     });
 

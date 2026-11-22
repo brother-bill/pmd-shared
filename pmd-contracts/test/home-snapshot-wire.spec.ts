@@ -52,6 +52,34 @@ void describe('home visitor wire geometry', () => {
         assert.deepEqual(PutHomeRequestSchema.parse(input), input);
         assert.equal(PutHomeRequestSchema.safeParse({ ...input, rooms: [{ ...room, placed: [{ ...placement, state: { ...state, token: 'private' } }] }] }).success, false);
     });
+    void it('carries a bed\'s server-clock plantedAt and boostMs, bounded and still strict (#4607)', () => {
+        const state = {
+            genes: 'RrYyWw', stage: 'mound', birthDay: '2026-11-22', wateredDay: '2026-11-22',
+            plantedAt: 1_795_000_000_000, boostMs: 2 * 3_600_000,
+        };
+        const placement = { ...piece, furnitureId: 'flower_red', layer: 'flower', state };
+        const withState = (s: object) => ({ ...snapshot, rooms: [{ ...room, placed: [{ ...placement, state: s }] }] });
+        const input = withState(state);
+        assert.deepEqual(PutHomeRequestSchema.parse(input), input);
+        const visit = VisitHomeResponseSchema.parse(JSON.parse(JSON.stringify({ owner, layout: input, updatedAt: '' })));
+        assert.deepEqual(visit.layout, input);
+        // Either field alone, and both at their ceilings and floors.
+        for (const edge of [
+            { plantedAt: 0 }, { boostMs: 0 }, { plantedAt: 8.64e15, boostMs: 7 * 24 * 3_600_000 },
+        ]) {
+            assert.equal(PutHomeRequestSchema.safeParse(withState({ genes: 'RrYyWw', stage: 'mound', ...edge })).success, true, JSON.stringify(edge));
+        }
+        for (const bad of [
+            { plantedAt: -1 }, { plantedAt: 8.64e15 + 1 }, { plantedAt: 1.5 }, { plantedAt: '1795000000000' },
+            { plantedAt: Infinity }, { plantedAt: NaN },
+            { boostMs: -1 }, { boostMs: 7 * 24 * 3_600_000 + 1 }, { boostMs: 0.5 }, { boostMs: '0' },
+            { growHours: 24 },
+        ]) {
+            const refused = withState({ ...state, ...bad });
+            assert.equal(PutHomeRequestSchema.safeParse(refused).success, false, JSON.stringify(bad));
+            assert.equal(VisitHomeResponseSchema.safeParse({ owner, layout: refused, updatedAt: '' }).success, false, JSON.stringify(bad));
+        }
+    });
     void it('refuses bad dimensions, identities, placement coordinates, and mixed-format fallback', () => {
         for (const rooms of [
             [{ ...room, w: 0 }], [{ ...room, h: 17 }], [{ ...room, w: 1.5 }], [{ ...room, w: Infinity }],

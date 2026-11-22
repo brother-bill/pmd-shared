@@ -188,6 +188,7 @@ export {
     GAME_DAY_RULE,
     gameCivilMinutes,
     gameDayKey,
+    gameDayStart,
     gameWeekKey,
     healGameDayStamp,
     nextGameDayRollover,
@@ -396,6 +397,8 @@ export { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX, PageQuerySchema, pageOf } from './p
 export type { Page, PageQuery } from './paging';
 
 export {
+    FLOWER_BOOST_MAX_MS,
+    FLOWER_PLANTED_AT_MAX_MS,
     HOME_COORD_MAX,
     HOME_ELEVATION_MAX,
     HOME_LIMITS,
