@@ -62,39 +62,39 @@ const SET_POOL = WARES_CATALOG.filter(row => row.kind === 'furniture' && row.set
  * everyday Wares row does move it (the draw is weighted over the whole
  * catalog), so it is re-recorded with the row's catalog: first before the
  * set slots (2026-11-24), then with Hearthside Kitchen's eight Wares rows
- * (2026-11-24).
+ * (2026-11-24), then with Brookstone Washroom's six (2026-11-24).
  */
 const BEFORE_SET_SLOTS: Readonly<Record<string, readonly string[]>> = {
     '2026-11-24': [
-        'chest_open:3',
-        'craft_barrel_of_wood:2',
-        'flowerpot_pink:3',
-        'pool_table:2',
-        'storage_box:3',
+        'campfire_set:3',
+        'cottage_honey_pot:2',
+        'fence:3',
+        'pokeball_stool:2',
+        'sofa_cozy:3',
         'stump_chair_indoors:3',
         'wall_mirror:2',
     ],
     '2027-03-15': [
-        'carpet_tidepool:3',
-        'crystal_glow_shroom:1',
-        'crystal_lamp:3',
-        'dresser:3',
-        'floor_tiles:1',
-        'garden_beehive:2',
-        'garden_sunflower:1',
-        'hearth_chimney_hood:1',
-        'music_stand:2',
+        'cafe_herb_pot:3',
+        'cottage_log_stool:1',
+        'cottage_mushroom_stool:3',
+        'crystal_stool:3',
+        'fence:1',
+        'flowers_tropical_4:2',
+        'garden_beehive:1',
+        'hammock:1',
+        'music_guitar:2',
     ],
     '2027-07-04': [
+        'crystal_glow_shroom:1',
+        'crystal_lamp:1',
         'desk_study:1',
-        'dining_table:1',
-        'explorer_poster:1',
-        'extra_mirror_gold:1',
-        'fence:3',
-        'flowerpot_white:1',
-        'stump_chair_indoors:2',
-        'tech_lava_lamp:2',
-        'tech_tv:3',
+        'extra_fireplace_small:1',
+        'extra_teapot:3',
+        'fireplace:1',
+        'stump_chair:2',
+        'tech_console:2',
+        'tech_speaker:3',
     ],
 };
 
