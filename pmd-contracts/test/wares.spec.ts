@@ -56,33 +56,45 @@ const kindOf = (row: WaresStockRow) => CATALOG.get(row.itemKey)?.kind;
 const SET_POOL = WARES_CATALOG.filter(row => row.kind === 'furniture' && row.set === true && !SEASONAL.has(row.id));
 
 /**
- * The everyday furniture rows (id:qty) of three days, recorded from the roll
- * as it was before the set slots (2026-11-24). The slots continue the day's
- * stream after this draw, so it must never move.
+ * The everyday furniture rows (id:qty) of three days: the roll with
+ * `setSlots` at 0, over today's catalog. The slots continue the day's
+ * stream after this draw, so the slots alone must never move it. A new
+ * everyday Wares row does move it (the draw is weighted over the whole
+ * catalog), so it is re-recorded with the row's catalog: first before the
+ * set slots (2026-11-24), then with Hearthside Kitchen's eight Wares rows
+ * (2026-11-24).
  */
 const BEFORE_SET_SLOTS: Readonly<Record<string, readonly string[]>> = {
-    '2026-11-24': ['chair_wood:3', 'cottage_mushroom_stool:2', 'fence:3', 'pot:2', 'stump_chair:3', 'table:3', 'wall_plant_shelf:2'],
+    '2026-11-24': [
+        'chest_open:3',
+        'craft_barrel_of_wood:2',
+        'flowerpot_pink:3',
+        'pool_table:2',
+        'storage_box:3',
+        'stump_chair_indoors:3',
+        'wall_mirror:2',
+    ],
     '2027-03-15': [
-        'carpet_blossom:3',
-        'cottage_mushroom_stool:1',
-        'crystal_glow_shroom:3',
-        'crystal_vase:3',
-        'fence:1',
-        'flowers_tropical_1:2',
-        'flowers_tropical_4:1',
+        'carpet_tidepool:3',
+        'crystal_glow_shroom:1',
+        'crystal_lamp:3',
+        'dresser:3',
+        'floor_tiles:1',
+        'garden_beehive:2',
         'garden_sunflower:1',
-        'pokeball_bin:2',
+        'hearth_chimney_hood:1',
+        'music_stand:2',
     ],
     '2027-07-04': [
-        'crystal_stool:1',
-        'crystal_vase:1',
+        'desk_study:1',
+        'dining_table:1',
         'explorer_poster:1',
-        'extra_globe_blue:1',
-        'extra_wardrobe_small:3',
-        'floor_tiles:1',
-        'stump_table_indoors:2',
-        'tech_radio:2',
-        'tent_camping:3',
+        'extra_mirror_gold:1',
+        'fence:3',
+        'flowerpot_white:1',
+        'stump_chair_indoors:2',
+        'tech_lava_lamp:2',
+        'tech_tv:3',
     ],
 };
 
