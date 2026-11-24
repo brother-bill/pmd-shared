@@ -1,7 +1,7 @@
 /**
  * The Trade Post (market, vault, imports, parcels): the components these routes need that
- * @singularity/pmd-contracts does not hold, listed in `pmdMarketOwnSchemas` under
- * their component names (src/http/pmd.ts merges them into `schemas`).
+ * the library's core (`../core.ts`) does not hold, listed in `pmdMarketOwnSchemas` under
+ * their component names (src/http/pmd.ts merges them into `pmdSchemas`).
  */
 import { z } from 'zod';
 

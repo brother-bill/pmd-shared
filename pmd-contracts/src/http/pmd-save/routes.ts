@@ -3,7 +3,7 @@
  * `GET`/`PUT /pmd/save` and `POST /pmd/unlocks`.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
-import { PutSaveRequestSchema, RecordUnlocksRequestSchema, RecordUnlocksResponseSchema, SAVE_SLOT_IDS, SaveResponseSchema } from '@singularity/pmd-contracts';
+import { PutSaveRequestSchema, RecordUnlocksRequestSchema, RecordUnlocksResponseSchema, SAVE_SLOT_IDS, SaveResponseSchema } from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, session, signedIn, throttled } from '../pmd-common/schemas';
 

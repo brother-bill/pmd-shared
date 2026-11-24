@@ -3,7 +3,7 @@
  * `PmdDevToolsController`, ticket #4453).
  */
 import { defineRoute, doc } from '@singularity/http-contract';
-import { DevToolsAccessSchema } from '@singularity/pmd-contracts';
+import { DevToolsAccessSchema } from '../../core';
 import { session, signedIn, throttled } from '../pmd-common/schemas';
 
 export const pmdGetDevToolsAccess = defineRoute({

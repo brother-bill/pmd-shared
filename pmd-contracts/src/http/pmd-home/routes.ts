@@ -16,7 +16,7 @@ import {
     WORLD_CARD_TOKEN_TTL_S,
     WorldPlayerCardRequestSchema,
     WorldPlayerCardResponseSchema,
-} from '@singularity/pmd-contracts';
+} from '../../core';
 import { z } from 'zod';
 import { PmdHomeUpload } from './schemas';
 import { idempotencyKeyHeader, optionalSession, pageQuery, PmdErrorResponse, session, signedIn, throttled } from '../pmd-common/schemas';

@@ -25,7 +25,7 @@ import {
     MinecraftReleaseRequestSchema,
     MinecraftReleaseResponseSchema,
     type MinecraftTravelPath,
-} from '@singularity/pmd-contracts';
+} from '../../core';
 import { z } from 'zod';
 import { requires } from '../document';
 import { PmdErrorResponse } from '../pmd-common/schemas';

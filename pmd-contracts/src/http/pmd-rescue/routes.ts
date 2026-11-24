@@ -12,7 +12,7 @@ import {
     RescueThanksReceiptSchema,
     RescueThanksSchema,
     SendRescueThanksRequestSchema,
-} from '@singularity/pmd-contracts';
+} from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, session, signedIn, throttled } from '../pmd-common/schemas';
 

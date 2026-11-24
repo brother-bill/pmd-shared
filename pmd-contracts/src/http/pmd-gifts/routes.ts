@@ -13,7 +13,7 @@ import {
     GiftsResponseSchema,
     ReplyToGiftRequestSchema,
     ReplyToGiftResponseSchema,
-} from '@singularity/pmd-contracts';
+} from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, session, signedIn, throttled, uuidParam } from '../pmd-common/schemas';
 

@@ -24,7 +24,7 @@ import {
     WithdrawalSchema,
     WithdrawalsSchema,
     WithdrawSchema,
-} from '@singularity/pmd-contracts';
+} from '../../core';
 import { z } from 'zod';
 import { idempotencyKeyHeader, PmdErrorResponse, pageQuery, session, signedIn, throttled } from '../pmd-common/schemas';
 import { PmdMarketAck } from './schemas';

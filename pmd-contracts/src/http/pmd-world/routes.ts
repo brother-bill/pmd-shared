@@ -4,7 +4,7 @@
  * before opening a Zosma world socket or a P2P party.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
-import { TURN_UNCONFIGURED_CODE, TurnCredentialsSchema, WorldTicketResponseSchema } from '@singularity/pmd-contracts';
+import { TURN_UNCONFIGURED_CODE, TurnCredentialsSchema, WorldTicketResponseSchema } from '../../core';
 import { PmdErrorResponse, session, signedIn, throttled } from '../pmd-common/schemas';
 
 export const pmdMintWorldTicket = defineRoute({

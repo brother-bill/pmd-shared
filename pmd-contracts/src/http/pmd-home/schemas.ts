@@ -1,10 +1,10 @@
 /**
  * Homes, plots and player cards: the components these routes need that
- * @singularity/pmd-contracts does not hold, listed in `pmdHomeOwnSchemas` under
- * their component names (src/http/pmd.ts merges them into `schemas`).
+ * the library's core (`../core.ts`) does not hold, listed in `pmdHomeOwnSchemas` under
+ * their component names (src/http/pmd.ts merges them into `pmdSchemas`).
  */
 import { doc } from '@singularity/http-contract';
-import { PutHomeRequestSchema } from '@singularity/pmd-contracts';
+import { PutHomeRequestSchema } from '../../core';
 
 /**
  * The home as `PUT /pmd/homes/mine` accepts it: the input stage of

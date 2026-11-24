@@ -2,23 +2,24 @@
  * The PMD routes (api-time's `/pmd/*`, and the Minecraft server's signed
  * `/internal/minecraft/travel/*`) and the components they reach.
  *
- * The schemas are @singularity/pmd-contracts': pmd-online and api-time
+ * The schemas are this library's own (`../core.ts`): pmd-online and api-time
  * validate those very objects, so the definitions name them rather than
- * restate them, and pmd-contracts depends on nothing but zod and the zod-only
- * route format (@singularity/http-contract, for pmd-world's own routes), which
- * the pmd-world image builds before it. This package depends on it instead.
+ * restate them. The library depends on nothing but zod and the zod-only route
+ * format (@singularity/http-contract), which the pmd-world image builds before
+ * it; @singularity/contracts, which publishes these routes in api-time's
+ * document, depends on it.
  *
- * Every zod schema pmd-contracts exports as `<Name>Schema` is a component
- * here, `Pmd<Name>` (`<Name>` itself when it already starts with `Pmd`), in
+ * Every zod schema core exports as `<Name>Schema` is a component, `Pmd<Name>`
+ * (`<Name>` itself when it already starts with `Pmd`), in contracts'
  * `schemas` like every other component; the document holds the ones a route
- * reaches. A schema pmd-contracts exports under two names is one component,
- * named by its canonical export (`PMD_SCHEMA_ALIASES`). The few components the
- * routes need that pmd-contracts does not hold (the refusal, a page or an
- * ack a DTO builds inline, the home as uploaded) are this package's:
+ * reaches. A schema core exports under two names is one component, named by
+ * its canonical export (`PMD_SCHEMA_ALIASES`). The few components the routes
+ * need that core does not hold (the refusal, a page or an ack a DTO builds
+ * inline, the home as uploaded) are the routes' own:
  * `pmd-common/schemas.ts` and `pmd-<area>/schemas.ts`.
  */
 import type { RouteDefinition } from '@singularity/http-contract';
-import * as pmd from '@singularity/pmd-contracts';
+import * as pmd from '../core';
 import type { z } from 'zod';
 import { PmdErrorResponse } from './pmd-common/schemas';
 import { pmdSaveRoutes } from './pmd-save/routes';
@@ -42,7 +43,7 @@ import { pmdDevToolsRoutes } from './pmd-dev-tools/routes';
 import { minecraftTravelRoutes } from './pmd-minecraft-travel/routes';
 
 /**
- * pmd-contracts' second names for a schema it also exports under another:
+ * core's second names for a schema it also exports under another:
  * the component is named by the other one. `pmdSchemas` refuses a duplicate
  * this list does not name, so a new alias is a decision made here.
  */
@@ -64,10 +65,10 @@ type PmdSchemaExport = Exclude<Extract<keyof PmdExports, `${string}Schema`>, (ty
 /** `FooSchema` is `PmdFoo`, `PmdFooSchema` is `PmdFoo`. */
 type PmdComponentName<K extends string> = K extends `Pmd${infer N}Schema` ? `Pmd${N}` : K extends `${infer N}Schema` ? `Pmd${N}` : never;
 
-/** pmd-contracts' schemas by component name. */
+/** core's schemas by component name. */
 export type PmdContractsSchemas = { [K in PmdSchemaExport as PmdComponentName<K>]: PmdExports[K] };
 
-/** The PMD components this package holds itself (`src/http/pmd-<area>/schemas.ts`). */
+/** The PMD components the routes hold themselves (`src/http/pmd-<area>/schemas.ts`). */
 export interface PmdOwnSchemas extends PmdRegisterOwnSchemas, PmdHomeOwnSchemas, PmdMarketOwnSchemas {
     PmdErrorResponse: typeof PmdErrorResponse;
 }
@@ -105,7 +106,7 @@ export const pmdSchemas: PmdSchemas = (() => {
         ...pmdHomeOwnSchemas,
         ...pmdMarketOwnSchemas,
     };
-    for (const name of Object.keys(own)) if (name in named) throw new Error(`pmd: ${name} is both pmd-contracts' and this package's`);
+    for (const name of Object.keys(own)) if (name in named) throw new Error(`pmd: ${name} is both a core schema and one of the routes' own`);
     return { ...named, ...own } as unknown as PmdSchemas;
 })();
 

@@ -14,7 +14,7 @@ import {
     WikiCommentPageSchema,
     WikiCommentSchema,
     WikiVoteTallySchema,
-} from '@singularity/pmd-contracts';
+} from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, optionalSession, pageQuery, session, signedIn, throttled, uuidParam } from '../pmd-common/schemas';
 

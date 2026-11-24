@@ -4,7 +4,7 @@
  * mirror of pmd-online's GitHub Releases, and the thumbs on a note.
  */
 import { defineRoute, doc, intParam } from '@singularity/http-contract';
-import { CastWikiVoteSchema, PATCH_NOTE_LIMITS, PatchNotePageSchema, PatchNoteSchema, WikiVoteTallySchema } from '@singularity/pmd-contracts';
+import { CastWikiVoteSchema, PATCH_NOTE_LIMITS, PatchNotePageSchema, PatchNoteSchema, WikiVoteTallySchema } from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, optionalSession, pageQuery, session, signedIn, throttled } from '../pmd-common/schemas';
 

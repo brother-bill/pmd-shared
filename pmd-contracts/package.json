@@ -11,6 +11,10 @@
             "default": "./dist/index.js"
         }
     },
+    "sideEffects": [
+        "./src/*.ts",
+        "./dist/*.js"
+    ],
     "scripts": {
         "lint": "eslint src test --no-cache && eslint scripts --no-cache --parser-options '{\"project\":null,\"projectService\":{\"allowDefaultProject\":[\"scripts/*.ts\"],\"maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING\":16,\"defaultProject\":\"tsconfig.spec.json\"}}'",
         "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && node ../../scripts/library-build-receipt.mjs build --package @singularity/pmd-contracts -- tsc --project tsconfig.json",

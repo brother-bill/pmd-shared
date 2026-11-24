@@ -12,7 +12,7 @@ import {
     SendFriendRequestSchema,
     SendWorldFriendRequestSchema,
     WORLD_CARD_TOKEN_TTL_S,
-} from '@singularity/pmd-contracts';
+} from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, session, signedIn } from '../pmd-common/schemas';
 

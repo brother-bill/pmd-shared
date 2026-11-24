@@ -1,14 +1,14 @@
 /**
- * What the PMD routes share that is not in @singularity/pmd-contracts: the
+ * What the PMD routes share that is not in the library's core (`../core.ts`): the
  * shape of a refusal, and the headers and parameters several routes take.
  *
- * The PMD routes' own request and response schemas are pmd-contracts' (the
+ * The PMD routes' own request and response schemas are core's (the
  * client and api-time validate those very objects); the definitions under
  * `src/http/pmd-*` name them, and `src/http/pmd.ts` gives each its component
  * id.
  */
 import { doc, intParam } from '@singularity/http-contract';
-import { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX } from '@singularity/pmd-contracts';
+import { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX } from '../../core';
 import { z } from 'zod';
 import { requires } from '../document';
 

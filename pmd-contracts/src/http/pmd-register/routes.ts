@@ -19,7 +19,7 @@ import {
     RegisterStatusSchema,
     ReleaseResponseSchema,
     ReserveAcquisitionSlotRequestSchema,
-} from '@singularity/pmd-contracts';
+} from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, idempotencyKeyHeader, pageQuery, session, signedIn, throttled, uuidParam } from '../pmd-common/schemas';
 import { PmdRegistryPage } from './schemas';

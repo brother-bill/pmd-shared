@@ -12,7 +12,7 @@ import {
     WaresPurchaseCheckRequestSchema,
     WaresPurchaseCheckResponseSchema,
     WaresStockResponseSchema,
-} from '@singularity/pmd-contracts';
+} from '../../core';
 import { PmdErrorResponse, throttled } from '../pmd-common/schemas';
 
 const TAGS = ['PmdWares'] as const;

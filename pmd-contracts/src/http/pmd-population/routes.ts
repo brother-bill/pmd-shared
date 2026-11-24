@@ -4,7 +4,7 @@
  * ping. None needs an account.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
-import { InstallRequestSchema, PopulationResponseSchema, PresenceHeartbeatRequestSchema } from '@singularity/pmd-contracts';
+import { InstallRequestSchema, PopulationResponseSchema, PresenceHeartbeatRequestSchema } from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, optionalSession, throttled } from '../pmd-common/schemas';
 

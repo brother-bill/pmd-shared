@@ -1,0 +1,22 @@
+/**
+ * The security schemes the PMD routes name. The schemes themselves (their
+ * descriptions, the travel channel's test vectors) are the document's that
+ * publishes these routes, api-time's (`libs/contracts/src/http/document.ts`),
+ * which checks there, when it compiles, that it declares every name here
+ * (`PmdSecuritySchemeName`), and `buildOpenApiDocument` checks every
+ * route's requirement again against the document it builds.
+ */
+import { requirementsOf, type SecurityRequirement } from '@singularity/http-contract';
+
+/** The names only: what a route's `security` refers to. */
+const pmdSecuritySchemes = {
+    /** Session JWT in the httpOnly `accessToken` cookie, read by api-time's `JwtAuthGuard`. */
+    cookieAuth: true,
+    /** The Minecraft mod's signed travel channel (`minecraft-travel-v1`, minecraft-travel.ts). */
+    minecraftTravelSignature: true,
+} as const;
+
+export type PmdSecuritySchemeName = keyof typeof pmdSecuritySchemes;
+
+/** A route's security, checked against the schemes above when it compiles. */
+export const requires: (...schemes: readonly PmdSecuritySchemeName[]) => SecurityRequirement[] = requirementsOf(pmdSecuritySchemes);

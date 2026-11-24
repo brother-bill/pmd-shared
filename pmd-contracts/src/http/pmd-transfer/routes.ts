@@ -12,7 +12,7 @@ import {
     TRANSFER_CONFIG,
     TransferResponseSchema,
     TravellingListResponseSchema,
-} from '@singularity/pmd-contracts';
+} from '../../core';
 import { z } from 'zod';
 import { idempotencyKeyHeader, PmdErrorResponse, session, signedIn, throttled, uuidParam } from '../pmd-common/schemas';
 

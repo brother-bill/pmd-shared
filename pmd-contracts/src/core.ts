@@ -1,0 +1,980 @@
+export {
+    SAVE_SCHEMA_VERSION,
+    SUPPORTED_SAVE_SCHEMA_VERSIONS,
+    PmdProfileSchema,
+    PmdStoryRecordSchema,
+    PmdRosterEntrySchema,
+    PmdBagEntrySchema,
+    PmdStorageEntrySchema,
+    PmdProgressSchema,
+    PmdMissionDocSchema,
+    PmdSaveBlobSchema,
+    PutSaveRequestSchema,
+    SAVE_ERRORS,
+    SAVE_LIMITS,
+    SAVE_SYNC_ERRORS,
+    SaveResponseSchema,
+    isSaveSizeRefusal,
+    serializedSaveBytes,
+    SaveRevisionSchema,
+    SaveAccountIdSchema,
+} from './save-schema';
+export type {
+    PmdSaveBlob,
+    PmdStoryRecord,
+    PutSaveRequest,
+    SaveResponse,
+} from './save-schema';
+
+// Save slots (owner 2026-11-03): a second save inside the same jsonb row.
+export {
+    DEFAULT_SAVE_SLOT,
+    SAVE_SLOT_IDS,
+    SaveSlotIdSchema,
+    parkedRosterIds,
+    parkedSaveSlots,
+    parseSaveSlot,
+    saveSlotOf,
+    saveSlotView,
+    slotOriginKey,
+    withoutParkedSlots,
+} from './save-slots';
+export type { SaveSlotId } from './save-slots';
+
+// Player gifts (parent #2662): the mailbox an admin's gift waits in.
+export {
+    AcceptGiftResponseSchema,
+    DeclineGiftResponseSchema,
+    GIFT_ERRORS,
+    GIFT_ERROR_CODES,
+    GIFT_LIMITS,
+    GIFT_REPLY_MODES,
+    GIFT_STATUSES,
+    GiftPokemonSpecSchema,
+    GiftReplyBodySchema,
+    GiftReplyModeSchema,
+    GiftReplySchema,
+    GiftStatusSchema,
+    GiftsResponseSchema,
+    PlayerGiftSchema,
+    ReplyToGiftRequestSchema,
+    ReplyToGiftResponseSchema,
+} from './gifts';
+export type {
+    AcceptGiftResponse,
+    DeclineGiftResponse,
+    GiftErrorCode,
+    GiftPokemonSpec,
+    GiftReply,
+    GiftsResponse,
+    PlayerGift,
+    ReplyToGiftResponse,
+} from './gifts';
+// The catalogue an admin-composed gift is checked against.
+export {
+    GIFT_CATALOG,
+    GIFT_CATALOG_SOURCE,
+    GIFT_CATALOG_VERSION,
+    giftSpecies,
+    isGiftItem,
+    isGiftMove,
+} from './gift-catalog.generated';
+export type { GiftCatalog, GiftGender, GiftSpecies } from './gift-catalog.generated';
+export { giftLearnset } from './gift-learnsets.generated';
+export type { GiftLearnset } from './gift-learnsets.generated';
+export {
+    GIFT_SPEC_PROBLEMS,
+    GIFT_SPEC_PROBLEM_CODES,
+    GIFT_SPEC_WARNINGS,
+    GIFT_SPEC_WARNING_CODES,
+    giftSpecProblems,
+    giftSpecWarnings,
+} from './gift-catalog';
+export type {
+    GiftSpecCheck,
+    GiftSpecProblem,
+    GiftSpecProblemCode,
+    GiftSpecWarning,
+    GiftSpecWarningCode,
+} from './gift-catalog';
+
+export {
+    BoardResponseSchema,
+    CompleteBoardMissionRequestSchema,
+    CompleteBoardMissionResponseSchema,
+    MissionSchema,
+    MissionTypeSchema,
+    DEFAULT_BOARD_DUNGEONS,
+} from './mission';
+export type {
+    Mission,
+    MissionType,
+    BoardDungeon,
+} from './mission';
+
+// Player rescues: the SOS board's HTTP shapes.
+export {
+    RESCUE_ERROR_CODES,
+    RESCUE_LIMITS,
+    RESCUE_THANKS_POKE_CAP,
+    RescueThanksReceiptSchema,
+    RescueThanksReceiptResponseSchema,
+    RescueThanksJournalEntrySchema,
+    RescueThanksJournalSchema,
+    PendingRescueThanksResponseSchema,
+    PostRescueRequestSchema,
+    RescueJobSchema,
+    RescueJobStatusSchema,
+    RescueJobsListResponseSchema,
+    RescueThanksGiftSchema,
+    RescueThanksSchema,
+    SendRescueThanksRequestSchema,
+} from './rescue';
+export type {
+    PendingRescueThanksResponse,
+    PostRescueRequest,
+    RescueJob,
+    RescueThanksGift,
+    RescueThanksReceipt,
+    RescueThanksReceiptResponse,
+    RescueThanksJournalEntry,
+    RescueThanksJournal,
+    RescueThanks,
+    SendRescueThanksRequest,
+} from './rescue';
+
+export { generateDailyBoard } from './board-gen';
+
+// What a notice pays. Exported so the client can explain the curve (and a
+// spec can assert it) without re-deriving the numbers api-time validates against.
+export {
+    BOARD_REWARD_DRAWS,
+    BOARD_REWARD_POOLS,
+    BOARD_REWARD_TUNING,
+    rollBoardReward,
+} from './board-rewards';
+export type { BoardDifficulty, BoardReward } from './board-rewards';
+
+// The deterministic draw shared by every generator here. Exported so the
+// server can seed its own one-off rolls (a Post credit's item) with the same
+// algorithm the client reproduces offline.
+export { hashString, mulberry32, pick } from './rng';
+
+export {
+    COIN_FLIP_PRIZES,
+    COIN_FLIP_WIN_CHANCE,
+    ClaimDailyRequestSchema,
+    ClaimDailyResponseSchema,
+    CoinFlipPrizeSchema,
+    DAILY_CLAIM_KINDS,
+    DailyClaimKindSchema,
+    DailyResponseSchema,
+    HUB_VISITOR_POOL,
+    HubVisitorSchema,
+    coinPrizeForDayKey,
+    hubVisitorForDayKey,
+    parseDayKey,
+} from './daily-gen';
+export type {
+    ClaimDailyResponse,
+    CoinFlipPrize,
+    DailyClaimKind,
+    DailyResponse,
+    HubVisitor,
+} from './daily-gen';
+
+// The game day (owner 2026-10-04): ONE boundary for shared content and pacing
+// caps alike, 02:00 America/New_York. game-day.ts states the rule.
+export {
+    GAME_DAY_RULE,
+    gameCivilMinutes,
+    gameDayKey,
+    gameDayStart,
+    gameWeekKey,
+    healGameDayStamp,
+    nextGameDayRollover,
+} from './game-day';
+
+export {
+    TRADE_RULES,
+    VAULT_ELIGIBLE_ITEM_IDS,
+    WARES_CATALOG,
+    isVaultEligible,
+    tradeRuleFor,
+} from './market-items.generated';
+export type { TradeBand, TradeRule, WaresCatalogRow } from './market-items.generated';
+
+export {
+    AuditSchema,
+    CreateListingSchema,
+    CreateParcelSchema,
+    ImportStockRowSchema,
+    ImportStockSchema,
+    ImportTradeSchema,
+    LEDGER_KINDS,
+    LISTING_STATUSES,
+    LedgerPageSchema,
+    LedgerRowSchema,
+    ListingSchema,
+    MARKET_CONFIG,
+    MARKET_ERROR_CODES,
+    MINT_SOURCES,
+    MarketPageSchema,
+    MarketQuerySchema,
+    MintSchema,
+    PARCEL_STATUSES,
+    POKEMON_PRICE_BOUNDS,
+    POST_CREDIT_ITEMS,
+    ParcelSchema,
+    ParcelSideSchema,
+    ParcelsSchema,
+    ProvenanceLinkSchema,
+    ProvenanceSchema,
+    SetStandingSchema,
+    StandingSchema,
+    VaultItemSchema,
+    VaultPokemonSchema,
+    VaultSchema,
+    WithdrawSchema,
+    WithdrawalPayloadSchema,
+    WithdrawalSchema,
+    WithdrawalsSchema,
+    dailyImportBuysForTier,
+    goodsConservationHolds,
+    importAskFor,
+    importBidFor,
+    importStockForDayKey,
+    listingFeeFor,
+    pokeConservationHolds,
+    priceBoundsFor,
+    saleTaxFor,
+    stallSlotsForTier,
+} from './market';
+export type {
+    AuditResponse,
+    CreateListingRequest,
+    ImportStockRow,
+    MarketPage,
+    VaultItem,
+    VaultPokemon,
+    CreateParcelRequest,
+    GoodsConservation,
+    ImportStockResponse,
+    LedgerKind,
+    Listing,
+    MarketErrorCode,
+    MarketQuery,
+    MintSource,
+    Parcel,
+    ParcelSide,
+    PokeConservation,
+    Provenance,
+    ProvenanceLink,
+    VaultResponse,
+    Withdrawal,
+} from './market';
+
+// Sudowoodo Wares (#4598): the day's stock api-time rolls from WARES_CATALOG,
+// its seasonal windows, and the check a purchase is held to.
+export {
+    WARES_CONFIG,
+    WARES_ERRORS,
+    WARES_ERROR_CODES,
+    WARES_SEASONS,
+    WARES_SEASON_IDS,
+    WARES_WEEKDAYS,
+    WaresActiveSeasonSchema,
+    WaresPurchaseCheckRequestSchema,
+    WaresPurchaseCheckResponseSchema,
+    WaresStockResponseSchema,
+    WaresStockRowSchema,
+    seasonForDayKey,
+    waresPurchaseVerdict,
+    waresStockForDayKey,
+    waresStockResponseFor,
+    waresWeekdayForDayKey,
+} from './wares';
+export type {
+    WaresErrorCode,
+    WaresPurchaseCheckRequest,
+    WaresPurchaseCheckResponse,
+    WaresPurchaseVerdict,
+    WaresSeason,
+    WaresSeasonId,
+    WaresStockResponse,
+    WaresStockRow,
+    WaresWeekday,
+} from './wares';
+
+export {
+    RAID_FLOORS,
+    RAID_SCHEDULE,
+    RaidWeekSchema,
+    RaidResponseSchema,
+    raidWeekKey,
+    raidForWeek,
+    raidForWeekKey,
+    parseRaidWeekKey,
+} from './raid-gen';
+export type { RaidWeek, RaidResponse } from './raid-gen';
+
+export {
+    ArrivedAsSchema,
+    ClaimRaidRequestSchema,
+    MintPartnerRequestSchema,
+    MintResponseSchema,
+    MintStarterRequestSchema,
+    NATURE_STARTERS,
+    PARTNER_CANDIDATES,
+    QUIZ_NATURES,
+    RANK_TIER_RP,
+    REGISTER_CONFIG,
+    REGISTER_SPECIES_DEX,
+    REGISTER_SYNC_ERRORS,
+    RegisterHolderSchema,
+    RegisterMirrorSchema,
+    RegisterOriginSchema,
+    RegisterStatusSchema,
+    RegisteredPokemonSchema,
+    RegistryListFilterSchema,
+    ReleaseResponseSchema,
+    isPartnerCandidate,
+    isStarterForNature,
+    mirrorOf,
+    rankTierForRp,
+    registerDexNo,
+    registerEvolution,
+} from './register';
+export type {
+    ArrivedAs,
+    MintResponse,
+    RegisterHolder,
+    RegisterMirror,
+    RegisterMirrorSource,
+    RegisterOrigin,
+    RegisterStatus,
+    RegisteredPokemon,
+    ReleaseResponse,
+} from './register';
+export { EVOLUTION_EDGES } from './evolution-edges.generated';
+export type { EvolutionEdge } from './evolution-edges.generated';
+
+// The unlock audit ledger (owner 2026-09-21). Detection and discoverability
+// only — nothing here refuses a request or gates play; `checkUnlockLedger` is
+// the pure replay the server re-runs over a user's ledger on every ingest.
+export {
+    PIT_BOSS_INTERVAL,
+    UNLOCK_FLAG_REASONS,
+    UNLOCK_KINDS,
+    UNLOCK_LEDGER_CONFIG,
+    FlaggedUnlockSchema,
+    FlaggedUnlocksResponseSchema,
+    RecordUnlocksRequestSchema,
+    RecordUnlocksResponseSchema,
+    PrizeSourceSchema,
+    UnlockEventSchema,
+    UnlockFlagReasonSchema,
+    UnlockKindSchema,
+    UnlockPrereqSnapshotSchema,
+    UnlockRunRefSchema,
+    checkUnlockLedger,
+} from './unlock-ledger';
+export type {
+    FlaggedUnlocksResponse,
+    PrizeSource,
+    RecordUnlocksRequest,
+    RecordUnlocksResponse,
+    UnlockEvent,
+    UnlockFlagReason,
+    UnlockKind,
+    UnlockLedgerRow,
+    UnlockPrereqSnapshot,
+    UnlockRunRef,
+    UnlockServerFacts,
+    UnlockVerdict,
+} from './unlock-ledger';
+
+export { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX, PageQuerySchema, pageOf } from './paging';
+export type { Page, PageQuery } from './paging';
+
+export {
+    FLOWER_BOOST_MAX_MS,
+    FLOWER_PLANTED_AT_MAX_MS,
+    HOME_COORD_MAX,
+    HOME_ELEVATION_MAX,
+    HOME_LIMITS,
+    HomeDirectoryEntrySchema,
+    HomeDirectoryPageSchema,
+    HomePlacementSchema,
+    HomeRoomSchema,
+    HomeSurfaceSchema,
+    HomeVisibilitySchema,
+    MyHomeResponseSchema,
+    PlayerCardSchema,
+    PmdHomeSchema,
+    PutHomeRequestSchema,
+    VisitHomeResponseSchema,
+} from './home';
+export type {
+    HomeDirectoryEntry,
+    HomeVisibility,
+    MyHomeResponse,
+    PlayerCard,
+    PmdHome,
+    VisitHomeResponse,
+} from './home';
+
+export {
+    EditWikiCommentSchema,
+    PostWikiCommentSchema,
+    WIKI_COMMENT_ERRORS,
+    WIKI_COMMENT_ERROR_CODES,
+    WIKI_COMMENT_LIMITS,
+    WikiCommentBodySchema,
+    WikiCommentListQuerySchema,
+    WikiCommentPageQuerySchema,
+    WikiCommentPageSchema,
+    WikiCommentSchema,
+    WikiTopicIdSchema,
+} from './wiki';
+export type {
+    EditWikiCommentRequest,
+    PostWikiCommentRequest,
+    WikiComment,
+    WikiCommentErrorCode,
+    WikiCommentPage,
+    WikiCommentPageQuery,
+} from './wiki';
+
+// Wiki votes (owner playtest 2026-11-15): thumbs up/down on wiki comments and
+// patch notes. Routes and semantics are in the file header.
+export {
+    CastWikiVoteSchema,
+    WIKI_VOTE_ERRORS,
+    WIKI_VOTE_ERROR_CODES,
+    WikiVoteTallySchema,
+    WikiVoteValueSchema,
+} from './wiki-votes';
+export type {
+    CastWikiVoteRequest,
+    WikiVoteErrorCode,
+    WikiVoteTally,
+    WikiVoteValue,
+} from './wiki-votes';
+
+// Patch notes (owner 2026-09-23): a public mirror of the pmd-online repo's
+// GitHub Releases, plus the game-version string a wiki comment remembers.
+export {
+    GameVersionSchema,
+    PATCH_NONE,
+    PATCH_NOTE_ERRORS,
+    PATCH_NOTE_LIMITS,
+    PatchNotePageQuerySchema,
+    PatchNotePageSchema,
+    PatchNoteSchema,
+    PatchNoteSyncResultSchema,
+    PatchNoteTagSchema,
+} from './patch-notes';
+export type {
+    PatchNote,
+    PatchNotePage,
+    PatchNotePageQuery,
+    PatchNoteSyncResult,
+} from './patch-notes';
+
+// Pseudonymous player names (owner 2026-09-22). The digest→name half of the
+// derivation; api-time owns the HMAC that feeds it. No Google name reaches
+// another player on any surface — see the file header.
+export {
+    PSEUDONYM_ADJECTIVES,
+    PSEUDONYM_MESSAGE_PREFIX,
+    PSEUDONYM_SPECIES,
+    pseudonymFromDigest,
+    pseudonymMessage,
+} from './pseudonym';
+export type { Pseudonym } from './pseudonym';
+
+export { canonicalHash, canonicalJson, fromBase64, toBase64, toHex, utf8 } from './canonical-json';
+export type { CanonicalValue } from './canonical-json';
+
+export {
+    ATTESTATION_TTL_MS,
+    AttestationHolderSchema,
+    AttestationPayloadSchema,
+    AttestationRequestSchema,
+    AttestationResponseSchema,
+    AttestedPokemonSchema,
+    PMD_REGISTRY_PUBLIC_KEY,
+    attestationBytes,
+    verifyAttestation,
+} from './attestation';
+export type {
+    AttestationCheck,
+    AttestationHolder,
+    AttestationPayload,
+    AttestationResponse,
+    AttestedPokemon,
+} from './attestation';
+
+// Travelling Pokémon (brobot migration plan §3–§4): the player-facing
+// transfer routes and the brobot internal contract they are built on.
+export {
+    BrobotActiveGameSchema,
+    BrobotDepartRequestSchema,
+    BrobotPokemonListResponseSchema,
+    BrobotPokemonResponseSchema,
+    BrobotPokemonSchema,
+    BrobotReturnRequestSchema,
+    TRANSFER_CONFIG,
+    TRANSFER_ERRORS,
+    TransferBlockedReasonSchema,
+    TransferDirectionSchema,
+    TransferResponseSchema,
+    TravellingListResponseSchema,
+    TravellingPokemonSchema,
+    TravellingStateSchema,
+    pmdLevelFor,
+    pmdXpForLevel,
+} from './transfer';
+export type {
+    BrobotDepartRequest,
+    BrobotPokemon,
+    BrobotReturnRequest,
+    TransferBlockedReason,
+    TransferDirection,
+    TransferResponse,
+    TravellingListResponse,
+    TravellingPokemon,
+    TravellingState,
+} from './transfer';
+
+// The species catalogue every travel adapter resolves through: dex 1..1025,
+// generated from the pinned @pkmn/dex. Lookups index lazily; keep them out of
+// hot paths.
+export { SPECIES_CATALOG, SPECIES_CATALOG_VERSION } from './species-catalog.generated';
+export type { SpeciesCatalogEntry } from './species-catalog.generated';
+export {
+    findSpecies,
+    isForwardEvolution,
+    speciesById,
+    speciesByName,
+    toShowdownId,
+} from './species-catalog';
+// Cobblemon form ↔ species catalogue (parent #2973): the id the Minecraft mod
+// sends, the entry it travels as, and the form a catalogue entry comes back as.
+export {
+    CATALOGUE_COBBLEMON_FORMS,
+    COBBLEMON_FORMS,
+    COBBLEMON_FORMS_VERSION,
+} from './cobblemon-forms.generated';
+export type {
+    CatalogueFormMatch,
+    CatalogueFormTarget,
+    CobblemonAspectForme,
+    CobblemonForm,
+    CobblemonFormBucket,
+} from './cobblemon-forms.generated';
+export { catalogueToCobblemon, cobblemonForm, cobblemonToCatalogue } from './cobblemon-forms';
+export type {
+    CobblemonFormOptions,
+    CobblemonGender,
+    CobblemonToCatalogue,
+} from './cobblemon-forms';
+
+// The travel model (owner requirement 2): one core per Pokémon, a leg per
+// game, `depart` and `arrive` the only ways the core moves. travel.ts states
+// the per-field rules.
+export { EvSpreadSchema, IvSpreadSchema, STAT_KEYS, STAT_LIMITS, zeroStats } from './travel-stats';
+export type { StatKey, StatSpread } from './travel-stats';
+export {
+    MinecraftTravelStateSchema,
+    PmdTravelStateSchema,
+    TRAVEL_CONFIG,
+    TRAVEL_GAMES,
+    TRAVEL_REFUSALS,
+    TravelCoreSchema,
+    TravelGameSchema,
+    TravelOriginalFormSchema,
+    TravelRecordSchema,
+    arrive,
+    brobotReturnRequest,
+    depart,
+    minecraftDisplayedAs,
+    newTravelRecord,
+    seededMinecraftIvs,
+    travelArrivedAs,
+    upgradeTravelRecord,
+} from './travel';
+export type {
+    ArriveOptions,
+    BrobotArrival,
+    MinecraftArrival,
+    MinecraftTravelState,
+    PmdTravelState,
+    TravelArrivals,
+    TravelCore,
+    TravelGame,
+    TravelNatives,
+    TravelOriginalForm,
+    TravelRecord,
+    TravelRefusal,
+    TravelRefusalCode,
+    TravelResult,
+} from './travel';
+
+// Minecraft (Cobblemon) travel: the player-facing routes and the signed
+// server-to-api-time wire (`minecraft-travel-v1`).
+export {
+    MINECRAFT_TRAVEL_DEFAULT_BALL,
+    MINECRAFT_TRAVEL_ERRORS,
+    MINECRAFT_TRAVEL_HEADERS,
+    MINECRAFT_TRAVEL_LIMITS,
+    MINECRAFT_TRAVEL_MAX_CLOCK_SKEW_SECONDS,
+    MINECRAFT_TRAVEL_NONCE_RETENTION_SECONDS,
+    MINECRAFT_TRAVEL_PATHS,
+    MINECRAFT_TRAVEL_SIGNATURE_VERSION,
+    MINECRAFT_TRAVEL_SIGNED_METHOD,
+    MINECRAFT_TRAVEL_SIGNING_PATTERNS,
+    MinecraftClaimDeliveriesRequestSchema,
+    MinecraftClaimDeliveriesResponseSchema,
+    MinecraftConfirmDeliveryRequestSchema,
+    MinecraftConfirmDeliveryResponseSchema,
+    MinecraftDeliveryApplySchema,
+    MinecraftDeliveryRefusalSchema,
+    MinecraftDeliverySchema,
+    MinecraftDepositRefusalSchema,
+    MinecraftDepositRequestSchema,
+    MinecraftDepositResponseSchema,
+    MinecraftFreshApplySchema,
+    MinecraftNativeSchema,
+    MinecraftPokemonSummarySchema,
+    MinecraftReleaseRequestSchema,
+    MinecraftReleaseResponseSchema,
+    MinecraftTravelActionSchema,
+    MinecraftTravelListResponseSchema,
+    MinecraftTravelResponseSchema,
+    MinecraftTravellerSchema,
+    MinecraftTravellerStateSchema,
+    minecraftTravelSigningString,
+} from './minecraft-travel';
+export type {
+    MinecraftClaimDeliveriesRequest,
+    MinecraftClaimDeliveriesResponse,
+    MinecraftConfirmDeliveryRequest,
+    MinecraftConfirmDeliveryResponse,
+    MinecraftDelivery,
+    MinecraftDeliveryApply,
+    MinecraftDepositRefusal,
+    MinecraftDepositRequest,
+    MinecraftDepositResponse,
+    MinecraftFreshApply,
+    MinecraftNative,
+    MinecraftPokemonSummary,
+    MinecraftReleaseRequest,
+    MinecraftReleaseResponse,
+    MinecraftTravelAction,
+    MinecraftTravelListResponse,
+    MinecraftTravelPath,
+    MinecraftTravelResponse,
+    MinecraftTraveller,
+    MinecraftTravellerState,
+    MinecraftTravelSigningFields,
+} from './minecraft-travel';
+
+// The Zosma world wire (pmd-online doc 50 §13): the one contract between
+// `apps/pmd-world` and the client's `WorldRoom`. Envelopes and bounds, plus a
+// per-key shape bound on presence values (audit WORLD-04); payload content
+// stays with the client's `parse*`.
+export {
+    CAFE_DEFAULT_SETTINGS,
+    CAFE_DISH_RE,
+    CAFE_LIMITS,
+    CAFE_ORDER_STATES,
+    CAFE_ROOM,
+    CAFE_STATUSES,
+    CAFE_THEME_RE,
+    CAFE_TIMING_MS,
+    CafeDishIdSchema,
+    CafeHeadChefSchema,
+    CafeNameSchema,
+    CafeOrderIdSchema,
+    CafeOrderSchema,
+    CafeOrderStateSchema,
+    CafeSettingsSchema,
+    CafeStatusSchema,
+    CafeThemeIdSchema,
+    WORLD_ACCESSORIES_RE,
+    WORLD_ACTIONS,
+    WORLD_ACTION_NAME_MAX_BYTES,
+    WORLD_AWAY_RE,
+    WORLD_BADGE_RE,
+    WORLD_CAPACITY_DEFAULT,
+    WORLD_CAPACITY_MAX,
+    WORLD_CARD_TOKEN_AUDIENCE,
+    WORLD_CARD_TOKEN_MAX_CHARS,
+    WORLD_CARD_TOKEN_TTL_S,
+    WORLD_CHAT_KINDS_DEFAULT,
+    WORLD_CHAT_TEXT_MAX_CHARS,
+    WORLD_CLOSE_CODES,
+    WORLD_HELLO_TIMEOUT_MS,
+    WORLD_MAX_FRAME_BYTES,
+    WORLD_NAMES_DEFAULT,
+    WORLD_PARTY_TAG_RE,
+    WORLD_PAYLOAD_LIMITS,
+    WORLD_PRESENCE_DIRS,
+    WORLD_PRESENCE_KEYS,
+    WORLD_PRESENCE_LIMITS,
+    WORLD_PRESENCE_LOCATIONS,
+    WORLD_PRESENCE_VALUE_SCHEMAS,
+    WORLD_PROTOCOL_VERSION,
+    WORLD_PUBLIC_ROOMS,
+    WORLD_REPORT_WINDOW_MS,
+    WORLD_SOCKET_MAX_PAYLOAD_BYTES,
+    WORLD_SPECIES_RE,
+    WORLD_TICKET_CLOCK_LEEWAY_S,
+    WORLD_TICK_MS,
+    WORLD_UNKNOWN_BYE_REASON,
+    WORLD_UNKNOWN_REFUSE_REASON,
+    SUPPORTED_WORLD_PROTOCOL_VERSIONS,
+    WorldActionNameSchema,
+    WorldAwaySchema,
+    WorldByeFrameSchema,
+    WorldByeReasonSchema,
+    WorldCafeClientFrameSchema,
+    WorldCafeServerFrameSchema,
+    WorldCardClientFrameSchema,
+    WorldCardServerFrameSchema,
+    WorldCardTokenClaimsSchema,
+    WorldCardTokenSchema,
+    WorldChatKindSchema,
+    WorldClientFrameSchema,
+    WorldClientMsgFrameSchema,
+    WorldDirectoryEntrySchema,
+    WorldDirectorySchema,
+    WorldHelloFrameSchema,
+    WorldIdSchema,
+    WorldPartyTagSchema,
+    WorldPayloadSchema,
+    WorldPeerEntrySchema,
+    WorldPeerIdSchema,
+    WorldPeersFrameSchema,
+    WorldPopulationSchema,
+    WorldRefuseFrameSchema,
+    WorldRefuseReasonSchema,
+    WorldRelayKindSchema,
+    WorldReportFrameSchema,
+    WorldRoomFrameSchema,
+    WorldRoomKeySchema,
+    WorldRosterEntrySchema,
+    WorldRosterFrameSchema,
+    WorldServerFrameSchema,
+    WorldServerMsgFrameSchema,
+    WorldStateFrameSchema,
+    WorldTickFrameSchema,
+    WorldTicketClaimsSchema,
+    WorldWelcomeFrameSchema,
+    isWorldPresenceValue,
+    parseWorldClientFrame,
+    parseWorldServerFrame,
+} from './world';
+export type {
+    CafeOrder,
+    CafeOrderState,
+    CafeSettings,
+    CafeStatus,
+    WorldActionSpec,
+    WorldByeReason,
+    WorldCafeClientFrame,
+    WorldCafeServerFrame,
+    WorldCardServerFrame,
+    WorldCardTokenClaims,
+    WorldChatKind,
+    WorldClientFrame,
+    WorldDirectory,
+    WorldDirectoryEntry,
+    WorldPayload,
+    WorldPhase,
+    WorldPopulation,
+    WorldPresenceKey,
+    WorldRefuseReason,
+    WorldRelayKind,
+    WorldRoomKey,
+    WorldRosterEntry,
+    WorldServerFrame,
+    WorldTicketClaims,
+} from './world';
+
+// The relay's own HTTP routes (`GET /worlds`, `/population`, `/health`,
+// `/version`) as route definitions (@singularity/http-contract), and the
+// bodies of the two probes. libs/contracts builds pmd-world's OpenAPI
+// document from them; the relay's served-routes spec holds it to them.
+export {
+    WorldHealthSchema,
+    WorldHealthWorldSchema,
+    WorldVersionSchema,
+    getWorldDirectoryRoute,
+    getWorldHealthRoute,
+    getWorldPopulationRoute,
+    getWorldVersionRoute,
+    worldHttpRoutes,
+} from './world-http';
+export type { WorldHealth, WorldVersion } from './world-http';
+
+// The chat word filter, shared by the client and the world relay (audit WORLD-03).
+export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-filter';
+
+// The world ticket api-time issues; its claims are WorldTicketClaimsSchema above.
+export { WorldTicketResponseSchema } from './world-ticket';
+
+// A world stranger's player card, through the relay's card token (#4541).
+export {
+    PlayerProfileStatsSchema,
+    WORLD_PLAYER_RELATIONS,
+    WorldPlayerCardRequestSchema,
+    WorldPlayerCardResponseSchema,
+    WorldPlayerRelationSchema,
+} from './world-card';
+export type {
+    PlayerProfileStats,
+    WorldPlayerCardRequest,
+    WorldPlayerCardResponse,
+    WorldPlayerRelation,
+} from './world-card';
+
+// PMD's public population: the anonymous presence heartbeat and install
+// writes, and `GET /pmd/population`'s counts (api-time's population module).
+export {
+    InstallRequestSchema,
+    PopulationResponseSchema,
+    PresenceHeartbeatRequestSchema,
+} from './population';
+export type { InstallRequest, PopulationResponse, PresenceHeartbeatRequest } from './population';
+
+// Short-lived TURN credentials for the client's P2P sessions (pmd-online
+// doc 52 §2.4, #1230).
+export { TURN_UNCONFIGURED_CODE, TurnCredentialsSchema } from './turn';
+export type { TurnCredentials } from './turn';
+
+// Whether the signed-in player may open the Dev tools (ticket #4453):
+// `GET /pmd/dev-tools`, a boolean and nothing else about their roles.
+export { DevToolsAccessSchema } from './dev-tools';
+export type { DevToolsAccess } from './dev-tools';
+
+// Account friends and friend-plot deeds (doc 19 §4 / doc 22 §6.4).
+export {
+    FRIEND_LIMITS,
+    FRIEND_ERROR_CODES,
+    FriendSchema,
+    FriendRequestSchema,
+    FriendsResponseSchema,
+    FriendRequestsResponseSchema,
+    SendFriendRequestSchema,
+    SendWorldFriendRequestSchema,
+} from './friends';
+export type {
+    Friend,
+    FriendRequest,
+    FriendsResponse,
+    FriendRequestsResponse,
+    FriendErrorCode,
+} from './friends';
+export {
+    FRIEND_PLOT_CONFIG,
+    FRIEND_PLOT_ERROR_CODES,
+    FriendPlotSlotSchema,
+    FriendPlotSchema,
+    FriendPlotsResponseSchema,
+    PutFriendPlotLayoutRequestSchema,
+    SetPlotPermissionRequestSchema,
+    MyDeedsResponseSchema,
+} from './home';
+export type {
+    FriendPlot,
+    FriendPlotsResponse,
+    PutFriendPlotLayoutRequest,
+    MyDeedsResponse,
+    FriendPlotErrorCode,
+} from './home';
+
+export { RESCUE_GIFT_ITEM_IDS, isRescueGiftItemId } from './rescue-gift-items.generated';
+export {
+    ACQUISITION_CATALOG,
+    ACQUISITION_CATALOG_VERSION,
+    acquisitionDungeon,
+    acquisitionSpecies,
+    isAcquisitionPoolMember,
+} from './acquisition-catalog.generated';
+export type {
+    AcquisitionCatalog,
+    AcquisitionDungeon,
+    AcquisitionGender,
+    AcquisitionPoolEntry,
+    AcquisitionSpecies,
+} from './acquisition-catalog.generated';
+
+// Wild-recruit acquisition protocol v1 (pmd-online doc 28 §3.1).
+export {
+    ACQUISITION_PROTOCOL_VERSION,
+    ACQUISITION_SOURCES,
+    ACQUISITION_CONFIG,
+    ACQUISITION_LIMITS,
+    ACQUISITION_ERRORS,
+    ACQUISITION_ERROR_CODES,
+    AcquisitionSourceSchema,
+    AcquisitionRunKeySchema,
+    AcquisitionSlotKeySchema,
+    AcquisitionKeySchema,
+    AcquisitionCatalogVersionSchema,
+    OpenAcquisitionRunRequestSchema,
+    AcquisitionRunGrantSchema,
+    AcquisitionRunParamsSchema,
+    ReserveAcquisitionSlotRequestSchema,
+    AcquisitionSlotGrantSchema,
+    RedeemAcquisitionRequestSchema,
+    RedeemAcquisitionResponseSchema,
+    acquisitionEligibility,
+} from './acquisition';
+export type {
+    AcquisitionErrorCode,
+    OpenAcquisitionRunRequest,
+    AcquisitionRunGrant,
+    ReserveAcquisitionSlotRequest,
+    AcquisitionSlotGrant,
+    RedeemAcquisitionRequest,
+    AcquisitionEligibilityQuery,
+    AcquisitionEligibility,
+} from './acquisition';
+
+// Per-locale translation staleness: the manifest pmd-online's i18n
+// maintenance script and api-time's admin translation endpoints both keep.
+// The one implementation; nothing else may re-implement any of it.
+export {
+    TRANSLATION_KEY_RE,
+    TRANSLATION_KEY_SEGMENT_RE,
+    TRANSLATION_SOURCE_LOCALE,
+    TRANSLATION_HASH_ALGORITHM,
+    DEFAULT_TRANSLATION_LOCALES,
+    TranslationKeySchema,
+    TranslationStateSchema,
+    TranslationStateError,
+    flattenPack,
+    unflattenPack,
+    sourceHash,
+    keyState,
+    emptyTranslationState,
+    parseTranslationState,
+    reconcileState,
+    markCaughtUp,
+    applyEdits,
+    serializePack,
+    serializeState,
+} from './translation-state';
+export type {
+    TranslationPack,
+    FlatPack,
+    TranslationPacks,
+    TranslationState,
+    TranslationKeyState,
+    TranslationStateChange,
+    TranslationEdit,
+} from './translation-state';
