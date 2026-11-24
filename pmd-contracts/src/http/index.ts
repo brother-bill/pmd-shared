@@ -11,6 +11,13 @@
  *
  * One namespace per module, named as contracts' `httpRoutes` names it
  * (`pmdSave` is `pmd-save/routes.ts`).
+ *
+ * Also the signed-in account's Minecraft account link
+ * (`/minecraft/account-link*`, `minecraftAccountLink`), which pmd-online's
+ * account page calls: not a PMD route (no `/pmd` path, no `Pmd` tag, not in
+ * `pmdRoutes`), so contracts lists it in its registry where it always was,
+ * and its `httpRoutes.minecraftAccountLink` adds the Minecraft server's
+ * signed proof, which stays there.
  */
 export { PMD_SCHEMA_ALIASES, pmdRoutes, pmdSchemas } from './pmd';
 export type { PmdContractsSchemas, PmdOwnSchemas, PmdSchemas } from './pmd';
@@ -20,7 +27,18 @@ export { PmdErrorResponse } from './pmd-common/schemas';
 export { PmdHomeUpload } from './pmd-home/schemas';
 export { PmdMarketAck } from './pmd-market/schemas';
 export { PmdRegistryPage } from './pmd-register/schemas';
+export {
+    MinecraftAccountLinkAssociation,
+    MinecraftAccountLinkChallenge,
+    MinecraftAccountLinkConfirmRequest,
+    MinecraftAccountLinkError,
+    MinecraftAccountLinkPendingConfirmation,
+    MinecraftAccountLinkStartRequest,
+    MinecraftAccountLinkStartResponse,
+    MinecraftAccountLinkState,
+} from './minecraft-account-link/schemas';
 
+export * as minecraftAccountLink from './minecraft-account-link/routes';
 export * as pmdDaily from './pmd-daily/routes';
 export * as pmdDevTools from './pmd-dev-tools/routes';
 export * as pmdFriends from './pmd-friends/routes';

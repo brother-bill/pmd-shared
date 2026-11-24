@@ -71,6 +71,56 @@ async function runTests(): Promise<void> {
         });
     });
 
+    await describe('the Minecraft account-link routes', async () => {
+        const { minecraftAccountLinkBrowserRoutes } = pmd.minecraftAccountLink;
+
+        await it('are the five the signed-in browser calls, every one exported once, none a PMD route', () => {
+            const exported = Object.values(pmd.minecraftAccountLink).filter(isRoute);
+            assert.deepEqual(new Set(exported), new Set(minecraftAccountLinkBrowserRoutes));
+            assert.deepEqual(minecraftAccountLinkBrowserRoutes.map(route => `${route.method} ${route.path}`), [
+                'get /minecraft/account-link',
+                'delete /minecraft/account-link',
+                'post /minecraft/account-link/challenge',
+                'delete /minecraft/account-link/challenge',
+                'post /minecraft/account-link/challenge/confirm',
+            ]);
+            for (const route of minecraftAccountLinkBrowserRoutes) assert.ok(!pmdRoutes.includes(route), route.operationId);
+        });
+
+        await it('take the session cookie or a bearer token, and refuse with MinecraftAccountLinkError', () => {
+            for (const route of minecraftAccountLinkBrowserRoutes) {
+                assert.deepEqual(route.tags, ['MinecraftAccountLink'], route.operationId);
+                assert.deepEqual(route.security, [{ cookieAuth: [] }, { bearerAuth: [] }], route.operationId);
+                const responses: Readonly<Record<string, { body?: unknown } | undefined>> = route.responses;
+                const statuses = Object.keys(responses);
+                assert.ok(statuses.some(status => status.startsWith('4')), `${route.operationId}: no 4xx`);
+                for (const status of statuses.filter(status => /^[45]/.test(status))) {
+                    assert.equal(responses[status]?.body, pmd.MinecraftAccountLinkError, `${route.operationId} ${status}`);
+                }
+            }
+        });
+
+        await it('answer with the link state, which never carries a code', () => {
+            const { getMinecraftAccountLink, startMinecraftAccountLinkChallenge } = pmd.minecraftAccountLink;
+            assert.equal(getMinecraftAccountLink.responses[200].body, pmd.MinecraftAccountLinkState);
+            assert.equal(startMinecraftAccountLinkChallenge.body, pmd.MinecraftAccountLinkStartRequest);
+            assert.equal(startMinecraftAccountLinkChallenge.responses[201].body, pmd.MinecraftAccountLinkStartResponse);
+            const state = {
+                availability: 'available',
+                association: null,
+                challenge: {
+                    challengeId: '123e4567-e89b-42d3-a456-426614174000',
+                    expiresAt: '2026-10-15T12:05:00.000Z',
+                    state: 'awaiting_proof',
+                    pendingConfirmation: null,
+                },
+            };
+            assert.equal(pmd.MinecraftAccountLinkState.safeParse(state).success, true);
+            const withCode = { ...state, challenge: { ...state.challenge, code: 'AAAQEAYEAUDAOCAJBIFQYDIOB4' } };
+            assert.equal(pmd.MinecraftAccountLinkState.safeParse(withCode).success, false);
+        });
+    });
+
     await describe('pmdSchemas', async () => {
         await it('names every schema the library exports, and the routes\' own components', () => {
             assert.equal(pmdSchemas.PmdSaveBlob, pmd.PmdSaveBlobSchema);
