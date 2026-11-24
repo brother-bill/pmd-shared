@@ -52,6 +52,40 @@ function windowDays(season: WaresSeason): Set<string> {
 
 const kindOf = (row: WaresStockRow) => CATALOG.get(row.itemKey)?.kind;
 
+/** The set slots' pool: every everyday furniture row flagged as a set member. */
+const SET_POOL = WARES_CATALOG.filter(row => row.kind === 'furniture' && row.set === true && !SEASONAL.has(row.id));
+
+/**
+ * The everyday furniture rows (id:qty) of three days, recorded from the roll
+ * as it was before the set slots (2026-11-24). The slots continue the day's
+ * stream after this draw, so it must never move.
+ */
+const BEFORE_SET_SLOTS: Readonly<Record<string, readonly string[]>> = {
+    '2026-11-24': ['chair_wood:3', 'cottage_mushroom_stool:2', 'fence:3', 'pot:2', 'stump_chair:3', 'table:3', 'wall_plant_shelf:2'],
+    '2027-03-15': [
+        'carpet_blossom:3',
+        'cottage_mushroom_stool:1',
+        'crystal_glow_shroom:3',
+        'crystal_vase:3',
+        'fence:1',
+        'flowers_tropical_1:2',
+        'flowers_tropical_4:1',
+        'garden_sunflower:1',
+        'pokeball_bin:2',
+    ],
+    '2027-07-04': [
+        'crystal_stool:1',
+        'crystal_vase:1',
+        'explorer_poster:1',
+        'extra_globe_blue:1',
+        'extra_wardrobe_small:3',
+        'floor_tiles:1',
+        'stump_table_indoors:2',
+        'tech_radio:2',
+        'tent_camping:3',
+    ],
+};
+
 async function runTests(): Promise<void> {
     await describe('waresStockForDayKey', async () => {
         await it('gives the same key the same stock', () => {
@@ -75,10 +109,14 @@ async function runTests(): Promise<void> {
                 const rows = stock(key);
                 const everyday = rows.filter(row => !row.seasonal);
                 const furniture = everyday.filter(row => kindOf(row) === 'furniture');
+                const { min, max } = WARES_CONFIG.stockSize;
+                const slots = WARES_CONFIG.setSlots;
                 assert.ok(
-                    furniture.length >= WARES_CONFIG.stockSize.min && furniture.length <= WARES_CONFIG.stockSize.max,
+                    furniture.length >= min + slots && furniture.length <= max + slots,
                     `${key}: ${furniture.length} furniture rows`,
                 );
+                const setRows = furniture.filter(row => CATALOG.get(row.itemKey)?.set === true);
+                assert.ok(setRows.length >= slots, `${key}: ${setRows.length} set rows`);
                 for (const slot of ['hat', 'face', 'neck'] as const) {
                     const pieces = everyday.filter(row => CATALOG.get(row.itemKey)?.slot === slot);
                     assert.equal(pieces.length, WARES_CONFIG.wardrobePerSlot[slot], `${key} ${slot}`);
@@ -106,6 +144,72 @@ async function runTests(): Promise<void> {
             const seen = new Set(days('2026-03-01', 2 * Math.ceil(hats.length / WARES_CONFIG.wardrobePerSlot.hat))
                 .flatMap(key => stock(key).map(row => row.itemKey)));
             for (const hat of hats) assert.ok(seen.has(hat), `${hat} never on the shelf`);
+        });
+    });
+
+    await describe('the set slots', async () => {
+        await it('are two a day, and the pool can always fill them', () => {
+            assert.equal(WARES_CONFIG.setSlots, 2);
+            // The draw holds at most stockSize.max rows, so a pool this wide is never emptied by it.
+            assert.ok(SET_POOL.length >= WARES_CONFIG.stockSize.max + WARES_CONFIG.setSlots, `${SET_POOL.length} set rows`);
+        });
+
+        await it('leave the day\'s everyday draw as it was, and add exactly two set rows to it', () => {
+            for (const [key, before] of Object.entries(BEFORE_SET_SLOTS)) {
+                const furniture = stock(key).filter(row => kindOf(row) === 'furniture' && !row.seasonal);
+                const now = new Map(furniture.map(row => [row.itemKey, row.qty]));
+                for (const entry of before) {
+                    const [id, qty] = entry.split(':');
+                    assert.equal(now.get(id), Number(qty), `${key}: ${entry}`);
+                }
+                const added = furniture.filter(row => !before.some(entry => entry.startsWith(`${row.itemKey}:`)));
+                assert.equal(added.length, WARES_CONFIG.setSlots, `${key}: added ${added.map(row => row.itemKey).join(', ')}`);
+                for (const row of added) assert.equal(CATALOG.get(row.itemKey)?.set, true, `${key}: ${row.itemKey} is not a set piece`);
+            }
+        });
+
+        await it('never stock a seasonal set piece outside its window', () => {
+            for (const key of days('2027-01-01', 365)) {
+                const season = seasonForDayKey(key);
+                for (const row of stock(key)) {
+                    if (SEASONAL.has(row.itemKey)) assert.equal(SEASONAL.get(row.itemKey), season?.id, `${key}: ${row.itemKey}`);
+                }
+            }
+        });
+
+        await it('reach every set piece of the pool, and mix sets, over a year', () => {
+            const seen = new Set<string>();
+            let mixed = 0;
+            for (const key of days('2027-01-01', 365)) {
+                const setRows = stock(key).filter(row => CATALOG.get(row.itemKey)?.set === true && !row.seasonal);
+                for (const row of setRows) seen.add(row.itemKey);
+                const prefixes = new Set(setRows.map(row => row.itemKey.split('_')[0]));
+                if (prefixes.size > 1) mixed++;
+            }
+            for (const ware of SET_POOL) assert.ok(seen.has(ware.id), `${ware.id} never on the shelf`);
+            assert.ok(mixed > 0, 'no day put two sets on the shelf');
+        });
+    });
+
+    await describe('the GET stock and the purchase check, over a year of game days', async () => {
+        await it('agree: every row offered passes the check at its price and quantity, and one more is over-stock', () => {
+            const disagree: string[] = [];
+            let checked = 0;
+            for (const key of days('2027-01-01', 365)) {
+                // Noon in New York is well inside the game day the key names.
+                const response = waresStockResponseFor(new Date(`${key}T17:00:00.000Z`));
+                assert.equal(response.dayKey, key);
+                for (const row of response.rows) {
+                    checked++;
+                    const request = { dayKey: key, itemKey: row.itemKey, qty: row.qty, buyPrice: row.buyPrice };
+                    const verdict = waresPurchaseVerdict(response.dayKey, request);
+                    if (!verdict.ok) disagree.push(`${key} ${row.itemKey}: ${verdict.code}`);
+                    const more = waresPurchaseVerdict(response.dayKey, { ...request, qty: row.qty + 1 });
+                    if (more.ok || more.code !== 'over-stock') disagree.push(`${key} ${row.itemKey}: qty + 1 passed`);
+                }
+            }
+            assert.deepEqual(disagree, []);
+            assert.ok(checked > 365 * (WARES_CONFIG.stockSize.min + WARES_CONFIG.setSlots));
         });
     });
 

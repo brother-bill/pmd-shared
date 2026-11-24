@@ -25,6 +25,16 @@ import { hashString, mulberry32 } from './rng';
  * - **Furniture**: a weighted draw WITHOUT replacement over the furniture
  *   rows of `WARES_CATALOG` (weight `shopWeight`), `WARES_CONFIG.stockSize`
  *   rows, each with a quantity in `WARES_CONFIG.qty`.
+ * - **Set slots** (owner, 2026-11-24; pmd-online's
+ *   docs/art/furniture-sets-2026-11, "Set slots in the daily Wares roll"):
+ *   after that draw, `WARES_CONFIG.setSlots` more furniture rows, drawn
+ *   uniformly WITHOUT replacement from the set pool: every furniture row of
+ *   `WARES_CATALOG` flagged `set` (a member of any live furniture set, sold
+ *   here rather than crafted), less what the day's draw already holds. Each
+ *   pool row is equally likely, so a big set turns up a little more often
+ *   than a small one, and any two sets can meet on one day. Same stream as
+ *   the draw above, continued after it, so the everyday rows are what they
+ *   were before the slots existed; the same quantity rule and price.
  * - **Wardrobe**: per slot, a cycle rotation (as `rotation()` in
  *   pmd-online's shop.config.ts): the slot's catalogue is shuffled once per
  *   cycle, seeded by the cycle, and walked `wardrobePerSlot[slot]` a day, so
@@ -33,7 +43,7 @@ import { hashString, mulberry32 } from './rng';
  * - **Scrolls**: the same rotation over every scroll row,
  *   `scrollsPerDay` a day, quantity 1.
  * - **The season**: a ware named in any `WARES_SEASONS` row is out of all
- *   three of the above all year, and on a day inside its window every ware
+ *   four of the above all year (a seasonal set piece is never a set slot), and on a day inside its window every ware
  *   of that season is added to the stock with `seasonal: true` (furniture
  *   with a rolled quantity, a Wardrobe piece or scroll with 1).
  *
@@ -54,8 +64,14 @@ import { hashString, mulberry32 } from './rng';
  * `1 + floor(rng × 3)` quantity of `dailyShopStock`.
  */
 export const WARES_CONFIG = {
-    /** Everyday furniture rows a day (the seasonal rows come on top). */
+    /** Everyday furniture rows a day (the set slots and seasonal rows come on top). */
     stockSize: { min: 6, max: 12 },
+    /**
+     * Furniture rows a day drawn from the set pool after `stockSize`'s draw
+     * (owner, 2026-11-24: two slots a day, not a featured set a week). Fewer
+     * only when the pool, less that draw, holds fewer.
+     */
+    setSlots: 2,
     /** Wardrobe pieces a day, per slot. */
     wardrobePerSlot: { hat: 3, face: 2, neck: 2 },
     /** Recipe scrolls a day. */
@@ -301,10 +317,24 @@ function drawWeighted(pool: readonly WaresCatalogRow[], count: number, rng: () =
     return drawn;
 }
 
+/** Uniform draw without replacement: each row equally likely, one draw per pick. */
+function drawUniform(pool: readonly WaresCatalogRow[], count: number, rng: () => number): WaresCatalogRow[] {
+    const left = [...pool];
+    const drawn: WaresCatalogRow[] = [];
+    while (drawn.length < count && left.length > 0) {
+        // min(): mulberry32 never yields 1, but an index past the end must never be read.
+        const index = Math.min(left.length - 1, Math.floor(rng() * left.length));
+        drawn.push(left.splice(index, 1)[0]);
+    }
+    return drawn;
+}
+
 const everyday = (kind: WaresCatalogRow['kind']): WaresCatalogRow[] =>
     WARES_CATALOG.filter(row => row.kind === kind && !SEASONAL_WARE_IDS.has(row.id));
 
 const FURNITURE_POOL: readonly WaresCatalogRow[] = everyday('furniture');
+/** The set slots' pool: everyday furniture that is a member of a live set. */
+const SET_POOL: readonly WaresCatalogRow[] = FURNITURE_POOL.filter(row => row.set === true);
 const SCROLL_POOL: readonly WaresCatalogRow[] = everyday('scroll');
 const WARDROBE_SLOTS = ['hat', 'face', 'neck'] as const;
 const WARDROBE_POOLS: Readonly<Record<(typeof WARDROBE_SLOTS)[number], readonly WaresCatalogRow[]>> = {
@@ -335,7 +365,12 @@ export function waresStockForDayKey(dayKey: string): WaresStockRow[] | null {
     const rng = mulberry32(hashString(`wares:${dayKey}`));
     const { min, max } = WARES_CONFIG.stockSize;
     const size = min + Math.floor(rng() * (max - min + 1));
-    for (const ware of drawWeighted(FURNITURE_POOL, size, rng)) rows.push(row(ware, rollQty(rng), false));
+    const drawn = drawWeighted(FURNITURE_POOL, size, rng);
+    for (const ware of drawn) rows.push(row(ware, rollQty(rng), false));
+    // The set slots: the same stream, continued, so the draw above is unchanged.
+    const held = new Set(drawn.map(ware => ware.id));
+    const setPool = SET_POOL.filter(ware => !held.has(ware.id));
+    for (const ware of drawUniform(setPool, WARES_CONFIG.setSlots, rng)) rows.push(row(ware, rollQty(rng), false));
 
     for (const slot of WARDROBE_SLOTS) {
         const pieces = rotation(WARDROBE_POOLS[slot], WARES_CONFIG.wardrobePerSlot[slot], day, cycle => `wares-wardrobe-${slot}-${cycle}`);

@@ -36,6 +36,15 @@ async function runTests(): Promise<void> {
             }
         });
 
+        await it('flags set members as `set: true` on furniture rows only, and carries no `set: false`', () => {
+            for (const row of WARES_CATALOG) {
+                if (!Object.prototype.hasOwnProperty.call(row, 'set')) continue;
+                assert.equal(row.set, true, `${row.id} set ${String(row.set)}`);
+                assert.equal(row.kind, 'furniture', `${row.id} is a ${row.kind} with a set flag`);
+            }
+            assert.ok(WARES_CATALOG.some(row => row.set === true), 'no set rows: the set slots would draw nothing');
+        });
+
         await it('carries all three kinds, each behind its own id prefix and shelf', () => {
             for (const kind of KINDS) {
                 assert.ok(WARES_CATALOG.some(row => row.kind === kind), `no ${kind} rows`);

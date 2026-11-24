@@ -787,6 +787,8 @@ export function isVaultEligible(itemId: string): boolean {
 //              shopWeight > 0, not a mega stone, not crafted-only
 //              (isCraftGated('furniture', id)). shelf = the furniture def's
 //              category; buyPrice, sellPrice, shopWeight = the ItemDef's.
+//              set: true when a FURNITURE_SETS row (the app's sets table)
+//              lists the id; the Wares set slots draw from those rows.
 //   wardrobe   waresAccessories() minus isCraftGated('accessory', id).
 //              id = 'wardrobe:' + accessory id, shelf 'wardrobe',
 //              slot = the accessory's slot, buyPrice = its tier's
@@ -795,7 +797,8 @@ export function isVaultEligible(itemId: string): boolean {
 //              shelf 'workshop', buyPrice = BALANCE.crafting.scrollPrice,
 //              sellPrice 0, shopWeight 1.
 //
-// Sorted by id in UTF-16 code-unit order. Only wardrobe rows carry a slot.
+// Sorted by id in UTF-16 code-unit order. Only wardrobe rows carry a slot,
+// and only set-member furniture rows a set.
 
 /** One row the Wares counter can roll (#4598). */
 export interface WaresCatalogRow {
@@ -803,6 +806,8 @@ export interface WaresCatalogRow {
     kind: 'furniture' | 'wardrobe' | 'scroll';
     shelf: string;
     slot?: 'hat' | 'face' | 'neck';
+    /** A member of a live furniture set: in the pool of the day's set slots. Furniture only. */
+    set?: true;
     buyPrice: number;
     sellPrice: number;
     shopWeight: number;
@@ -828,28 +833,28 @@ const WARES_ROWS: WaresCatalogRow[] = [
     { id: "block_vault", kind: "furniture", shelf: "storage", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
     { id: "bookcase_wide", kind: "furniture", shelf: "storage", buyPrice: 2400, sellPrice: 600, shopWeight: 3 },
     { id: "bunk_bed", kind: "furniture", shelf: "seating", buyPrice: 2400, sellPrice: 600, shopWeight: 2 },
-    { id: "cafe_bread_basket", kind: "furniture", shelf: "tables", buyPrice: 260, sellPrice: 65, shopWeight: 7 },
-    { id: "cafe_cake_stand", kind: "furniture", shelf: "tables", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
-    { id: "cafe_coffee_machine", kind: "furniture", shelf: "tables", buyPrice: 850, sellPrice: 210, shopWeight: 4 },
-    { id: "cafe_cup_stack", kind: "furniture", shelf: "tables", buyPrice: 260, sellPrice: 65, shopWeight: 7 },
-    { id: "cafe_herb_pot", kind: "furniture", shelf: "plants", buyPrice: 260, sellPrice: 65, shopWeight: 7 },
-    { id: "cafe_menu_board", kind: "furniture", shelf: "outdoor", buyPrice: 260, sellPrice: 65, shopWeight: 5 },
+    { id: "cafe_bread_basket", kind: "furniture", shelf: "tables", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 7 },
+    { id: "cafe_cake_stand", kind: "furniture", shelf: "tables", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 6 },
+    { id: "cafe_coffee_machine", kind: "furniture", shelf: "tables", set: true, buyPrice: 850, sellPrice: 210, shopWeight: 4 },
+    { id: "cafe_cup_stack", kind: "furniture", shelf: "tables", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 7 },
+    { id: "cafe_herb_pot", kind: "furniture", shelf: "plants", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 7 },
+    { id: "cafe_menu_board", kind: "furniture", shelf: "outdoor", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 5 },
     { id: "campfire_set", kind: "furniture", shelf: "outdoor", buyPrice: 850, sellPrice: 210, shopWeight: 3 },
     { id: "carpet_blossom", kind: "furniture", shelf: "rugs", buyPrice: 260, sellPrice: 65, shopWeight: 4 },
     { id: "carpet_gust", kind: "furniture", shelf: "rugs", buyPrice: 260, sellPrice: 65, shopWeight: 3 },
     { id: "carpet_tidepool", kind: "furniture", shelf: "rugs", buyPrice: 850, sellPrice: 210, shopWeight: 3 },
     { id: "chair_wood", kind: "furniture", shelf: "seating", buyPrice: 260, sellPrice: 65, shopWeight: 9 },
     { id: "chest_open", kind: "furniture", shelf: "storage", buyPrice: 2400, sellPrice: 600, shopWeight: 2 },
-    { id: "cottage_acorn_lamp", kind: "furniture", shelf: "tables", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
-    { id: "cottage_fern", kind: "furniture", shelf: "plants", buyPrice: 260, sellPrice: 65, shopWeight: 8 },
-    { id: "cottage_honey_pot", kind: "furniture", shelf: "storage", buyPrice: 260, sellPrice: 65, shopWeight: 7 },
-    { id: "cottage_log_stool", kind: "furniture", shelf: "seating", buyPrice: 260, sellPrice: 65, shopWeight: 8 },
-    { id: "cottage_mushroom_stool", kind: "furniture", shelf: "seating", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
+    { id: "cottage_acorn_lamp", kind: "furniture", shelf: "tables", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 6 },
+    { id: "cottage_fern", kind: "furniture", shelf: "plants", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 8 },
+    { id: "cottage_honey_pot", kind: "furniture", shelf: "storage", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 7 },
+    { id: "cottage_log_stool", kind: "furniture", shelf: "seating", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 8 },
+    { id: "cottage_mushroom_stool", kind: "furniture", shelf: "seating", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 6 },
     { id: "craft_barrel_of_wood", kind: "furniture", shelf: "storage", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
-    { id: "crystal_glow_shroom", kind: "furniture", shelf: "plants", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
-    { id: "crystal_lamp", kind: "furniture", shelf: "tables", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
-    { id: "crystal_stool", kind: "furniture", shelf: "seating", buyPrice: 850, sellPrice: 210, shopWeight: 4 },
-    { id: "crystal_vase", kind: "furniture", shelf: "tables", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
+    { id: "crystal_glow_shroom", kind: "furniture", shelf: "plants", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 6 },
+    { id: "crystal_lamp", kind: "furniture", shelf: "tables", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 6 },
+    { id: "crystal_stool", kind: "furniture", shelf: "seating", set: true, buyPrice: 850, sellPrice: 210, shopWeight: 4 },
+    { id: "crystal_vase", kind: "furniture", shelf: "tables", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 6 },
     { id: "desk_study", kind: "furniture", shelf: "tables", buyPrice: 850, sellPrice: 210, shopWeight: 4 },
     { id: "dining_table", kind: "furniture", shelf: "tables", buyPrice: 850, sellPrice: 210, shopWeight: 4 },
     { id: "dresser", kind: "furniture", shelf: "storage", buyPrice: 2400, sellPrice: 600, shopWeight: 3 },
@@ -910,12 +915,12 @@ const WARES_ROWS: WaresCatalogRow[] = [
     { id: "logs_small", kind: "furniture", shelf: "outdoor", buyPrice: 260, sellPrice: 65, shopWeight: 9 },
     { id: "logs_stacked", kind: "furniture", shelf: "outdoor", buyPrice: 2400, sellPrice: 600, shopWeight: 3 },
     { id: "market_stall", kind: "furniture", shelf: "outdoor", buyPrice: 2400, sellPrice: 600, shopWeight: 2 },
-    { id: "music_drum", kind: "furniture", shelf: "statues", buyPrice: 850, sellPrice: 210, shopWeight: 4 },
-    { id: "music_gramophone", kind: "furniture", shelf: "statues", buyPrice: 850, sellPrice: 210, shopWeight: 4 },
-    { id: "music_guitar", kind: "furniture", shelf: "statues", buyPrice: 850, sellPrice: 210, shopWeight: 4 },
-    { id: "music_harp", kind: "furniture", shelf: "statues", buyPrice: 850, sellPrice: 210, shopWeight: 3 },
-    { id: "music_stand", kind: "furniture", shelf: "statues", buyPrice: 260, sellPrice: 65, shopWeight: 5 },
-    { id: "music_violin", kind: "furniture", shelf: "statues", buyPrice: 850, sellPrice: 210, shopWeight: 3 },
+    { id: "music_drum", kind: "furniture", shelf: "statues", set: true, buyPrice: 850, sellPrice: 210, shopWeight: 4 },
+    { id: "music_gramophone", kind: "furniture", shelf: "statues", set: true, buyPrice: 850, sellPrice: 210, shopWeight: 4 },
+    { id: "music_guitar", kind: "furniture", shelf: "statues", set: true, buyPrice: 850, sellPrice: 210, shopWeight: 4 },
+    { id: "music_harp", kind: "furniture", shelf: "statues", set: true, buyPrice: 850, sellPrice: 210, shopWeight: 3 },
+    { id: "music_stand", kind: "furniture", shelf: "statues", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 5 },
+    { id: "music_violin", kind: "furniture", shelf: "statues", set: true, buyPrice: 850, sellPrice: 210, shopWeight: 3 },
     { id: "piano_upright", kind: "furniture", shelf: "statues", buyPrice: 2400, sellPrice: 600, shopWeight: 2 },
     { id: "pokeball_bin", kind: "furniture", shelf: "storage", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
     { id: "pokeball_clock", kind: "furniture", shelf: "wall-art", buyPrice: 850, sellPrice: 210, shopWeight: 4 },
@@ -1135,11 +1140,11 @@ const WARES_ROWS: WaresCatalogRow[] = [
     { id: "sign_crossroads", kind: "furniture", shelf: "outdoor", buyPrice: 2400, sellPrice: 600, shopWeight: 3 },
     { id: "snorlax_beanbag", kind: "furniture", shelf: "seating", buyPrice: 2400, sellPrice: 600, shopWeight: 2 },
     { id: "sofa_cozy", kind: "furniture", shelf: "seating", buyPrice: 2400, sellPrice: 600, shopWeight: 3 },
-    { id: "spooky_candelabra", kind: "furniture", shelf: "tables", buyPrice: 260, sellPrice: 65, shopWeight: 5 },
-    { id: "spooky_cauldron", kind: "furniture", shelf: "storage", buyPrice: 850, sellPrice: 210, shopWeight: 4 },
-    { id: "spooky_crystal_ball", kind: "furniture", shelf: "statues", buyPrice: 850, sellPrice: 210, shopWeight: 3 },
-    { id: "spooky_ghost_lamp", kind: "furniture", shelf: "tables", buyPrice: 260, sellPrice: 65, shopWeight: 5 },
-    { id: "spooky_pumpkin", kind: "furniture", shelf: "tables", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
+    { id: "spooky_candelabra", kind: "furniture", shelf: "tables", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 5 },
+    { id: "spooky_cauldron", kind: "furniture", shelf: "storage", set: true, buyPrice: 850, sellPrice: 210, shopWeight: 4 },
+    { id: "spooky_crystal_ball", kind: "furniture", shelf: "statues", set: true, buyPrice: 850, sellPrice: 210, shopWeight: 3 },
+    { id: "spooky_ghost_lamp", kind: "furniture", shelf: "tables", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 5 },
+    { id: "spooky_pumpkin", kind: "furniture", shelf: "tables", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 6 },
     { id: "storage_box", kind: "furniture", shelf: "storage", buyPrice: 850, sellPrice: 210, shopWeight: 6 },
     { id: "stove", kind: "furniture", shelf: "tables", buyPrice: 2400, sellPrice: 600, shopWeight: 3 },
     { id: "stump_chair", kind: "furniture", shelf: "seating", buyPrice: 260, sellPrice: 65, shopWeight: 9 },
@@ -1208,12 +1213,12 @@ const WARES_ROWS: WaresCatalogRow[] = [
     { id: "wardrobe:witch-hat", kind: "wardrobe", shelf: "wardrobe", slot: "hat", buyPrice: 450, sellPrice: 0, shopWeight: 1 },
     { id: "wardrobe:wizard-hat", kind: "wardrobe", shelf: "wardrobe", slot: "hat", buyPrice: 450, sellPrice: 0, shopWeight: 1 },
     { id: "wardrobe_closet", kind: "furniture", shelf: "storage", buyPrice: 2400, sellPrice: 600, shopWeight: 2 },
-    { id: "winter_candy_cane", kind: "furniture", shelf: "statues", buyPrice: 260, sellPrice: 65, shopWeight: 5 },
-    { id: "winter_cocoa", kind: "furniture", shelf: "tables", buyPrice: 260, sellPrice: 65, shopWeight: 5 },
-    { id: "winter_pine", kind: "furniture", shelf: "plants", buyPrice: 260, sellPrice: 65, shopWeight: 5 },
-    { id: "winter_present", kind: "furniture", shelf: "storage", buyPrice: 260, sellPrice: 65, shopWeight: 6 },
-    { id: "winter_snowman", kind: "furniture", shelf: "statues", buyPrice: 260, sellPrice: 65, shopWeight: 5 },
-    { id: "winter_stocking", kind: "furniture", shelf: "wall-art", buyPrice: 260, sellPrice: 65, shopWeight: 5 },
+    { id: "winter_candy_cane", kind: "furniture", shelf: "statues", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 5 },
+    { id: "winter_cocoa", kind: "furniture", shelf: "tables", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 5 },
+    { id: "winter_pine", kind: "furniture", shelf: "plants", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 5 },
+    { id: "winter_present", kind: "furniture", shelf: "storage", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 6 },
+    { id: "winter_snowman", kind: "furniture", shelf: "statues", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 5 },
+    { id: "winter_stocking", kind: "furniture", shelf: "wall-art", set: true, buyPrice: 260, sellPrice: 65, shopWeight: 5 },
 ];
 
 /** Every Wares candidate, sorted by id and frozen — api-time rolls the day's counter from this. */
