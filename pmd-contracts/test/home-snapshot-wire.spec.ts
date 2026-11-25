@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { describe, it } from 'node:test';
-import { HOME_LIMITS, HomeDirectoryEntrySchema, PutHomeRequestSchema, VisitHomeResponseSchema } from '../src';
+import { HOME_LAYOUT_RULES_MAX, HOME_LIMITS, HomeDirectoryEntrySchema, PutHomeRequestSchema, VisitHomeResponseSchema } from '../src';
 
 const piece = { furnitureId: 'crate', x: 1, y: 1, rot: 0, layer: 'object', instanceId: 'crate-1' };
 const room = { id: 'main', w: 8, h: 6, placed: [piece] };
@@ -115,6 +115,26 @@ void describe('home visitor wire geometry', () => {
         // The anchor must lie inside its room, as before: 7.99 fits an 8-wide room, 8 does not.
         assert.equal(PutHomeRequestSchema.safeParse({ ...snapshot, rooms: [{ ...room, placed: [{ ...piece, x: 7.99 }] }] }).success, true);
         assert.equal(PutHomeRequestSchema.safeParse({ ...snapshot, rooms: [{ ...room, placed: [{ ...piece, x: 8 }] }] }).success, false);
+    });
+    void it('carries a perched piece\'s layout rules stamp through the upload and the visit (#4876)', () => {
+        // A doll on a table's top: the surface layer and the rules it was laid out under.
+        const perched = { ...piece, furnitureId: 'doll_pikachu', layer: 'surface', instanceId: 'doll-1', rules: 2 };
+        const input = { ...snapshot, rooms: [{ ...room, placed: [piece, perched] }] };
+        assert.deepEqual(PutHomeRequestSchema.parse(input), input);
+        const visit = VisitHomeResponseSchema.parse(JSON.parse(JSON.stringify({ owner, layout: PutHomeRequestSchema.parse(input), updatedAt: '' })));
+        assert.deepEqual(visit.layout, input);
+        assert.deepEqual(PutHomeRequestSchema.parse({ ...legacy, placed: [perched] }), { ...legacy, placed: [perched] });
+        // A row with no stamp gets none invented.
+        assert.equal(JSON.stringify(PutHomeRequestSchema.parse(snapshot)).includes('"rules"'), false);
+    });
+    void it('bounds the layout rules stamp to a whole number from 1 to HOME_LAYOUT_RULES_MAX (#4876)', () => {
+        const fits = (rules: unknown): boolean =>
+            PutHomeRequestSchema.safeParse({ ...snapshot, rooms: [{ ...room, placed: [{ ...piece, rules }] }] }).success
+            && VisitHomeResponseSchema.safeParse({ owner, layout: { ...snapshot, rooms: [{ ...room, placed: [{ ...piece, rules }] }] }, updatedAt: '' }).success;
+        for (const ok of [1, 2, HOME_LAYOUT_RULES_MAX]) assert.equal(fits(ok), true, String(ok));
+        for (const bad of [0, -1, 1.5, HOME_LAYOUT_RULES_MAX + 1, '2', null, Infinity, NaN]) {
+            assert.equal(fits(bad), false, String(bad));
+        }
     });
     void it('accepts a tier-0 home as its tent alone, and keeps every tier-1 rule', () => {
         const cases: [string, unknown, boolean][] = [

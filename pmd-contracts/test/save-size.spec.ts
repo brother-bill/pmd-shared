@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
     FLOWER_BOOST_MAX_MS,
     FLOWER_PLANTED_AT_MAX_MS,
+    HOME_LAYOUT_RULES_MAX,
     HOME_LIMITS,
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
@@ -81,6 +82,8 @@ function fullHome() {
         rot: 3,
         heading: 270.5,
         layer: 'l'.repeat(16),
+        // #4876: the layout rules stamp at its widest (three digits).
+        rules: HOME_LAYOUT_RULES_MAX,
         instanceId: uuid(i),
         state: {
             genes: 'g'.repeat(8),

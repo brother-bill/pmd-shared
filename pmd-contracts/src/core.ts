@@ -402,6 +402,7 @@ export {
     FLOWER_PLANTED_AT_MAX_MS,
     HOME_COORD_MAX,
     HOME_ELEVATION_MAX,
+    HOME_LAYOUT_RULES_MAX,
     HOME_LIMITS,
     HomeDirectoryEntrySchema,
     HomeDirectoryPageSchema,

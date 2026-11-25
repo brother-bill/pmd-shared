@@ -63,6 +63,19 @@ async function runTests(): Promise<void> {
             assert.equal(PutFriendPlotLayoutRequestSchema.safeParse({ placed, baseVersion: 0 }).success, false, JSON.stringify(bad));
         }
     });
+    await it('carries a perched piece\'s layout rules stamp through a plot save, its read and the deeds (#4876)', () => {
+        // A vase on a plank table's top, as a plot holder's editor writes it.
+        const perched = { furnitureId: 'clay_vase', x: 3, y: 4, rot: 0, layer: 'surface', instanceId: 'clay_vase-1', rules: 2 };
+        const saved = PutFriendPlotLayoutRequestSchema.parse({ placed: [piece, perched], baseVersion: 0 });
+        assert.deepEqual(saved.placed[1], perched);
+        // What api-time stores is what it hands back to the holder and the host.
+        const stored = JSON.parse(JSON.stringify(saved.placed)) as unknown;
+        assert.deepEqual(FriendPlotSchema.parse({ ...plot, placed: stored }).placed[1], perched);
+        assert.deepEqual(MyDeedsResponseSchema.parse({ deeds: [{ ...deed, placed: stored }], refunds: [] }).deeds[0]!.placed[1], perched);
+        for (const rules of [0, 1.5, 256, '2']) {
+            assert.equal(PutFriendPlotLayoutRequestSchema.safeParse({ placed: [{ ...perched, rules }], baseVersion: 0 }).success, false, String(rules));
+        }
+    });
     await it('accepts 40 pieces and refuses 41 in reads, writes and deeds', () => {
         for (const length of [40, 41]) {
             const placed = Array.from({ length }, (_, i) => ({ ...piece, instanceId: `flower-${i}` }));

@@ -123,6 +123,14 @@ export const HOME_COORD_MAX = 256;
 export const HOME_ELEVATION_MAX = 16;
 
 /**
+ * The ceiling a placement's `rules` stamp stays under. The client's
+ * `LAYOUT_RULES_VERSION` is 2 today (pmd-online
+ * `shared/lib/home-layout/placement.ts`); the bound is room for the rules to
+ * loosen many times over, and stops nothing a real client writes.
+ */
+export const HOME_LAYOUT_RULES_MAX = 255;
+
+/**
  * A flower's `plantedAt` ceiling: 8.64e15 ms, the largest instant a `Date`
  * can hold (±100,000,000 days from the epoch), so any value that parses is a
  * real instant.
@@ -162,6 +170,24 @@ export const HomePlacementSchema = z.object({
     heading: z.number().min(0).lt(360).optional(),
     /** Client-authored draw layer; opaque to the server (see the file header). */
     layer: z.string().min(1).max(16),
+    /**
+     * The placement rules the piece was laid out under (pmd-online
+     * `LAYOUT_RULES_VERSION`, #4859). Absent means 1, the rules of every
+     * layout written before decor on tables. A piece on a table's top
+     * (`layer: 'surface'` on a small decor row) carries 2, and a client
+     * keeps a row stamped above its own rules exactly as stored, so a
+     * looser rule a later build wrote is never undone by an older one.
+     *
+     * Opaque to the server, like `layer`: it validates the shape and hands
+     * it back. Until #4876 this schema stripped it, so a visitor's copy and
+     * a friend plot's saved layout lost the stamp; a perched row stored then
+     * reads back with `layer: 'surface'` and no `rules`, and the client
+     * stamps those on read.
+     *
+     * No deploy order: the client already sends it, and an api-time on the
+     * narrow schema strips it as it always has.
+     */
+    rules: z.number().int().min(1).max(HOME_LAYOUT_RULES_MAX).optional(),
     /** Stable per placement, so a visitor's view can diff between polls. */
     instanceId: z.string().min(1).max(64),
     /**
