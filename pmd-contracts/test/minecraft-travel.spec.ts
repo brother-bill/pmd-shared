@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { parse } from 'yaml';
 import {
     MINECRAFT_TRAVEL_HEADERS,
     MINECRAFT_TRAVEL_LIMITS,
@@ -29,59 +26,35 @@ import {
     TransferBlockedReasonSchema,
     TravellingStateSchema,
     minecraftTravelSigningString,
+    minecraftTravelVectors as vectors,
     type MinecraftTravelSigningFields,
+    type MinecraftTravelVector,
 } from '../src';
 import { summary } from './travel.fixtures';
 
 /**
- * The `minecraft-travel-v1` vectors are published with the protocol's
- * specification in the API's OpenAPI document, as the
- * `minecraftTravelSignature` security scheme's `x-test-vectors`
- * (`libs/contracts/openapi/bundled.yaml`, generated from
- * `libs/contracts/src/http/signing-vectors.ts`), and read back from there, so
- * the prose, the vectors and this code cannot drift apart. The Minecraft
- * mod's own test signs the same vectors and must produce the same digests;
- * change one only together with the mod.
+ * The `minecraft-travel-v1` vectors are this library's
+ * (`src/minecraft-travel-vectors.ts`), reproduced here from source. The API's
+ * OpenAPI document publishes them with the protocol's specification, as the
+ * `minecraftTravelSignature` security scheme's `x-test-vectors`, and
+ * libs/contracts' specs hold that published scheme (its prose and its copy of
+ * the vectors) to this library's code. The Minecraft mod's own test signs the
+ * same vectors and must produce the same digests; change one only together
+ * with the mod.
  *
  * Every key there is test-only and unusable in production.
  */
-interface PublishedTravelVector {
-    kind: string;
-    name: string;
-    description: string;
-    key: { utf8: string };
-    inputs: { method: string; path: string; headers: Record<string, string>; body: string };
-    expected: { bodyBytes: number; bodySha256: string; signingString: string; signature: string };
-}
-interface PublishedScheme {
-    type: string;
-    in: string;
-    name: string;
-    description: string;
-    'x-test-vectors': PublishedTravelVector[];
-}
-
-const PUBLISHED_DOCUMENT = resolve(__dirname, '../../../../contracts/openapi/bundled.yaml');
-const scheme = (
-    parse(readFileSync(PUBLISHED_DOCUMENT, 'utf8')) as {
-        components: { securitySchemes: Partial<Record<string, PublishedScheme>> };
-    }
-).components.securitySchemes['minecraftTravelSignature'];
-if (scheme === undefined) {
-    throw new Error(`${PUBLISHED_DOCUMENT} publishes no minecraftTravelSignature security scheme`);
-}
-const vectors = scheme['x-test-vectors'];
 const deposit = vectors.find(vector => vector.name === 'deposit');
-if (deposit === undefined) throw new Error('the published travel vectors have no deposit');
+if (deposit === undefined) throw new Error('the travel vectors have no deposit');
 
-const header = (vector: PublishedTravelVector, name: string): string => {
+const header = (vector: MinecraftTravelVector, name: string): string => {
     const value = (vector.inputs.headers as Partial<Record<string, string>>)[name];
     assert.ok(value !== undefined, `${vector.name}: no ${name}`);
     return value;
 };
 
-/** A published vector's signing fields, read from its headers, with the digest of its body. */
-const fieldsOf = (vector: PublishedTravelVector): MinecraftTravelSigningFields => ({
+/** A vector's signing fields, read from its headers, with the digest of its body. */
+const fieldsOf = (vector: MinecraftTravelVector): MinecraftTravelSigningFields => ({
     path: vector.inputs.path as MinecraftTravelSigningFields['path'],
     serverId: header(vector, MINECRAFT_TRAVEL_HEADERS.serverId),
     keyId: header(vector, MINECRAFT_TRAVEL_HEADERS.keyId),
@@ -109,7 +82,7 @@ const refuses = (schema: { safeParse(v: unknown): { success: boolean } }, value:
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
 
 void describe('minecraft-travel-v1 signing', () => {
-    void it('the published vector: exact body bytes, signing string and HMAC', () => {
+    void it('the deposit vector: exact body bytes, signing string and HMAC', () => {
         assert.equal(digest(VECTOR.body), VECTOR.bodySha256);
         const signing = minecraftTravelSigningString(VECTOR.fields);
         assert.equal(
@@ -132,7 +105,7 @@ void describe('minecraft-travel-v1 signing', () => {
         assert.ok(Buffer.byteLength(VECTOR.body) < MINECRAFT_TRAVEL_LIMITS.maxBodyBytes);
     });
 
-    void it('every published vector reproduces with minecraftTravelSigningString', () => {
+    void it('every vector reproduces with minecraftTravelSigningString', () => {
         assert.ok(vectors.length > 0);
         for (const vector of vectors) {
             assert.equal(vector.kind, 'request', vector.name);
@@ -159,27 +132,6 @@ void describe('minecraft-travel-v1 signing', () => {
             assert.equal(signing, vector.expected.signingString, vector.name);
             assert.equal(mac(signing, vector.key.utf8), vector.expected.signature, vector.name);
         }
-    });
-
-    void it('the published scheme specifies what this file implements', () => {
-        assert.equal(scheme.type, 'apiKey');
-        assert.equal(scheme.in, 'header');
-        assert.equal(scheme.name, MINECRAFT_TRAVEL_HEADERS.signature);
-        const { description } = scheme;
-        for (const name of Object.values(MINECRAFT_TRAVEL_HEADERS)) {
-            assert.ok(description.includes(`\`${name}\``), name);
-        }
-        for (const path of Object.values(MINECRAFT_TRAVEL_PATHS)) {
-            assert.ok(description.includes(`\`${path}\``), path);
-        }
-        const block = /```\n([\s\S]*?)\n```/.exec(description)?.[1]?.split('\n');
-        assert.deepEqual(block?.slice(0, 2), [MINECRAFT_TRAVEL_SIGNATURE_VERSION, MINECRAFT_TRAVEL_SIGNED_METHOD]);
-        assert.equal(block.length, 8, 'eight lines');
-        const prose = description.replace(/\s+/g, ' ');
-        assert.ok(prose.includes(`${MINECRAFT_TRAVEL_MAX_CLOCK_SKEW_SECONDS} seconds`));
-        assert.ok(prose.includes(`${MINECRAFT_TRAVEL_NONCE_RETENTION_SECONDS} seconds`));
-        assert.ok(prose.includes(`${MINECRAFT_TRAVEL_LIMITS.maxBodyBytes} bytes`));
-        assert.match(description, /`x-test-vectors`/);
     });
 
     void it('pins the protocol constants', () => {

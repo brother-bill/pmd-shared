@@ -681,6 +681,9 @@ export type {
     MinecraftTravellerState,
     MinecraftTravelSigningFields,
 } from './minecraft-travel';
+// Its test vectors, published in api-time's OpenAPI document by libs/contracts.
+export { minecraftTravelVectors } from './minecraft-travel-vectors';
+export type { MinecraftTravelVector } from './minecraft-travel-vectors';
 
 // The Zosma world wire (pmd-online doc 50 §13): the one contract between
 // `apps/pmd-world` and the client's `WorldRoom`. Envelopes and bounds, plus a

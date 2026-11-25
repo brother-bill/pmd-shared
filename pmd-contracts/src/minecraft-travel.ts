@@ -465,13 +465,15 @@ export type MinecraftReleaseResponse = z.infer<typeof MinecraftReleaseResponseSc
  * than 60 s from its clock, and a (server, nonce) pair it has seen within
  * the retention window; it hashes the raw bytes before parsing them.
  *
- * The specification and its test vectors are published in the API's OpenAPI
- * document, as the `minecraftTravelSignature` security scheme's description
- * and `x-test-vectors` (libs/contracts `openapi/bundled.yaml`, from
- * `src/http/document.ts` and `src/http/signing-vectors.ts`); the mod's own
- * test reuses those vectors, and `test/minecraft-travel.spec.ts` reads them
- * back from the document. This file builds the signing string and does no
- * hashing, credential lookup, clock comparison or nonce storage.
+ * The test vectors live beside this file (`./minecraft-travel-vectors.ts`),
+ * and `test/minecraft-travel.spec.ts` reproduces them. The specification and
+ * those vectors are published in the API's OpenAPI document, as the
+ * `minecraftTravelSignature` security scheme's description and
+ * `x-test-vectors` (libs/contracts `openapi/bundled.yaml`, from its
+ * `src/http/document.ts`, which imports the vectors from here); libs/contracts'
+ * specs check the published scheme against this file, and the mod's own test
+ * reuses the published vectors. This file builds the signing string and does
+ * no hashing, credential lookup, clock comparison or nonce storage.
  */
 export const MINECRAFT_TRAVEL_SIGNATURE_VERSION = 'minecraft-travel-v1';
 export const MINECRAFT_TRAVEL_SIGNED_METHOD = 'POST';

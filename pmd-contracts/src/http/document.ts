@@ -1,8 +1,9 @@
 /**
  * The security schemes the PMD routes and the signed-in account's Minecraft
  * account-link routes (`./minecraft-account-link/routes.ts`) name. The
- * schemes themselves (their descriptions, the travel channel's test vectors)
- * are the document's that publishes these routes, api-time's (`libs/contracts/src/http/document.ts`),
+ * schemes themselves (their descriptions, and the travel channel's test
+ * vectors, which it imports from `../minecraft-travel-vectors.ts`) are the
+ * document's that publishes these routes, api-time's (`libs/contracts/src/http/document.ts`),
  * which checks there, when it compiles, that it declares every name here
  * (`PmdSecuritySchemeName`), and `buildOpenApiDocument` checks every
  * route's requirement again against the document it builds.
