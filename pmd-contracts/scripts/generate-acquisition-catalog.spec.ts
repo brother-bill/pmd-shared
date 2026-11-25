@@ -276,7 +276,7 @@ void it('requires an explicit verified PMD source and rejects the root repositor
     assert.throws(() => main([]), /Usage/);
     assert.throws(() => main(['--source', 'x', '--write']), /Usage/);
     assert.throws(
-        () => generateAcquisitionCatalog(resolve(__dirname, '../../../..'), ''),
+        () => generateAcquisitionCatalog(resolve(__dirname, '../../../../..'), ''),
         /canonical PMD repository/,
     );
 });

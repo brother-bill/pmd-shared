@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Regenerate: pnpm run generate:cobblemon-forms (from libs/pmd-contracts)
+// Regenerate: pnpm run generate:cobblemon-forms (from libs/pmd-shared/pmd-contracts)
 // Source: brother-bill/minecraft-monday docs/pokemon-forms-inventory.json at fa8c95dfd34bcbc755414a087e41b8e4e471c707,
 // vendored as data/pokemon-forms-inventory.json:
 // sha256: e9bdd9d84408696f552bbd83f0a82f36dd6e526a8b4ede9a5d2c10e0b071d541

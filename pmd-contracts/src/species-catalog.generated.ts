@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Regenerate: pnpm run generate:species-catalog (from libs/pmd-contracts)
+// Regenerate: pnpm run generate:species-catalog (from libs/pmd-shared/pmd-contracts)
 // Source: @pkmn/dex at the version and integrity the root lockfile pins for apps/pmd-online:
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // Every species and forme with national dex 1..1025. Edges (baseSpecies, prevo,

@@ -61,7 +61,7 @@ interface PublishedScheme {
     'x-test-vectors': PublishedTravelVector[];
 }
 
-const PUBLISHED_DOCUMENT = resolve(__dirname, '../../../contracts/openapi/bundled.yaml');
+const PUBLISHED_DOCUMENT = resolve(__dirname, '../../../../contracts/openapi/bundled.yaml');
 const scheme = (
     parse(readFileSync(PUBLISHED_DOCUMENT, 'utf8')) as {
         components: { securitySchemes: Partial<Record<string, PublishedScheme>> };

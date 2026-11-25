@@ -73,7 +73,7 @@ const MIN_LEARNING_SPECIES = MIN_SPECIES;
 
 const OUTPUT = resolve(__dirname, '../../src/gift-catalog.generated.ts');
 const LEARNSETS_OUTPUT = resolve(__dirname, '../../src/gift-learnsets.generated.ts');
-const ROOT = resolve(__dirname, '../../../..');
+const ROOT = resolve(__dirname, '../../../../..');
 
 interface Catalog {
     species: Record<string, { dexNo: number; gender: Gender }>;

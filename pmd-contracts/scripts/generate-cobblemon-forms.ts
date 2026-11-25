@@ -495,7 +495,7 @@ function renderTs(
     };
     return [
         '// GENERATED FILE — DO NOT EDIT BY HAND.',
-        '// Regenerate: pnpm run generate:cobblemon-forms (from libs/pmd-contracts)',
+        '// Regenerate: pnpm run generate:cobblemon-forms (from libs/pmd-shared/pmd-contracts)',
         `// Source: ${meta.source.repository} ${meta.source.path} at ${meta.source.commit},`,
         '// vendored as data/pokemon-forms-inventory.json:',
         `// sha256: ${meta.source.sha256}`,

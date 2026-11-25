@@ -456,7 +456,7 @@ void it('requires an explicit verified PMD source and rejects the root repositor
     await assert.rejects(main([]), /Usage/);
     await assert.rejects(main(['--source', 'x', '--write']), /Usage/);
     await assert.rejects(
-        generateGiftCatalog(resolve(__dirname, '../../../..'), ''),
+        generateGiftCatalog(resolve(__dirname, '../../../../..'), ''),
         /canonical PMD repository/,
     );
 });

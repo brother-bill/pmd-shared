@@ -18,7 +18,7 @@ export { sameGeneratedCatalog, type GitReader };
 
 const REGISTRY = 'src/app/shared/config/item-registry.ts';
 const OUTPUT = resolve(__dirname, '../../src/rescue-gift-items.generated.ts');
-const ROOT = resolve(__dirname, '../../../..');
+const ROOT = resolve(__dirname, '../../../../..');
 
 function git(source: string, ...args: string[]): string {
     return readGit(source, args);

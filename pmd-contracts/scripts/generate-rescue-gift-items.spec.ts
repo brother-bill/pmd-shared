@@ -83,7 +83,7 @@ void it('requires an explicit verified PMD source and rejects the root repositor
     assert.throws(() => main([]), /Usage/);
     assert.throws(() => main(['--check']), /Usage/);
     assert.throws(
-        () => generateRescueGiftItems(resolve(__dirname, '../../../..')),
+        () => generateRescueGiftItems(resolve(__dirname, '../../../../..')),
         /canonical PMD repository/,
     );
 });

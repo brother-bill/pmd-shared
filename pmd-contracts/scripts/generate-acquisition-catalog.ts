@@ -49,7 +49,7 @@ const MIN_DUNGEONS = 100;
 const SUBSTITUTE_SPRITE_ID = '0000';
 
 const OUTPUT = resolve(__dirname, '../../src/acquisition-catalog.generated.ts');
-const ROOT = resolve(__dirname, '../../../..');
+const ROOT = resolve(__dirname, '../../../../..');
 
 interface PoolEntry {
     species: string;

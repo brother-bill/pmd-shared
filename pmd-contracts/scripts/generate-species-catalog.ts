@@ -22,7 +22,7 @@ const MIN_ENTRIES = 1100;
 const MAX_NAME = 40;
 
 const OUTPUT = resolve(__dirname, '../../src/species-catalog.generated.ts');
-const ROOT = resolve(__dirname, '../../../..');
+const ROOT = resolve(__dirname, '../../../../..');
 const PMD_ONLINE = 'apps/pmd-online';
 
 export interface CatalogEntry {
@@ -171,7 +171,7 @@ function render(pin: string, version: string, catalog: readonly CatalogEntry[]):
     const json = JSON.stringify;
     return [
         '// GENERATED FILE — DO NOT EDIT BY HAND.',
-        '// Regenerate: pnpm run generate:species-catalog (from libs/pmd-contracts)',
+        '// Regenerate: pnpm run generate:species-catalog (from libs/pmd-shared/pmd-contracts)',
         `// Source: ${PACKAGE} at the version and integrity the root lockfile pins for ${PMD_ONLINE}:`,
         `// ${PACKAGE}: ${pin}`,
         '// Every species and forme with national dex 1..1025. Edges (baseSpecies, prevo,',
