@@ -1,0 +1,9 @@
+# Dependencies and build output. Singularity mounts this repository as a
+# submodule and installs and builds in place, so these appear here.
+node_modules/
+dist/
+.turbo/
+.angular/
+coverage/
+storybook-static/
+*.tsbuildinfo
