@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: c282b105a85b97945125ebb270d4b81d9ec5d31b
+// Canonical PMD origin/main commit: be8aed79f3cfcbcf27edaa57a19a58ef4b82aa84
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,12 +7,12 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 3f358a9f9fe790f05aa92d9c82e409df0f7d6a40dc2510fd1fc51725da907136
+// src/app/shared/config/balance.config.ts: 53e51ff71838d5634180d663e315ff7240e5da8fcdb07bb865c51d13dc5468a2
 // src/app/shared/config/deposit-box.config.ts: 944bedb8602a8bbd0de5bfa5f22b6cc269777b13a71446bc716ed3b0416491d8
 // src/app/shared/config/dungeon-registry.ts: 14629625a2db7a2ceae43b22239793d6e5fe79c0193ed63ada2f476b88345edc
 // src/app/shared/config/flower-genetics.ts: f553e6a5dfe3b466877dbc84b6b4023f715332e333dcb2f8abfe2c6c8150ae66
-// src/app/shared/config/flower-species.config.ts: 9e74d663368acd77e4d0b1809378a141dc9e54ebb9d619f84caeba7115f3e1ac
-// src/app/shared/config/furniture-registry.ts: d620856ef7147470d44b87811249b012ac42cd1b1391e475d94ea897a13ae3f8
+// src/app/shared/config/flower-species.config.ts: 6da783eb634c3202614488a5ecc8f9a9054c74f68414ac9e2038d6915e58e740
+// src/app/shared/config/furniture-registry.ts: 4db91097dd799235aa3f1533e7ddd96c232bc9a4b15b165f91c7a9dd0e343fd1
 // src/app/shared/config/item-registry.ts: cc1c78fa68be0e10b138f815b4e0443b137552474a46745a5c0949afbde9fe43
 // src/app/shared/config/music-registry.ts: 66f94dd6f025afc2f7ac2fcb4e6dc54e47a9be378e321c1d63e150e52d50f9db
 // src/app/shared/config/sprite-coverage.ts: c92f6b2abc142dfb2f3847ee0c9da707f8e837cd85c9760c6a7b6a1a77b641a7
@@ -40,7 +40,7 @@ export interface GiftCatalog {
     readonly items: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = 'ed5d039c5211a78d8b1a12359fe95136c67559f53f539e38897ac6cc1c05841a';
+export const GIFT_CATALOG_VERSION = 'e9c8879b9912a4e521ac6be13cff991a9ba19b6f5cd519a4cf336a9a9ef36b97';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -49,7 +49,7 @@ export const GIFT_CATALOG_VERSION = 'ed5d039c5211a78d8b1a12359fe95136c67559f53f5
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: 'c282b105a85b97945125ebb270d4b81d9ec5d31b', committedAt: '2026-11-22T11:04:22.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: 'be8aed79f3cfcbcf27edaa57a19a58ef4b82aa84', committedAt: '2026-11-24T23:52:10.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -2132,6 +2132,16 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "box_nifty",
         "box_pretty",
         "box_shiny",
+        "brook_bath_mat",
+        "brook_bench",
+        "brook_frosted_window",
+        "brook_linen_cupboard",
+        "brook_sconce",
+        "brook_soap_dish",
+        "brook_stone_stool",
+        "brook_tub_screen",
+        "brook_wall_shelf",
+        "brook_water_heater",
         "bug_gummi",
         "bunk_bed",
         "cacnea_spike",
@@ -2354,6 +2364,20 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "hammer",
         "hammock",
         "heal_seed",
+        "hearth_chair",
+        "hearth_chimney_hood",
+        "hearth_counter_corner",
+        "hearth_counter_drawers",
+        "hearth_crock_set",
+        "hearth_cupboard",
+        "hearth_cutting_board",
+        "hearth_hanging_lamp",
+        "hearth_pot_rack",
+        "hearth_rag_rug",
+        "hearth_sink",
+        "hearth_spice_shelf",
+        "hearth_wall_cabinet",
+        "hearth_work_table",
         "hedge",
         "heracronite",
         "honey",
