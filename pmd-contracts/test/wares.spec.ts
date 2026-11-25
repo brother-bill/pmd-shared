@@ -63,39 +63,40 @@ const SET_POOL = WARES_CATALOG.filter(row => row.kind === 'furniture' && row.set
  * catalog), so it is re-recorded with the row's catalog: first before the
  * set slots (2026-11-24), then with Hearthside Kitchen's eight Wares rows
  * (2026-11-24), then with Brookstone Washroom's six (2026-11-24), then
- * with Chartroom Study's five (2026-11-24).
+ * with Chartroom Study's five (2026-11-24), then with Snug Burrow's five
+ * (2026-11-25).
  */
 const BEFORE_SET_SLOTS: Readonly<Record<string, readonly string[]>> = {
     '2026-11-24': [
-        'carpet_blossom:3',
-        'cottage_acorn_lamp:2',
-        'fairy_ring:3',
-        'pokeball_shelf:2',
-        'sign_crossroads:3',
+        'cafe_cup_stack:3',
+        'chart_captain_chair:2',
+        'extra_succulent:3',
+        'pokeball_cushion:2',
+        'pot:3',
         'stump_chair:3',
         'wall_mirror:2',
     ],
     '2027-03-15': [
-        'cafe_herb_pot:3',
-        'cottage_fern:1',
+        'cafe_bread_basket:3',
+        'chart_map_table:1',
+        'chest_open:3',
         'cottage_honey_pot:3',
-        'crystal_glow_shroom:3',
-        'extra_wardrobe_small:1',
-        'flowers_town_5:2',
-        'flowers_tropical_3:1',
-        'garden_sunflower:1',
-        'music_drum:2',
+        'extra_succulent:1',
+        'flowers_town_1:2',
+        'flowers_town_4:1',
+        'flowers_tropical_4:1',
+        'logs_small:2',
     ],
     '2027-07-04': [
-        'cottage_log_stool:1',
-        'cottage_mushroom_stool:1',
-        'crystal_lamp:1',
-        'extra_crates:1',
-        'extra_succulent:3',
-        'fence:1',
-        'stump_chair:2',
-        'tech_console:2',
-        'tech_speaker:3',
+        'cottage_fern:1',
+        'cottage_honey_pot:1',
+        'craft_barrel_of_wood:1',
+        'extra_armchair_leather:1',
+        'extra_rug_rolled:3',
+        'extra_teapot:1',
+        'stove:2',
+        'teaset:2',
+        'tech_radio:3',
     ],
 };
 

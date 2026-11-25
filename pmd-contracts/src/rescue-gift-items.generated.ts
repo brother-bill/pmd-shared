@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: be8aed79f3cfcbcf27edaa57a19a58ef4b82aa84
+// Canonical PMD origin/main commit: 7cce811d3a30908e6650e7cced62b704fe566947
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); only the currency pseudo-item is excluded.
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
@@ -8,7 +8,7 @@
 // src/app/shared/config/dungeon-registry.ts: 14629625a2db7a2ceae43b22239793d6e5fe79c0193ed63ada2f476b88345edc
 // src/app/shared/config/flower-genetics.ts: f553e6a5dfe3b466877dbc84b6b4023f715332e333dcb2f8abfe2c6c8150ae66
 // src/app/shared/config/flower-species.config.ts: 6da783eb634c3202614488a5ecc8f9a9054c74f68414ac9e2038d6915e58e740
-// src/app/shared/config/furniture-registry.ts: 4db91097dd799235aa3f1533e7ddd96c232bc9a4b15b165f91c7a9dd0e343fd1
+// src/app/shared/config/furniture-registry.ts: 0db70d912fac6cff9fa1fc4b5555a2c9a15b01c1849e834067504bd760c4ed28
 // src/app/shared/config/item-registry.ts: cc1c78fa68be0e10b138f815b4e0443b137552474a46745a5c0949afbde9fe43
 // src/app/shared/config/music-registry.ts: 66f94dd6f025afc2f7ac2fcb4e6dc54e47a9be378e321c1d63e150e52d50f9db
 // src/app/shared/config/swatch-registry.ts: d91fcc06d25b9354c05126f136fa09c9b2ff198d0615aad6d20e524e17b473c6
@@ -102,6 +102,16 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'brook_water_heater',
     'bug_gummi',
     'bunk_bed',
+    'burrow_bed_bench',
+    'burrow_bedside_clock',
+    'burrow_book_stack',
+    'burrow_chair',
+    'burrow_curtains',
+    'burrow_floor_cushion',
+    'burrow_headboard_shelf',
+    'burrow_nightstand',
+    'burrow_peg_rail',
+    'burrow_wall_sconce',
     'cacnea_spike',
     'cafe_bread_basket',
     'cafe_cake_stand',
@@ -123,6 +133,14 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'chair_wood',
     'charizardite_x',
     'charizardite_y',
+    'chart_bookcase_corner',
+    'chart_captain_chair',
+    'chart_compass_rug',
+    'chart_inkstand',
+    'chart_map_chest',
+    'chart_map_table',
+    'chart_ship_lantern',
+    'chart_spyglass',
     'cheri_berry',
     'chess_table',
     'chest',
