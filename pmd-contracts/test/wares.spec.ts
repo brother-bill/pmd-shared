@@ -64,39 +64,39 @@ const SET_POOL = WARES_CATALOG.filter(row => row.kind === 'furniture' && row.set
  * set slots (2026-11-24), then with Hearthside Kitchen's eight Wares rows
  * (2026-11-24), then with Brookstone Washroom's six (2026-11-24), then
  * with Chartroom Study's five (2026-11-24), then with Snug Burrow's five
- * (2026-11-25).
+ * (2026-11-25), then with Emberglow Parlor's five (2026-11-25).
  */
 const BEFORE_SET_SLOTS: Readonly<Record<string, readonly string[]>> = {
     '2026-11-24': [
         'cafe_cup_stack:3',
-        'chart_captain_chair:2',
-        'extra_succulent:3',
-        'pokeball_cushion:2',
-        'pot:3',
-        'stump_chair:3',
+        'chart_map_table:2',
+        'extra_rug_rolled:3',
+        'pokeball_clock:2',
+        'pokeball_stool:3',
+        'storage_box:3',
         'wall_mirror:2',
     ],
     '2027-03-15': [
-        'cafe_bread_basket:3',
-        'chart_map_table:1',
-        'chest_open:3',
-        'cottage_honey_pot:3',
-        'extra_succulent:1',
-        'flowers_town_1:2',
-        'flowers_town_4:1',
-        'flowers_tropical_4:1',
-        'logs_small:2',
+        'cafe_cake_stand:3',
+        'chart_ship_lantern:1',
+        'cottage_acorn_lamp:3',
+        'cottage_mushroom_stool:3',
+        'extra_rug_rolled:1',
+        'flowers_lavender_2:2',
+        'flowers_rose_2:1',
+        'flowers_tropical_1:1',
+        'logs_large:2',
     ],
     '2027-07-04': [
-        'cottage_fern:1',
         'cottage_honey_pot:1',
-        'craft_barrel_of_wood:1',
-        'extra_armchair_leather:1',
-        'extra_rug_rolled:3',
-        'extra_teapot:1',
-        'stove:2',
-        'teaset:2',
-        'tech_radio:3',
+        'cottage_log_stool:1',
+        'crystal_glow_shroom:1',
+        'ember_side_table:1',
+        'extra_grandfather_clock:3',
+        'extra_side_table_lamp:1',
+        'storage_box:2',
+        'table:2',
+        'tech_pc:3',
     ],
 };
 

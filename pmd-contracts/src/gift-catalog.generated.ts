@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 7cce811d3a30908e6650e7cced62b704fe566947
+// Canonical PMD origin/main commit: acbd797511dc2bcf10dd160ce34c46b87a4d8d8e
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -12,7 +12,7 @@
 // src/app/shared/config/dungeon-registry.ts: 14629625a2db7a2ceae43b22239793d6e5fe79c0193ed63ada2f476b88345edc
 // src/app/shared/config/flower-genetics.ts: f553e6a5dfe3b466877dbc84b6b4023f715332e333dcb2f8abfe2c6c8150ae66
 // src/app/shared/config/flower-species.config.ts: 6da783eb634c3202614488a5ecc8f9a9054c74f68414ac9e2038d6915e58e740
-// src/app/shared/config/furniture-registry.ts: 0db70d912fac6cff9fa1fc4b5555a2c9a15b01c1849e834067504bd760c4ed28
+// src/app/shared/config/furniture-registry.ts: c397382023a8b350eb3be55fa19c2bca9a8f03559d34b874c60e31d11292c70d
 // src/app/shared/config/item-registry.ts: cc1c78fa68be0e10b138f815b4e0443b137552474a46745a5c0949afbde9fe43
 // src/app/shared/config/music-registry.ts: 66f94dd6f025afc2f7ac2fcb4e6dc54e47a9be378e321c1d63e150e52d50f9db
 // src/app/shared/config/sprite-coverage.ts: c92f6b2abc142dfb2f3847ee0c9da707f8e837cd85c9760c6a7b6a1a77b641a7
@@ -40,7 +40,7 @@ export interface GiftCatalog {
     readonly items: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = '3278bbf6fdd6fb7283c62933919fe08b151ed9660cb1c2902e7713e017873979';
+export const GIFT_CATALOG_VERSION = 'd84201b3b1278c5a23b221e83f773a1d204ac8886c7b44a797474adbdd943c41';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -49,7 +49,7 @@ export const GIFT_CATALOG_VERSION = '3278bbf6fdd6fb7283c62933919fe08b151ed9660cb
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: '7cce811d3a30908e6650e7cced62b704fe566947', committedAt: '2026-11-25T00:31:57.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: 'acbd797511dc2bcf10dd160ce34c46b87a4d8d8e', committedAt: '2026-11-25T02:45:48.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -2247,6 +2247,15 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "electric_gummi",
         "electrizer",
         "elixir",
+        "ember_chimney_breast",
+        "ember_drapes",
+        "ember_floor_cushion",
+        "ember_floor_lamp",
+        "ember_log_hoop",
+        "ember_photo_frames",
+        "ember_piano_bench",
+        "ember_sconce",
+        "ember_side_table",
         "escape_orb",
         "expedition_map_wall",
         "explorer_bag",
