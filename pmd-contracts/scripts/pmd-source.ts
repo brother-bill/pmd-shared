@@ -340,9 +340,47 @@ export function sameCatalogContent(recorded: string, current: string): boolean {
     return content(recorded) === content(current);
 }
 
-/** The species data `pmd-generations.ts` wraps; resolved only at the version the root lockfile pins. */
+/** The species data `pmd-generations.ts` wraps; resolved only at the version pmd-online's lockfile pins. */
 export const PINNED_PACKAGES: readonly string[] = ['@pkmn/data', '@pkmn/dex'];
-const PMD_IMPORTER = 'apps/pmd-online';
+
+/**
+ * pmd-online's own install root (its lockfile's `.` importer), since it left
+ * singularity's workspace on 2026-11-25 (ticket 4804).
+ */
+export const OWN_IMPORTER = '.';
+/**
+ * Before that, singularity's root lockfile pinned pmd-online's dependencies
+ * under this importer: read only for a pmd-online commit with no lockfile.
+ */
+export const ROOT_IMPORTER = 'apps/pmd-online';
+const LOCKFILE = 'pnpm-lock.yaml';
+
+/** A committed lockfile and the importer that holds pmd-online's dependencies in it. */
+export interface PmdLockfile {
+    readonly text: string;
+    readonly importer: string;
+}
+
+/**
+ * The lockfile that pins pmd-online's dependencies at `commit`: pmd-online's
+ * own committed `pnpm-lock.yaml` (importer `.`), or, for a commit from before
+ * it had one, the root lockfile `rootLockfile` returns (importer
+ * `apps/pmd-online`), read only then. A committed file either way, never a
+ * working tree.
+ */
+export function pmdLockfile(
+    source: string,
+    commit: string,
+    read: GitReader,
+    rootLockfile: () => string,
+): PmdLockfile {
+    const listed = read(source, ['ls-tree', '--name-only', commit, '--', LOCKFILE]);
+    if (listed === LOCKFILE) {
+        return { text: read(source, ['show', `${commit}:${LOCKFILE}`]), importer: OWN_IMPORTER };
+    }
+    if (listed) throw new Error(`Unexpected ${LOCKFILE} listing at ${commit}: ${listed}`);
+    return { text: rootLockfile(), importer: ROOT_IMPORTER };
+}
 
 export interface PinnedPackage {
     /** `<version> <lockfile integrity>`, recorded and hashed like an input file. */
@@ -352,16 +390,25 @@ export interface PinnedPackage {
 export type PackageLoader = (name: string) => PinnedPackage;
 
 /**
- * The version and integrity the root lockfile pins for one of pmd-online's
- * dependencies. A plain-text read: the lockfile layout is pnpm's v9 format.
+ * The version and integrity a lockfile pins for one of pmd-online's
+ * dependencies, under `lockfile.importer`. A plain-text read: the lockfile
+ * layout is pnpm's v9 format.
  */
 export function lockedPackage(
-    lockfile: string,
+    lockfile: PmdLockfile,
     name: string,
 ): { version: string; integrity: string } {
-    const lines = lockfile.split('\n');
-    const importer = lines.indexOf(`  ${PMD_IMPORTER}:`);
-    if (importer < 0) throw new Error(`Lockfile has no ${PMD_IMPORTER} importer`);
+    const { importer: key } = lockfile;
+    const lines = lockfile.text.split('\n');
+    const importers = lines.indexOf('importers:');
+    let importer = -1;
+    for (let i = importers + 1; importers >= 0 && i < lines.length && !/^\S/.test(lines[i]); i++) {
+        if (lines[i] === `  ${key}:`) {
+            importer = i;
+            break;
+        }
+    }
+    if (importer < 0) throw new Error(`Lockfile has no ${key} importer`);
     let version: string | undefined;
     for (let i = importer + 1; i < lines.length && !/^ {0,2}\S/.test(lines[i]); i++) {
         if (lines[i] !== `      '${name}':`) continue;
@@ -372,7 +419,7 @@ export function lockedPackage(
         version = pinned[1];
         break;
     }
-    if (!version) throw new Error(`${PMD_IMPORTER} does not pin ${name}`);
+    if (!version) throw new Error(`Lockfile importer ${key} does not pin ${name}`);
     const at = lines.indexOf(`  '${name}@${version}':`);
     const integrity = /^ {4}resolution: \{integrity: (sha512-[A-Za-z0-9+/]+={0,2})\}$/.exec(
         lines[at + 1] ?? '',
@@ -382,7 +429,7 @@ export function lockedPackage(
 }
 
 /** The PMD checkout's installed packages, refused unless each is the locked version. */
-export function installedPackages(source: string, lockfile: string): PackageLoader {
+export function installedPackages(source: string, lockfile: PmdLockfile): PackageLoader {
     const requireFromSource = createRequire(join(source, 'package.json'));
     return name => {
         if (!PINNED_PACKAGES.includes(name)) throw new Error(`Unsupported import: ${name}`);

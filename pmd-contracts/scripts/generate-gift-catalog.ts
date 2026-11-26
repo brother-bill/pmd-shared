@@ -9,6 +9,7 @@ import {
     generatedMatches,
     genderOf,
     installedPackages,
+    pmdLockfile,
     parseGeneratorArgs,
     PINNED_PACKAGES,
     readGit,
@@ -114,10 +115,14 @@ interface Generation {
     learnsets: { all(species: DexSpecies): AsyncIterable<DexLearnset> };
 }
 
-/** Read only committed canonical inputs, never a working-tree catalog. */
+/**
+ * Read only committed canonical inputs, never a working-tree catalog. The
+ * species data is pinned by pmd-online's lockfile at the same commit
+ * (`pmdLockfile`); `rootLockfile` is read only for a commit that has none.
+ */
 export async function generateGiftCatalog(
     sourceArgument: string,
-    lockfile: string,
+    rootLockfile: () => string,
     read: GitReader = readGit,
     packages?: PackageLoader,
     pick: SourceCommit = {},
@@ -126,7 +131,7 @@ export async function generateGiftCatalog(
     return evaluateCatalog(
         commit,
         path => showCommitted(source, commit, path),
-        packages ?? installedPackages(source, lockfile),
+        packages ?? installedPackages(source, pmdLockfile(source, commit, read, rootLockfile)),
         committedAt(source, commit, read),
     );
 }
@@ -487,9 +492,10 @@ export async function main(args: string[]): Promise<void> {
     // The compiled script lives in .test-dist/scripts; output is always this root lib.
     if (readGit(ROOT, ['rev-parse', '--show-toplevel']) !== ROOT)
         throw new Error('Run from the root repository');
-    // The committed root lockfile, never a working-tree edit, pins the species data.
-    const lockfile = readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
-    const output = await generateGiftCatalog(source, lockfile, readGit, undefined, {
+    // pmd-online's committed lockfile pins the species data; singularity's
+    // committed root lockfile only for a pmd-online commit without one.
+    const rootLockfile = () => readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
+    const output = await generateGiftCatalog(source, rootLockfile, readGit, undefined, {
         at,
         candidate,
     });

@@ -1,17 +1,30 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { canonical, compare, installedPackages, readGit, type PackageLoader } from './pmd-source';
+import { resolve } from 'node:path';
+import {
+    canonical,
+    compare,
+    installedPackages,
+    parseGeneratorArgs,
+    pmdLockfile,
+    readGit,
+    sameCatalogContent,
+    verifyCanonicalSource,
+    type GitReader,
+    type PackageLoader,
+    type SourceCommit,
+} from './pmd-source';
 
 /**
  * Species catalogue for travelling Pokémon (`src/travel.ts`): every species
  * and forme with a national dex number from 1 to 1025, as `@pkmn/dex` names
  * it, with the prevo/evos edges forward evolution is checked along.
  *
- * Unlike the gift and acquisition catalogues it reads no PMD source, only the
- * pinned package, so there is no canonical-checkout verification: the root
- * lockfile's pin for apps/pmd-online (version and integrity) is the whole
- * input, and the version hashes it with the catalogue.
+ * Unlike the gift and acquisition catalogues it reads no PMD source file, only
+ * the pinned package: the pin (version and integrity) in pmd-online's own
+ * committed lockfile, at the verified canonical commit, is the whole input,
+ * and the version hashes it with the catalogue. The commit itself is not
+ * recorded: two commits pinning the same package generate the same file.
  */
 
 const PACKAGE = '@pkmn/dex';
@@ -23,7 +36,6 @@ const MAX_NAME = 40;
 
 const OUTPUT = resolve(__dirname, '../../src/species-catalog.generated.ts');
 const ROOT = resolve(__dirname, '../../../../..');
-const PMD_ONLINE = 'apps/pmd-online';
 
 export interface CatalogEntry {
     id: string;
@@ -171,8 +183,8 @@ function render(pin: string, version: string, catalog: readonly CatalogEntry[]):
     const json = JSON.stringify;
     return [
         '// GENERATED FILE — DO NOT EDIT BY HAND.',
-        '// Regenerate: pnpm run generate:species-catalog (from libs/pmd-shared/pmd-contracts)',
-        `// Source: ${PACKAGE} at the version and integrity the root lockfile pins for ${PMD_ONLINE}:`,
+        '// Regenerate: pnpm run generate:species-catalog --source <canonical-pmd-checkout>',
+        `// Source: ${PACKAGE} at the version and integrity pmd-online's lockfile pins:`,
         `// ${PACKAGE}: ${pin}`,
         '// Every species and forme with national dex 1..1025. Edges (baseSpecies, prevo,',
         '// evos) are showdown ids. The version hashes the pin and the catalogue.',
@@ -213,17 +225,42 @@ function render(pin: string, version: string, catalog: readonly CatalogEntry[]):
     ].join('\n');
 }
 
+/**
+ * The catalogue from the canonical PMD checkout's installed package, refused
+ * unless it is the version pmd-online's lockfile pins at the verified commit
+ * (`pmdLockfile`; `rootLockfile` is read only for a commit that has none).
+ */
+export function generateSpeciesCatalog(
+    sourceArgument: string,
+    rootLockfile: () => string,
+    read: GitReader = readGit,
+    packages?: PackageLoader,
+    pick: SourceCommit = {},
+): string {
+    const { source, commit } = verifyCanonicalSource(sourceArgument, read, pick);
+    return evaluateSpeciesCatalog(
+        packages ?? installedPackages(source, pmdLockfile(source, commit, read, rootLockfile)),
+    );
+}
+
 export function main(args: string[]): void {
-    if (args.some(arg => arg !== '--check')) throw new Error('Usage: [--check]');
+    const { source, at, candidate, check, contentOnly } = parseGeneratorArgs(args);
     // The compiled script lives in .test-dist/scripts; output is always this root lib.
     if (readGit(ROOT, ['rev-parse', '--show-toplevel']) !== ROOT)
         throw new Error('Run from the root repository');
-    // The committed root lockfile, never a working-tree edit, pins the species data.
-    const lockfile = readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
-    const output = evaluateSpeciesCatalog(installedPackages(join(ROOT, PMD_ONLINE), lockfile));
-    if (args.includes('--check')) {
-        if (readFileSync(OUTPUT, 'utf8') !== output) throw new Error('Species catalog is stale');
-    } else {
+    // pmd-online's committed lockfile pins the species data; singularity's
+    // committed root lockfile only for a pmd-online commit without one.
+    const rootLockfile = () => readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
+    const output = generateSpeciesCatalog(source, rootLockfile, readGit, undefined, {
+        at,
+        candidate,
+    });
+    // No commit is recorded, so the strict check is byte for byte.
+    const matches = (recorded: string): boolean =>
+        contentOnly ? sameCatalogContent(recorded, output) : recorded === output;
+    if (check) {
+        if (!matches(readFileSync(OUTPUT, 'utf8'))) throw new Error('Species catalog is stale');
+    } else if (!contentOnly || !matches(readFileSync(OUTPUT, 'utf8'))) {
         writeFileSync(OUTPUT, output);
     }
 }
