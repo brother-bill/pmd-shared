@@ -9,9 +9,10 @@ import {
     generateAcquisitionCatalog,
     lockedPackage,
     main,
+    pmdLockfile,
     type PackageLoader,
 } from './generate-acquisition-catalog';
-import { sameGeneratedCatalog, type GitReader } from './pmd-source';
+import { sameCatalogContent, sameGeneratedCatalog, type GitReader } from './pmd-source';
 
 const registryPath = 'src/app/shared/config/dungeon-registry.ts';
 const tablesPath = 'src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts';
@@ -225,49 +226,115 @@ void it('refuses truncated, missing or invalid input instead of a partial catalo
     );
 });
 
-void it('reads pmd-online pins from the root lockfile and refuses an unpinned or malformed one', () => {
-    const lockfile = [
-        "lockfileVersion: '9.0'",
-        '',
-        'importers:',
-        '',
-        '  apps/other:',
-        '    dependencies:',
-        "      '@pkmn/dex':",
-        '        specifier: ^0.9.0',
-        '        version: 0.9.0',
-        '',
-        '  apps/pmd-online:',
-        '    dependencies:',
-        "      '@pkmn/dex':",
-        '        specifier: ^0.10.6',
-        '        version: 0.10.10',
-        '',
-        'packages:',
-        '',
-        "  '@pkmn/dex@0.9.0':",
-        '    resolution: {integrity: sha512-old==}',
-        '',
-        "  '@pkmn/dex@0.10.10':",
-        '    resolution: {integrity: sha512-Hlw+HH/a8A==}',
-        '',
-    ].join('\n');
-    assert.deepEqual(lockedPackage(lockfile, '@pkmn/dex'), {
-        version: '0.10.10',
-        integrity: 'sha512-Hlw+HH/a8A==',
-    });
-    assert.throws(() => lockedPackage(lockfile, '@pkmn/data'), /does not pin @pkmn\/data/);
+/** pmd-online's own lockfile: its install root is the `.` importer. */
+const ownLockfile = [
+    "lockfileVersion: '9.0'",
+    '',
+    'importers:',
+    '',
+    '  .:',
+    '    dependencies:',
+    "      '@pkmn/dex':",
+    '        specifier: ^0.10.6',
+    '        version: 0.10.10',
+    '',
+    '  libs/kit/http-contract:',
+    '    dependencies:',
+    "      '@pkmn/data':",
+    '        specifier: ^0.9.0',
+    '        version: 0.9.0',
+    '',
+    'packages:',
+    '',
+    "  '@pkmn/data@0.9.0':",
+    '    resolution: {integrity: sha512-old==}',
+    '',
+    "  '@pkmn/dex@0.10.10':",
+    '    resolution: {integrity: sha512-Hlw+HH/a8A==}',
+    '',
+].join('\n');
+
+/** singularity's root lockfile before 2026-11-25, pmd-online one importer among others. */
+const rootLockfile = [
+    "lockfileVersion: '9.0'",
+    '',
+    'importers:',
+    '',
+    '  .:',
+    '    devDependencies:',
+    "      '@pkmn/dex':",
+    '        specifier: ^0.9.0',
+    '        version: 0.9.0',
+    '',
+    '  apps/other:',
+    '    dependencies:',
+    "      '@pkmn/dex':",
+    '        specifier: ^0.9.0',
+    '        version: 0.9.0',
+    '',
+    '  apps/pmd-online:',
+    '    dependencies:',
+    "      '@pkmn/dex':",
+    '        specifier: ^0.10.6',
+    '        version: 0.10.10',
+    '',
+    'packages:',
+    '',
+    "  '@pkmn/dex@0.9.0':",
+    '    resolution: {integrity: sha512-old==}',
+    '',
+    "  '@pkmn/dex@0.10.10':",
+    '    resolution: {integrity: sha512-Hlw+HH/a8A==}',
+    '',
+].join('\n');
+
+const own = (text: string) => ({ text, importer: '.' });
+const root = (text: string) => ({ text, importer: 'apps/pmd-online' });
+const dex = { version: '0.10.10', integrity: 'sha512-Hlw+HH/a8A==' };
+
+void it("reads pmd-online pins from its own lockfile's `.` importer, not another importer's", () => {
+    assert.deepEqual(lockedPackage(own(ownLockfile), '@pkmn/dex'), dex);
+    // @pkmn/data is pinned only by a nested library, never pmd-online's own pin.
     assert.throws(
-        () => lockedPackage(lockfile.replace('  apps/pmd-online:', '  apps/pmd:'), '@pkmn/dex'),
+        () => lockedPackage(own(ownLockfile), '@pkmn/data'),
+        /importer \. does not pin @pkmn\/data/,
+    );
+    assert.throws(
+        () => lockedPackage(root(ownLockfile), '@pkmn/dex'),
+        /Lockfile has no apps\/pmd-online importer/,
+    );
+    // An importer key outside `importers:` is not an importer.
+    assert.throws(
+        () => lockedPackage(own(ownLockfile.replace('importers:', 'other:')), '@pkmn/dex'),
+        /Lockfile has no \. importer/,
+    );
+});
+
+void it("reads a root lockfile's apps/pmd-online importer and refuses an unpinned or malformed one", () => {
+    assert.deepEqual(lockedPackage(root(rootLockfile), '@pkmn/dex'), dex);
+    assert.throws(
+        () => lockedPackage(root(rootLockfile), '@pkmn/data'),
+        /does not pin @pkmn\/data/,
+    );
+    assert.throws(
+        () =>
+            lockedPackage(
+                root(rootLockfile.replace('  apps/pmd-online:', '  apps/pmd:')),
+                '@pkmn/dex',
+            ),
         /no apps\/pmd-online importer/,
     );
     assert.throws(
-        () => lockedPackage(lockfile.replace('sha512-Hlw+HH/a8A==', 'sha1-x'), '@pkmn/dex'),
+        () =>
+            lockedPackage(root(rootLockfile.replace('sha512-Hlw+HH/a8A==', 'sha1-x')), '@pkmn/dex'),
         /no integrity/,
     );
     assert.throws(
         () =>
-            lockedPackage(lockfile.replace('version: 0.10.10', 'version: link:../x'), '@pkmn/dex'),
+            lockedPackage(
+                root(rootLockfile.replace('version: 0.10.10', 'version: link:../x')),
+                '@pkmn/dex',
+            ),
         /Malformed lockfile pin/,
     );
 });
@@ -276,7 +343,7 @@ void it('requires an explicit verified PMD source and rejects the root repositor
     assert.throws(() => main([]), /Usage/);
     assert.throws(() => main(['--source', 'x', '--write']), /Usage/);
     assert.throws(
-        () => generateAcquisitionCatalog(resolve(__dirname, '../../../../..'), ''),
+        () => generateAcquisitionCatalog(resolve(__dirname, '../../../../..'), () => ''),
         /canonical PMD repository/,
     );
 });
@@ -318,12 +385,13 @@ function gitFixture() {
             stdio: ['ignore', 'pipe', 'pipe'],
         }).trim();
     };
-    const generateFrom = () => generateAcquisitionCatalog(source, '', read, packagesFor());
+    const generateFrom = () => generateAcquisitionCatalog(source, () => '', read, packagesFor());
     return {
         source,
         first,
         commit,
         command,
+        read,
         generateFrom,
         dispose: () => rmSync(root, { recursive: true, force: true }),
     };
@@ -369,6 +437,123 @@ void it('reads inputs at the origin/main commit, not the working tree, and detec
         assert.equal(sameGeneratedCatalog(recorded, current), false);
         assert.notEqual(versionOf(current), versionOf(recorded));
         assert.match(current, /rareCoatChance: 0\.001953125,/);
+    } finally {
+        f.dispose();
+    }
+});
+
+void it("reads pmd-online's lockfile committed at the generated commit, a root lockfile only before it had one", () => {
+    const f = gitFixture();
+    try {
+        let rootReads = 0;
+        const fallback = () => {
+            rootReads++;
+            return rootLockfile;
+        };
+        // A commit without a lockfile of its own: the root lockfile, read only then.
+        assert.deepEqual(pmdLockfile(f.source, f.first, f.read, fallback), root(rootLockfile));
+        assert.equal(rootReads, 1);
+        // A working-tree lockfile is not committed and is never read.
+        writeFileSync(join(f.source, 'pnpm-lock.yaml'), ownLockfile);
+        assert.deepEqual(pmdLockfile(f.source, f.first, f.read, fallback), root(rootLockfile));
+        assert.equal(rootReads, 2);
+        const locked = f.commit('own install root');
+        const read = pmdLockfile(f.source, locked, f.read, fallback);
+        assert.deepEqual(read, own(ownLockfile.trim()));
+        assert.equal(rootReads, 2, 'a commit with its own lockfile never reads the root one');
+        assert.deepEqual(lockedPackage(read, '@pkmn/dex'), dex);
+        // Each commit is read at its own state: the earlier commit still has none.
+        assert.deepEqual(pmdLockfile(f.source, f.first, f.read, fallback), root(rootLockfile));
+        // A nested pnpm-lock.yaml is not pmd-online's.
+        f.command(f.source, 'rm', '-q', 'pnpm-lock.yaml');
+        mkdirSync(join(f.source, 'nested'), { recursive: true });
+        writeFileSync(join(f.source, 'nested/pnpm-lock.yaml'), ownLockfile);
+        const nested = f.commit('lockfile moved');
+        assert.deepEqual(pmdLockfile(f.source, nested, f.read, fallback), root(rootLockfile));
+    } finally {
+        f.dispose();
+    }
+});
+
+/** A lockfile pinning both species packages for `importer`, each with its own integrity. */
+function pinningLockfile(importer: string, dexVersion: string, tag: string): string {
+    return [
+        "lockfileVersion: '9.0'",
+        '',
+        'importers:',
+        '',
+        `  ${importer}:`,
+        '    dependencies:',
+        "      '@pkmn/data':",
+        '        specifier: ^0.10.6',
+        '        version: 0.10.10',
+        "      '@pkmn/dex':",
+        '        specifier: ^0.10.6',
+        `        version: ${dexVersion}`,
+        '',
+        'packages:',
+        '',
+        "  '@pkmn/data@0.10.10':",
+        `    resolution: {integrity: sha512-${tag}data==}`,
+        '',
+        `  '@pkmn/dex@${dexVersion}':`,
+        `    resolution: {integrity: sha512-${tag}dex==}`,
+        '',
+    ].join('\n');
+}
+
+void it('pins the installed species data by the lockfile committed at the generated commit, in either layout', () => {
+    const f = gitFixture();
+    try {
+        // The checkout's installed packages, as pmd-online's own install puts them.
+        writeFileSync(join(f.source, '.gitignore'), 'node_modules/\n');
+        const install = (name: string, body: string): void => {
+            const dir = join(f.source, 'node_modules/@pkmn', name);
+            mkdirSync(dir, { recursive: true });
+            writeFileSync(
+                join(dir, 'package.json'),
+                JSON.stringify({ name: `@pkmn/${name}`, version: '0.10.10', main: 'index.js' }),
+            );
+            writeFileSync(join(dir, 'index.js'), body);
+        };
+        install('dex', `exports.Dex = { species: ${JSON.stringify(species)} };`);
+        install(
+            'data',
+            `exports.Generations = class {
+                constructor(dex) { this.dex = dex; }
+                get() {
+                    const all = this.dex.species;
+                    return { species: { get: name => (Object.hasOwn(all, name) ? all[name] : undefined) } };
+                }
+            };`,
+        );
+        f.commit('ignore installed packages');
+        const generate = (rootLockfile: () => string): string =>
+            generateAcquisitionCatalog(f.source, rootLockfile, f.read);
+
+        // No lockfile of its own yet: the root lockfile's apps/pmd-online importer.
+        const before = generate(() => pinningLockfile('apps/pmd-online', '0.10.10', 'root'));
+        assert.match(before, /^\/\/ @pkmn\/dex: 0\.10\.10 sha512-rootdex==$/m);
+        assert.match(before, /^\/\/ @pkmn\/data: 0\.10\.10 sha512-rootdata==$/m);
+
+        writeFileSync(join(f.source, 'pnpm-lock.yaml'), pinningLockfile('.', '0.10.10', 'own'));
+        f.commit('own install root');
+        const after = generate(() => {
+            throw new Error('the root lockfile was read');
+        });
+        assert.match(after, /^\/\/ @pkmn\/dex: 0\.10\.10 sha512-owndex==$/m);
+        assert.match(after, /^\/\/ @pkmn\/data: 0\.10\.10 sha512-owndata==$/m);
+        // The pins moved the version, not what the catalogue lists.
+        assert.notEqual(versionOf(after), versionOf(before));
+        assert.equal(sameCatalogContent(before, after), true);
+
+        // The committed pin, not the working tree's, decides; an install it does not match is refused.
+        writeFileSync(join(f.source, 'pnpm-lock.yaml'), pinningLockfile('.', '0.10.11', 'own'));
+        f.commit('dex bump not installed');
+        assert.throws(
+            () => generate(() => ''),
+            /Installed @pkmn\/dex@0\.10\.10 is not the locked 0\.10\.11; run pnpm install/,
+        );
     } finally {
         f.dispose();
     }

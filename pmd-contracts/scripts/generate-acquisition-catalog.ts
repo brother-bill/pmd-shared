@@ -8,6 +8,7 @@ import {
     generatedMatches,
     genderOf,
     installedPackages,
+    pmdLockfile,
     parseGeneratorArgs,
     PINNED_PACKAGES,
     readGit,
@@ -24,9 +25,11 @@ import {
 export {
     installedPackages,
     lockedPackage,
+    pmdLockfile,
     PINNED_PACKAGES,
     type PackageLoader,
     type PinnedPackage,
+    type PmdLockfile,
 } from './pmd-source';
 
 /**
@@ -61,10 +64,14 @@ interface Catalog {
     species: Record<string, { dexNo: number; gender: Gender }>;
 }
 
-/** Read only committed canonical inputs, never a working-tree catalog. */
+/**
+ * Read only committed canonical inputs, never a working-tree catalog. The
+ * species data is pinned by pmd-online's lockfile at the same commit
+ * (`pmdLockfile`); `rootLockfile` is read only for a commit that has none.
+ */
 export function generateAcquisitionCatalog(
     sourceArgument: string,
-    lockfile: string,
+    rootLockfile: () => string,
     read: GitReader = readGit,
     packages?: PackageLoader,
     pick: SourceCommit = {},
@@ -73,7 +80,7 @@ export function generateAcquisitionCatalog(
     return evaluateCatalog(
         commit,
         path => showCommitted(source, commit, path),
-        packages ?? installedPackages(source, lockfile),
+        packages ?? installedPackages(source, pmdLockfile(source, commit, read, rootLockfile)),
     );
 }
 
@@ -329,9 +336,10 @@ export function main(args: string[]): void {
     // The compiled script lives in .test-dist/scripts; output is always this root lib.
     if (readGit(ROOT, ['rev-parse', '--show-toplevel']) !== ROOT)
         throw new Error('Run from the root repository');
-    // The committed root lockfile, never a working-tree edit, pins the species data.
-    const lockfile = readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
-    const output = generateAcquisitionCatalog(source, lockfile, readGit, undefined, {
+    // pmd-online's committed lockfile pins the species data; singularity's
+    // committed root lockfile only for a pmd-online commit without one.
+    const rootLockfile = () => readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
+    const output = generateAcquisitionCatalog(source, rootLockfile, readGit, undefined, {
         at,
         candidate,
     });

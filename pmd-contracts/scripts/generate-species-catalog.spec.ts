@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { lockedPackage, type PackageLoader } from './pmd-source';
-import { evaluateSpeciesCatalog, main, toId } from './generate-species-catalog';
+import { resolve } from 'node:path';
+import {
+    evaluateSpeciesCatalog,
+    generateSpeciesCatalog,
+    main,
+    toId,
+} from './generate-species-catalog';
 
 interface FixtureSpecies {
     exists?: boolean;
@@ -149,11 +155,11 @@ void it('folds names to the dex id, diacritics included', () => {
     assert.equal(toId('Zygarde-10%'), 'zygarde10');
 });
 
-void it('reads the version the root lockfile pins for apps/pmd-online', () => {
-    const lockfile = [
+const lockfileFor = (importer: string): string =>
+    [
         'importers:',
         '',
-        '  apps/pmd-online:',
+        `  ${importer}:`,
         '    dependencies:',
         "      '@pkmn/dex':",
         '        specifier: ^0.10.6',
@@ -165,12 +171,30 @@ void it('reads the version the root lockfile pins for apps/pmd-online', () => {
         '    resolution: {integrity: sha512-abc+/=}',
         '',
     ].join('\n');
-    assert.deepEqual(lockedPackage(lockfile, '@pkmn/dex'), {
-        version: '0.10.10',
-        integrity: 'sha512-abc+/=',
-    });
+
+void it("reads the version pmd-online's own lockfile pins, or a root lockfile's apps/pmd-online importer", () => {
+    const pinned = { version: '0.10.10', integrity: 'sha512-abc+/=' };
+    assert.deepEqual(lockedPackage({ text: lockfileFor('.'), importer: '.' }, '@pkmn/dex'), pinned);
+    assert.deepEqual(
+        lockedPackage(
+            { text: lockfileFor('apps/pmd-online'), importer: 'apps/pmd-online' },
+            '@pkmn/dex',
+        ),
+        pinned,
+    );
+    // The layout decides the importer: a root lockfile has no `.` pin of pmd-online's.
+    assert.throws(
+        () => lockedPackage({ text: lockfileFor('apps/pmd-online'), importer: '.' }, '@pkmn/dex'),
+        /Lockfile has no \. importer/,
+    );
 });
 
-void it('takes no argument but --check', () => {
-    assert.throws(() => main(['--source', 'x']), /Usage/);
+void it('requires an explicit verified PMD source, like the other catalogues', () => {
+    assert.throws(() => main([]), /Usage/);
+    assert.throws(() => main(['--check']), /Usage/);
+    assert.throws(() => main(['--source', 'x', '--write']), /Usage/);
+    assert.throws(
+        () => generateSpeciesCatalog(resolve(__dirname, '../../../../..'), () => ''),
+        /canonical PMD repository/,
+    );
 });
