@@ -158,3 +158,61 @@ export function raidForWeekKey(weekKey: string): RaidWeek | null {
     if (!parsed) return null;
     return RAID_SCHEDULE[rotationIndex(parsed.year, parsed.week)];
 }
+
+// ── overrides and week arithmetic (#4967) ──────────────────────────────────
+//
+// Additive only: nothing below changes `RAID_SCHEDULE` or the rotation.
+
+/**
+ * Every registry dungeon the schedule dresses a raid in, once each, in
+ * schedule order: the dungeons an override may name.
+ */
+export const RAID_SOURCE_DUNGEON_IDS: readonly [string, ...string[]] = (() => {
+    const ids = [...new Set(RAID_SCHEDULE.map(week => week.sourceDungeonId))];
+    if (ids.length === 0) throw new Error('raid-gen: RAID_SCHEDULE is empty');
+    return Object.freeze(ids) as unknown as readonly [string, ...string[]];
+})();
+
+/**
+ * A stored override for one week: any boss, but a dungeon the schedule
+ * already uses, so the raid still wears a tileset the client has.
+ */
+export const RaidOverrideWeekSchema = RaidWeekSchema.extend({
+    sourceDungeonId: z.enum(RAID_SOURCE_DUNGEON_IDS),
+});
+export type RaidOverrideWeek = z.infer<typeof RaidOverrideWeekSchema>;
+
+/** UTC midnight of the Monday that starts ISO week 1 of `year`. */
+function isoWeekOneMonday(year: number): number {
+    // Jan 4th is always in week 1.
+    const jan4 = Date.UTC(year, 0, 4);
+    const dayIndex = (new Date(jan4).getUTCDay() + 6) % 7; // Monday = 0
+    return jan4 - dayIndex * MS_PER_DAY;
+}
+
+/**
+ * The week `n` weeks after `weekKey` (before it, for a negative `n`), in ISO
+ * weeks: `2026-W53` + 1 is `2027-W01`, `2025-W52` + 1 is `2026-W01`. Null
+ * when `weekKey` is malformed or names a week its year lacks (`2025-W53`).
+ * Throws on an `n` that is not a safe integer.
+ */
+export function addRaidWeeks(weekKey: string, n: number): string | null {
+    if (!Number.isSafeInteger(n)) throw new RangeError(`addRaidWeeks: ${n} is not a whole number of weeks`);
+    const parsed = parseRaidWeekKey(weekKey);
+    if (!parsed) return null;
+    const monday = isoWeekOneMonday(parsed.year) + (parsed.week - 1) * 7 * MS_PER_DAY;
+    // A week past the year's last lands in the next year's week 1.
+    if (monday >= isoWeekOneMonday(parsed.year + 1)) return null;
+    return isoWeekKey(new Date(monday + n * 7 * MS_PER_DAY));
+}
+
+/**
+ * The raid for `weekKey`: its stored override when there is one, else the
+ * rotation's (`raidForWeekKey`). Null when `weekKey` is malformed, override
+ * or not.
+ */
+export function resolveRaidWeek(weekKey: string, override: RaidOverrideWeek | null): RaidWeek | null {
+    const scheduled = raidForWeekKey(weekKey);
+    if (scheduled === null) return null;
+    return override ?? scheduled;
+}
