@@ -315,8 +315,12 @@ export {
     raidForWeek,
     raidForWeekKey,
     parseRaidWeekKey,
+    RAID_SOURCE_DUNGEON_IDS,
+    RaidOverrideWeekSchema,
+    addRaidWeeks,
+    resolveRaidWeek,
 } from './raid-gen';
-export type { RaidWeek, RaidResponse } from './raid-gen';
+export type { RaidWeek, RaidResponse, RaidOverrideWeek } from './raid-gen';
 
 export {
     ArrivedAsSchema,
@@ -684,6 +688,43 @@ export type {
 // Its test vectors, published in api-time's OpenAPI document by libs/contracts.
 export { minecraftTravelVectors } from './minecraft-travel-vectors';
 export type { MinecraftTravelVector } from './minecraft-travel-vectors';
+
+// The weekly raid shared with Minecraft (#4967): the signed clear report
+// (`minecraft-raid-v1`) and the public hub's shape. Wire only; no routes yet.
+export {
+    MINECRAFT_RAID_ERRORS,
+    MINECRAFT_RAID_HEADERS,
+    MINECRAFT_RAID_LIMITS,
+    MINECRAFT_RAID_MAX_CLOCK_SKEW_SECONDS,
+    MINECRAFT_RAID_NONCE_RETENTION_SECONDS,
+    MINECRAFT_RAID_PATHS,
+    MINECRAFT_RAID_SIGNATURE_VERSION,
+    MINECRAFT_RAID_SIGNED_METHOD,
+    MINECRAFT_RAID_SIGNING_PATTERNS,
+    MinecraftRaidClearPlayerSchema,
+    MinecraftRaidClearRequestSchema,
+    MinecraftRaidClearResponseSchema,
+    MinecraftRaidClearResultSchema,
+    MinecraftRaidPrizeSchema,
+    MinecraftRaidResponseSchema,
+    MinecraftRaidWeekViewSchema,
+    minecraftRaidSigningString,
+} from './minecraft-raid';
+export type {
+    MinecraftRaidClearPlayer,
+    MinecraftRaidClearRequest,
+    MinecraftRaidClearResponse,
+    MinecraftRaidClearResult,
+    MinecraftRaidErrorCode,
+    MinecraftRaidPath,
+    MinecraftRaidPrize,
+    MinecraftRaidResponse,
+    MinecraftRaidSigningFields,
+    MinecraftRaidWeekView,
+} from './minecraft-raid';
+// Its test vectors, which the Minecraft mod's own test signs.
+export { minecraftRaidVectors } from './minecraft-raid-vectors';
+export type { MinecraftRaidVector } from './minecraft-raid-vectors';
 
 // The Zosma world wire (pmd-online doc 50 §13): the one contract between
 // `apps/pmd-world` and the client's `WorldRoom`. Envelopes and bounds, plus a
