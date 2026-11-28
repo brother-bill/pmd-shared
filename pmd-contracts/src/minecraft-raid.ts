@@ -19,7 +19,7 @@ import { RaidWeekSchema, addRaidWeeks } from './raid-gen';
  *
  * No route is defined here: each arrives with the api-time handler that
  * serves it, since api-time's parity spec refuses a documented operation it
- * does not serve.
+ * does not serve. The clear report's is `http/pmd-minecraft-raid/routes.ts`.
  */
 
 // ── shared vocabulary ───────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 /**
  * The PMD routes (api-time's `/pmd/*`, and the Minecraft server's signed
- * `/internal/minecraft/travel/*`) and the components they reach.
+ * `/internal/minecraft/travel/*` and `/internal/minecraft/raid/*`) and the
+ * components they reach.
  *
  * The schemas are this library's own (`../core.ts`): pmd-online and api-time
  * validate those very objects, so the definitions name them rather than
@@ -41,6 +42,7 @@ import { pmdTransferRoutes } from './pmd-transfer/routes';
 import { pmdWorldRoutes } from './pmd-world/routes';
 import { pmdDevToolsRoutes } from './pmd-dev-tools/routes';
 import { minecraftTravelRoutes } from './pmd-minecraft-travel/routes';
+import { minecraftRaidRoutes } from './pmd-minecraft-raid/routes';
 
 /**
  * core's second names for a schema it also exports under another:
@@ -128,4 +130,5 @@ export const pmdRoutes: readonly RouteDefinition[] = [
     ...pmdWorldRoutes,
     ...pmdDevToolsRoutes,
     ...minecraftTravelRoutes,
+    ...minecraftRaidRoutes,
 ];

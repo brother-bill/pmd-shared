@@ -1,6 +1,6 @@
 /**
  * The PMD HTTP routes (api-time's `/pmd/*`, and the Minecraft server's signed
- * `/internal/minecraft/travel/*`) as route definitions
+ * `/internal/minecraft/travel/*` and `/internal/minecraft/raid/*`) as route definitions
  * (@singularity/http-contract), exported from the package root.
  *
  * pmd-online calls api-time through these; api-time binds its handlers to
@@ -45,6 +45,7 @@ export * as pmdFriends from './pmd-friends/routes';
 export * as pmdGifts from './pmd-gifts/routes';
 export * as pmdHome from './pmd-home/routes';
 export * as pmdMarket from './pmd-market/routes';
+export * as pmdMinecraftRaid from './pmd-minecraft-raid/routes';
 export * as pmdMinecraftTravel from './pmd-minecraft-travel/routes';
 export * as pmdPatchNotes from './pmd-patch-notes/routes';
 export * as pmdPopulation from './pmd-population/routes';
