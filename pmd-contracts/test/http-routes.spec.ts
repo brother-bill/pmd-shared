@@ -11,6 +11,15 @@ import * as pmd from '../src';
 const { PmdErrorResponse, pmdRoutes, pmdSchemas } = pmd;
 const PMD_TAGS = /^(Pmd[A-Z]\w*|MinecraftTravel|MinecraftRaid)$/;
 
+/**
+ * The public reads outside `/pmd/` and `/internal/`, by operationId: a route
+ * named for the shared resource, not the PMD prefix, with no credential.
+ */
+const PUBLIC_READS: Readonly<Record<string, string>> = {
+    // The raid hub both games show (#4967): this week, next week, clear count.
+    getMinecraftRaid: 'get /minecraft/raid',
+};
+
 /** Every module namespace the root exports (`pmdSave` is `src/http/pmd-save/routes.ts`). */
 const NAMESPACES = {
     pmdDaily: pmd.pmdDaily,
@@ -51,7 +60,7 @@ async function runTests(): Promise<void> {
                 const name = route.operationId;
                 assert.ok(route.description !== undefined && route.description.trim().length > 0, `${name}: description`);
                 assert.ok(route.tags.length > 0 && route.tags.every(tag => PMD_TAGS.test(tag)), `${name}: tags ${route.tags.join()}`);
-                assert.match(name, /^(pmd|minecraftTravel|minecraftRaid)[A-Z]/);
+                if (!(name in PUBLIC_READS)) assert.match(name, /^(pmd|minecraftTravel|minecraftRaid)[A-Z]/);
                 const statuses = Object.keys(route.responses);
                 assert.ok(statuses.some(status => status.startsWith('4')), `${name}: no 4xx`);
                 for (const status of statuses.filter(status => /^[45]/.test(status))) {
@@ -62,6 +71,12 @@ async function runTests(): Promise<void> {
 
         await it('take a session, except the public reads and the signed channels', () => {
             for (const route of pmdRoutes) {
+                if (route.operationId in PUBLIC_READS) {
+                    assert.equal(`${route.method} ${route.path}`, PUBLIC_READS[route.operationId], route.operationId);
+                    assert.deepEqual(route.security, [], `${route.operationId} is public`);
+                    continue;
+                }
+                assert.ok(route.path.startsWith('/pmd/') || route.path.startsWith('/internal/'), `${route.operationId}: ${route.path}`);
                 const schemes = (route.security ?? []).flatMap(requirement => Object.keys(requirement));
                 if (route.path.startsWith('/internal/')) {
                     // Either Minecraft channel's scheme, alone: each has its own keys.
@@ -75,6 +90,32 @@ async function runTests(): Promise<void> {
                     assert.ok(schemes.includes('cookieAuth'), route.operationId);
                 }
             }
+        });
+    });
+
+    await describe('the raid hub, GET /minecraft/raid', async () => {
+        const { getMinecraftRaid, minecraftRaidRoutes, minecraftRaidServerRoutes } = pmd.pmdMinecraftRaid;
+
+        await it('is public, answers the hub shape and documents its 429\'s Retry-After', () => {
+            assert.deepEqual(minecraftRaidRoutes, [getMinecraftRaid, ...minecraftRaidServerRoutes]);
+            assert.ok(minecraftRaidServerRoutes.every(route => route.path.startsWith('/internal/minecraft/raid/')));
+            assert.deepEqual(getMinecraftRaid.tags, ['MinecraftRaid']);
+            assert.equal(getMinecraftRaid.responses[200].body, pmd.MinecraftRaidResponseSchema);
+            assert.ok('Retry-After' in getMinecraftRaid.responses[429].headers.shape);
+            assert.deepEqual(Object.keys(getMinecraftRaid.responses).sort(), ['200', '429']);
+        });
+
+        await it('names no player: a uuid, a user id or a name is stripped from the answer', () => {
+            const week = { weekKey: '2026-W49', raid: { boss: 'Lugia', dexNo: 249, sourceDungeonId: 'whirl-islands' }, eventName: null };
+            const parsed = pmd.MinecraftRaidResponseSchema.parse({
+                serverTime: '2026-12-01T12:00:00.000Z',
+                dayRule: 1,
+                current: { ...week, playerUuid: '123e4567-e89b-42d3-a456-426614174000' },
+                next: { ...week, weekKey: '2026-W50', eventName: 'Winter Festival' },
+                clears: { count: 3, userIds: [7], names: ['Steve'] },
+            });
+            assert.deepEqual(Object.keys(parsed.clears), ['count']);
+            assert.deepEqual(Object.keys(parsed.current).sort(), ['eventName', 'raid', 'weekKey']);
         });
     });
 
