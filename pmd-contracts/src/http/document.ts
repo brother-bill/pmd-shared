@@ -1,8 +1,9 @@
 /**
  * The security schemes the PMD routes and the signed-in account's Minecraft
  * account-link routes (`./minecraft-account-link/routes.ts`) name. The
- * schemes themselves (their descriptions, and the travel channel's test
- * vectors, which it imports from `../minecraft-travel-vectors.ts`) are the
+ * schemes themselves (their descriptions, and the travel and raid channels'
+ * test vectors, which it imports from `../minecraft-travel-vectors.ts` and
+ * `../minecraft-raid-vectors.ts`) are the
  * document's that publishes these routes, api-time's (`libs/contracts/src/http/document.ts`),
  * which checks there, when it compiles, that it declares every name here
  * (`PmdSecuritySchemeName`), and `buildOpenApiDocument` checks every
@@ -18,6 +19,8 @@ const pmdSecuritySchemes = {
     cookieAuth: true,
     /** The Minecraft mod's signed travel channel (`minecraft-travel-v1`, minecraft-travel.ts). */
     minecraftTravelSignature: true,
+    /** The Minecraft mod's signed raid channel (`minecraft-raid-v1`, minecraft-raid.ts). */
+    minecraftRaidSignature: true,
 } as const;
 
 export type PmdSecuritySchemeName = keyof typeof pmdSecuritySchemes;

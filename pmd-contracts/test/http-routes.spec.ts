@@ -9,7 +9,7 @@ import * as pmd from '../src';
  * (`libs/contracts/src/pmd.test.ts`).
  */
 const { PmdErrorResponse, pmdRoutes, pmdSchemas } = pmd;
-const PMD_TAGS = /^(Pmd[A-Z]\w*|MinecraftTravel)$/;
+const PMD_TAGS = /^(Pmd[A-Z]\w*|MinecraftTravel|MinecraftRaid)$/;
 
 /** Every module namespace the root exports (`pmdSave` is `src/http/pmd-save/routes.ts`). */
 const NAMESPACES = {
@@ -19,6 +19,7 @@ const NAMESPACES = {
     pmdGifts: pmd.pmdGifts,
     pmdHome: pmd.pmdHome,
     pmdMarket: pmd.pmdMarket,
+    pmdMinecraftRaid: pmd.pmdMinecraftRaid,
     pmdMinecraftTravel: pmd.pmdMinecraftTravel,
     pmdPatchNotes: pmd.pmdPatchNotes,
     pmdPopulation: pmd.pmdPopulation,
@@ -50,7 +51,7 @@ async function runTests(): Promise<void> {
                 const name = route.operationId;
                 assert.ok(route.description !== undefined && route.description.trim().length > 0, `${name}: description`);
                 assert.ok(route.tags.length > 0 && route.tags.every(tag => PMD_TAGS.test(tag)), `${name}: tags ${route.tags.join()}`);
-                assert.match(name, /^(pmd|minecraftTravel)[A-Z]/);
+                assert.match(name, /^(pmd|minecraftTravel|minecraftRaid)[A-Z]/);
                 const statuses = Object.keys(route.responses);
                 assert.ok(statuses.some(status => status.startsWith('4')), `${name}: no 4xx`);
                 for (const status of statuses.filter(status => /^[45]/.test(status))) {
@@ -59,11 +60,17 @@ async function runTests(): Promise<void> {
             }
         });
 
-        await it('take a session, except the public reads and the signed channel', () => {
+        await it('take a session, except the public reads and the signed channels', () => {
             for (const route of pmdRoutes) {
                 const schemes = (route.security ?? []).flatMap(requirement => Object.keys(requirement));
-                if (route.path.startsWith('/internal/')) assert.deepEqual(schemes, ['minecraftTravelSignature'], route.operationId);
-                else assert.ok(schemes.every(scheme => scheme === 'cookieAuth'), `${route.operationId}: ${schemes.join()}`);
+                if (route.path.startsWith('/internal/')) {
+                    // Either Minecraft channel's scheme, alone: each has its own keys.
+                    assert.equal(schemes.length, 1, route.operationId);
+                    assert.ok(['minecraftTravelSignature', 'minecraftRaidSignature'].includes(schemes[0] ?? ''), `${route.operationId}: ${schemes.join()}`);
+                    // And the one its path names: no route borrows the other channel's keys.
+                    const channel = route.path.startsWith('/internal/minecraft/raid/') ? 'minecraftRaidSignature' : 'minecraftTravelSignature';
+                    assert.deepEqual(schemes, [channel], route.operationId);
+                } else assert.ok(schemes.every(scheme => scheme === 'cookieAuth'), `${route.operationId}: ${schemes.join()}`);
                 if (route.security !== undefined && route.security.length > 0 && !route.path.startsWith('/internal/')) {
                     assert.ok(schemes.includes('cookieAuth'), route.operationId);
                 }

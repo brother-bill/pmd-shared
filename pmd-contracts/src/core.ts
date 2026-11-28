@@ -690,7 +690,8 @@ export { minecraftTravelVectors } from './minecraft-travel-vectors';
 export type { MinecraftTravelVector } from './minecraft-travel-vectors';
 
 // The weekly raid shared with Minecraft (#4967): the signed clear report
-// (`minecraft-raid-v1`) and the public hub's shape. Wire only; no routes yet.
+// (`minecraft-raid-v1`) and the public hub's shape. The clear's route is
+// `src/http/pmd-minecraft-raid/routes.ts`.
 export {
     MINECRAFT_RAID_ERRORS,
     MINECRAFT_RAID_HEADERS,
