@@ -1,5 +1,6 @@
 /**
- * The PMD routes (api-time's `/pmd/*`, and the Minecraft server's signed
+ * The PMD routes (api-time's `/pmd/*`, the shared raid's public
+ * `/minecraft/raid`, and the Minecraft server's signed
  * `/internal/minecraft/travel/*` and `/internal/minecraft/raid/*`) and the
  * components they reach.
  *

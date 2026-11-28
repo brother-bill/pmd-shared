@@ -1,10 +1,16 @@
 /**
- * The Minecraft server's signed raid channel (api-time
- * `MinecraftRaidServerController`, `/internal/minecraft/raid/*`), signed
- * `minecraft-raid-v1` (`../../minecraft-raid.ts`). The Minecraft mod
- * implements the other side in another language, so the operation carries
- * the whole protocol: the headers and their formats, the signing string, the
- * body rules, the clock and nonce windows, the limits and every refusal.
+ * The weekly raid PMD Online shares with Minecraft (#4967,
+ * `../../minecraft-raid.ts`), in two parts:
+ *
+ *  - the public hub read, `GET /minecraft/raid` (api-time
+ *    `MinecraftRaidHubController`): this week's raid, next week's and how
+ *    many players have cleared this week. No credential, no player named.
+ *  - the Minecraft server's signed channel (api-time
+ *    `MinecraftRaidServerController`, `/internal/minecraft/raid/*`), signed
+ *    `minecraft-raid-v1`. The Minecraft mod implements the other side in
+ *    another language, so the operation carries the whole protocol: the
+ *    headers and their formats, the signing string, the body rules, the clock
+ *    and nonce windows, the limits and every refusal.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
 import {
@@ -19,10 +25,53 @@ import {
     MINECRAFT_RAID_SIGNING_PATTERNS,
     MinecraftRaidClearRequestSchema,
     MinecraftRaidClearResponseSchema,
+    MinecraftRaidResponseSchema,
 } from '../../core';
 import { z } from 'zod';
 import { requires } from '../document';
 import { PmdErrorResponse } from '../pmd-common/schemas';
+
+/** api-time's `minecraft-raid-read` bucket (src/app/throttlers.ts), as the route states it. */
+const HUB_BUCKET = 'minecraft-raid-read';
+
+export const getMinecraftRaid = defineRoute({
+    operationId: 'getMinecraftRaid',
+    method: 'get',
+    path: '/minecraft/raid',
+    tags: ['MinecraftRaid'],
+    security: [],
+    summary: 'This week\'s raid and next week\'s, and how many players have cleared this week',
+    description: doc`
+        The raid hub: the weekly raid PMD Online and the Minecraft server
+        share. \`current\` is the live game week, resolved against the
+        server's clock (it rolls on Monday at 02:00 America/New_York, with
+        the game day; \`dayRule: 1\` says so), and \`next\` the week after
+        it. Each is the raid that week runs, an operator's override for it
+        included, exactly as \`GET /pmd/raid\` and the Minecraft server's
+        clear report resolve it, with the event the week is billed as
+        (\`eventName\`, null for none). \`serverTime\` lets a client measure
+        its own skew.
+
+        \`clears.count\` is how many distinct Minecraft players the server
+        has reported clearing \`current\`'s raid so far, each counted once
+        however many clears they took part in. The answer names no player:
+        no Minecraft uuid, account id or name.
+
+        Public: the same for everybody, and no credential is read. Under the
+        \`${HUB_BUCKET}\` throttle (120 a minute), keyed by account for a
+        signed-in caller and by IP for a guest.
+    `,
+    responses: {
+        200: { description: 'This week\'s raid, next week\'s and this week\'s clear count', body: MinecraftRaidResponseSchema },
+        429: {
+            description: `Over the \`${HUB_BUCKET}\` rate limit; retry after \`Retry-After\``,
+            body: PmdErrorResponse,
+            headers: z.object({
+                'Retry-After': z.string().meta({ description: 'Whole seconds until the limit lets a request through again.' }),
+            }),
+        },
+    },
+});
 
 const H = MINECRAFT_RAID_HEADERS;
 const MAX_BODY = MINECRAFT_RAID_LIMITS.maxBodyBytes;
@@ -233,4 +282,7 @@ export const minecraftRaidReportClear = defineRoute({
     },
 });
 
-export const minecraftRaidRoutes = [minecraftRaidReportClear] as const;
+/** The Minecraft server's signed routes: every one under `/internal/minecraft/raid/`. */
+export const minecraftRaidServerRoutes = [minecraftRaidReportClear] as const;
+
+export const minecraftRaidRoutes = [getMinecraftRaid, ...minecraftRaidServerRoutes] as const;
