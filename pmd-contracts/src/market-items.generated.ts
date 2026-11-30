@@ -220,7 +220,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "eyedrop_seed": { id: "eyedrop_seed", category: "seed", refBuy: 100, refSell: 30, vaultEligible: true, band: "uncommon" },
     "fairy_gummi": { id: "fairy_gummi", category: "food", refBuy: 80, refSell: 20, vaultEligible: true, band: "common" },
     "fairy_ring": { id: "fairy_ring", category: "furniture", refBuy: 50, refSell: 12, vaultEligible: true, band: "common" },
-    "farsight_specs": { id: "farsight_specs", category: "held", refBuy: 1500, refSell: 450, vaultEligible: true, band: "rare" },
+    "farsight_specs": { id: "farsight_specs", category: "held", refBuy: 12000, refSell: 1200, vaultEligible: true, band: "unique" },
     "fence": { id: "fence", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
     "festival_daruma": { id: "festival_daruma", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
     "festival_drum": { id: "festival_drum", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
