@@ -97,6 +97,39 @@ export function parkedSaveSlots(
 }
 
 /**
+ * A stored blob with one slot's save taken out, for the player's reset of that
+ * slot (`POST /pmd/save/reset`): every other slot exactly as it was stored, and
+ * `slot` reading as never stored (`saveSlotView` null). Null when `slot` holds
+ * nothing to take out (never stored, or the blob is already a reset), so the
+ * caller knows not to spend a history entry on it.
+ *
+ *  - `slot` parked: its entry leaves `slots` (and `slots` goes when empty).
+ *  - `slot` the top level, another slot parked: the lowest parked slot becomes
+ *    the top level, as that slot stored it, and stays the slot it was (`slot`
+ *    is set when its copy does not already say so).
+ *  - `slot` the top level and the only slot stored: `{}`, the shape an admin
+ *    reset stores, which reads as no save in every slot.
+ */
+export function withoutSaveSlot(
+    stored: Record<string, unknown> | null | undefined,
+    slot: SaveSlotId,
+): Record<string, unknown> | null {
+    if (!stored || Object.keys(stored).length === 0 || saveSlotView(stored, slot) === null) return null;
+    const parked = parkedOf(stored);
+    if (saveSlotOf(stored) !== slot) {
+        delete parked[String(slot)];
+        const top = withoutParkedSlots(stored);
+        return Object.keys(parked).length ? { ...top, slots: parked } : top;
+    }
+    const next = SAVE_SLOT_IDS.find(id => id !== slot && isPlainRecord(parked[String(id)]));
+    if (next === undefined) return {};
+    const promoted = withoutParkedSlots(parked[String(next)] as Record<string, unknown>);
+    delete parked[String(next)];
+    const top = saveSlotOf(promoted) === next ? promoted : { ...promoted, slot: next };
+    return Object.keys(parked).length ? { ...top, slots: parked } : top;
+}
+
+/**
  * Every roster id the parked slots hold. Read defensively: a parked slot is
  * opaque jsonb, and a malformed one contributes nothing rather than throwing
  * the push it rides on.

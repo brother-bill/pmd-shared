@@ -5,6 +5,7 @@ import {
     MintStarterRequestSchema,
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
+    ResetSaveSlotRequestSchema,
     SAVE_SCHEMA_VERSION,
     SaveResponseSchema,
     UnlockPrereqSnapshotSchema,
@@ -14,6 +15,7 @@ import {
     saveSlotOf,
     saveSlotView,
     slotOriginKey,
+    withoutSaveSlot,
 } from '../src';
 
 const stamp = '2026-11-03T12:00:00.000Z';
@@ -109,5 +111,65 @@ void describe('save slots: reading and parking', () => {
         assert.equal(slotOriginKey('Hardy', 1), 'Hardy');
         assert.equal(slotOriginKey('partner', 2), 'slot2:partner');
         assert.equal(slotOriginKey('Hardy', 2), 'slot2:Hardy');
+    });
+});
+
+void describe('save slots: resetting one (ticket 5290)', () => {
+    const first = save('First', {}, [mon('a')]);
+    const second = save('Second', { slot: 2 }, [mon('b')]);
+
+    void it('takes a parked slot out and leaves the top level exactly as it was', () => {
+        const stored = { ...second, slots: { '1': first } };
+        const after = withoutSaveSlot(stored, 1);
+        assert.deepEqual(after, second, 'no empty slots map is left behind');
+        assert.equal(saveSlotView(after, 1), null);
+        assert.deepEqual(saveSlotView(after, 2), second);
+        assert.deepEqual(stored.slots, { '1': first }, 'the stored blob is not mutated');
+    });
+
+    void it('promotes the other slot when the top level is reset, as that slot stored it', () => {
+        const stored = { ...first, slots: { '2': second } };
+        const after = withoutSaveSlot(stored, 1);
+        assert.deepEqual(after, second);
+        assert.equal(saveSlotOf(after), 2);
+        assert.equal(saveSlotView(after, 1), null);
+        assert.deepEqual(saveSlotView(after, 2), second);
+    });
+
+    void it('keeps a promoted slot its own slot when its copy does not say so', () => {
+        const slotless = save('Second');
+        const after = withoutSaveSlot({ ...first, slots: { '2': slotless } }, 1);
+        assert.equal(saveSlotOf(after), 2);
+        assert.deepEqual(saveSlotView(after, 2), { ...slotless, slot: 2 });
+    });
+
+    void it('leaves the admin-reset shape when the reset slot was the only one stored', () => {
+        assert.deepEqual(withoutSaveSlot(first, 1), {});
+        assert.deepEqual(withoutSaveSlot(second, 2), {});
+    });
+
+    void it('is null when the slot holds nothing to take out', () => {
+        assert.equal(withoutSaveSlot(first, 2), null, 'never stored');
+        assert.equal(withoutSaveSlot({}, 1), null, 'already a reset');
+        assert.equal(withoutSaveSlot(null, 1), null, 'no row');
+        assert.equal(withoutSaveSlot({ ...first, slots: { '2': 'junk' } }, 2), null, 'a malformed parked slot is no save');
+    });
+
+    void it('needs every field of the reset body, and a real slot', () => {
+        const body = { slot: 2, expectedAccountId: 7, basedOnRevision: 3 };
+        assert.deepEqual(ResetSaveSlotRequestSchema.parse(body), body);
+        for (const missing of ['slot', 'expectedAccountId', 'basedOnRevision'] as const) {
+            const { [missing]: _gone, ...rest } = body;
+            assert.equal(ResetSaveSlotRequestSchema.safeParse(rest).success, false, missing);
+        }
+        assert.equal(ResetSaveSlotRequestSchema.safeParse({ ...body, slot: 3 }).success, false);
+        assert.equal(ResetSaveSlotRequestSchema.safeParse({ ...body, expectedAccountId: 0 }).success, false);
+        assert.equal(ResetSaveSlotRequestSchema.safeParse({ ...body, basedOnRevision: -1 }).success, false);
+    });
+
+    void it('carries a slot revision on the response, absent from an old server', () => {
+        const answered = { savedAt: null, schemaVersion: null, blob: null, revision: 4, slot: 1 };
+        assert.equal(SaveResponseSchema.parse({ ...answered, slotRevision: 4 }).slotRevision, 4);
+        assert.equal(SaveResponseSchema.parse(answered).slotRevision, undefined);
     });
 });

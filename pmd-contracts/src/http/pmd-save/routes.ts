@@ -1,9 +1,9 @@
 /**
  * PMD save sync and the unlock audit ledger (api-time `PmdController`):
- * `GET`/`PUT /pmd/save` and `POST /pmd/unlocks`.
+ * `GET`/`PUT /pmd/save`, `POST /pmd/save/reset` and `POST /pmd/unlocks`.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
-import { PutSaveRequestSchema, RecordUnlocksRequestSchema, RecordUnlocksResponseSchema, SAVE_SLOT_IDS, SaveResponseSchema } from '../../core';
+import { PutSaveRequestSchema, RecordUnlocksRequestSchema, RecordUnlocksResponseSchema, ResetSaveSlotRequestSchema, SAVE_SLOT_IDS, SaveResponseSchema } from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, session, signedIn, throttled } from '../pmd-common/schemas';
 
@@ -52,9 +52,11 @@ export const pmdPutSave = defineRoute({
         when \`expectedAccountId\` is set and is not the session's account:
         the shared cookies moved to another account while the push was
         built. Refused with 409 \`save.superseded\`, whatever \`fork\` says,
-        when \`basedOnRevision\` (absent = 0) is below the stored revision:
-        an admin has replaced the save, and the body carries the current one
-        for the client to adopt. Refused with 409 \`save.sync.stale\` when the
+        when \`basedOnRevision\` (absent = 0) is below the stored
+        \`slotRevision\` of the blob's slot: an admin has replaced the save, or
+        the player reset that slot, and the body carries the slot's current
+        save for the client to adopt. A reset of the other slot refuses
+        nothing here. Refused with 409 \`save.sync.stale\` when the
         blob is stamped older than the stored save; the body then carries
         the stored \`savedAt\`, \`schemaVersion\` and \`blob\` so the client can
         offer the player a choice. \`?fork=true\` is that choice ("keep
@@ -84,6 +86,47 @@ export const pmdPutSave = defineRoute({
     },
 });
 
+export const pmdResetSaveSlot = defineRoute({
+    operationId: 'pmdResetSaveSlot',
+    method: 'post',
+    path: '/pmd/save/reset',
+    tags: ['PmdSave'],
+    security: session,
+    summary: 'Reset one save slot (the player\'s own "Reset this save")',
+    description: doc`
+        Stores \`slot\` as no save, the shape a slot never stored reads as,
+        so every device starts that slot over. The save it held goes into
+        the row's history, where an admin restore can bring it back. The
+        revision and the slot's \`slotRevision\` go up by one, so a device
+        still holding the old save of that slot is refused
+        \`save.superseded\` on its next push instead of storing it again.
+
+        The other slot is not touched: its save, and its \`slotRevision\`, are
+        exactly as they were, so a device playing it keeps pushing. Nor is
+        anything outside the save: the guild register, the Post Vault,
+        friends and plots, and the unlock ledger.
+
+        Refused with 409 \`save.accountMismatch\`, before anything is read,
+        when \`expectedAccountId\` is not the session's account (no save in
+        the body). Refused with 409 \`save.superseded\` when
+        \`basedOnRevision\` is below the slot's stored \`slotRevision\`: the
+        slot was replaced since the client adopted it, and the body carries
+        its current save. Nothing is written by either.
+    `,
+    body: ResetSaveSlotRequestSchema,
+    responses: {
+        200: { description: 'Reset: the slot\'s new state (nulls), at the new `revision` and `slotRevision`', body: SaveResponseSchema },
+        400: { description: 'Not a valid reset: a missing field, or `slot` not a save slot', body: PmdErrorResponse },
+        ...signedIn,
+        409: { description: doc`
+            Nothing written: \`save.accountMismatch\` (no save in the body) or
+            \`save.superseded\` (the slot's \`SaveResponse\` fields beside
+            \`code\` and \`message\`)
+        `, body: PmdErrorResponse },
+        ...throttled('save-reset'),
+    },
+});
+
 export const pmdRecordUnlocks = defineRoute({
     operationId: 'pmdRecordUnlocks',
     method: 'post',
@@ -108,4 +151,4 @@ export const pmdRecordUnlocks = defineRoute({
     },
 });
 
-export const pmdSaveRoutes = [pmdGetSave, pmdPutSave, pmdRecordUnlocks] as const;
+export const pmdSaveRoutes = [pmdGetSave, pmdPutSave, pmdResetSaveSlot, pmdRecordUnlocks] as const;

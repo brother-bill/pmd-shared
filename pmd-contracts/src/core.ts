@@ -10,6 +10,7 @@ export {
     PmdMissionDocSchema,
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
+    ResetSaveSlotRequestSchema,
     SAVE_ERRORS,
     SAVE_LIMITS,
     SAVE_SYNC_ERRORS,
@@ -23,6 +24,7 @@ export type {
     PmdSaveBlob,
     PmdStoryRecord,
     PutSaveRequest,
+    ResetSaveSlotRequest,
     SaveResponse,
 } from './save-schema';
 
@@ -38,6 +40,7 @@ export {
     saveSlotView,
     slotOriginKey,
     withoutParkedSlots,
+    withoutSaveSlot,
 } from './save-slots';
 export type { SaveSlotId } from './save-slots';
 
