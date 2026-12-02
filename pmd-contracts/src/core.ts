@@ -46,6 +46,7 @@ export type { SaveSlotId } from './save-slots';
 
 // Player gifts (parent #2662): the mailbox an admin's gift waits in.
 export {
+    AcceptGiftRequestSchema,
     AcceptGiftResponseSchema,
     DeclineGiftResponseSchema,
     GIFT_ERRORS,
@@ -53,6 +54,7 @@ export {
     GIFT_LIMITS,
     GIFT_REPLY_MODES,
     GIFT_STATUSES,
+    GiftItemSchema,
     GiftPokemonSpecSchema,
     GiftReplyBodySchema,
     GiftReplyModeSchema,
@@ -64,9 +66,11 @@ export {
     ReplyToGiftResponseSchema,
 } from './gifts';
 export type {
+    AcceptGiftRequest,
     AcceptGiftResponse,
     DeclineGiftResponse,
     GiftErrorCode,
+    GiftItem,
     GiftPokemonSpec,
     GiftReply,
     GiftsResponse,

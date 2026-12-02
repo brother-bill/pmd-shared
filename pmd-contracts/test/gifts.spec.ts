@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    AcceptGiftRequestSchema,
     AcceptGiftResponseSchema,
     DeclineGiftResponseSchema,
     GIFT_ERRORS,
@@ -8,6 +9,7 @@ import {
     GIFT_LIMITS,
     GIFT_REPLY_MODES,
     GIFT_STATUSES,
+    GiftItemSchema,
     GiftPokemonSpecSchema,
     GiftReplyBodySchema,
     GiftReplyModeSchema,
@@ -27,8 +29,11 @@ const giftId = '5d2c3b1a-8f7e-4d6c-9b5a-1e2f3a4b5c6d';
 const stamp = '2026-10-17T12:00:00.000Z';
 const spec = { species: 'Eevee', dexNo: 133, shiny: true, gender: 'F', level: 10, moves: ['Tackle', 'Growl'] };
 const gift = {
-    id: giftId, status: 'pending', pokemon: spec, replyMode: 'none', reply: null, createdAt: stamp, declinedAt: null,
+    id: giftId, status: 'pending', pokemon: spec, money: null, items: null, replyMode: 'none', reply: null,
+    createdAt: stamp, declinedAt: null,
 };
+/** The uuid a client mints for its accept ledger entry (doc 81 §4). */
+const ledgerEntryId = '0f1e2d3c-4b5a-4968-8776-655443322110';
 const reply = { text: 'Thank you! Eevee is already on the team.', submittedAt: stamp };
 const registered = {
     id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', holder: 'roster', species: 'Eevee', dexNo: 133,
@@ -86,7 +91,7 @@ void describe('player gifts', () => {
 
     void it('reads a gift from a server predating replies as replyMode none, reply null', () => {
         // The client and api-time deploy separately: yesterday's mailbox must still parse.
-        const { replyMode: _replyMode, reply: _reply, ...legacy } = gift;
+        const { replyMode: _replyMode, reply: _reply, money: _money, items: _items, ...legacy } = gift;
         assert.deepEqual(PlayerGiftSchema.parse(legacy), gift);
         assert.deepEqual(GiftsResponseSchema.parse({ gifts: [legacy] }), { gifts: [gift] });
     });
@@ -155,7 +160,9 @@ void describe('player gifts', () => {
         assert.deepEqual(GiftsResponseSchema.parse({ gifts: [gift, declined] }), { gifts: [gift, declined] });
         assert.deepEqual(GiftsResponseSchema.parse({ gifts: [] }), { gifts: [] });
 
-        const accepted = { gift: { ...declined, status: 'accepted' }, pokemon: registered, alreadyAccepted: false };
+        const accepted = {
+            gift: { ...declined, status: 'accepted' }, pokemon: registered, alreadyAccepted: false, acceptedHere: true,
+        };
         assert.deepEqual(AcceptGiftResponseSchema.parse(accepted), accepted);
         const replay = { ...accepted, alreadyAccepted: true };
         assert.deepEqual(AcceptGiftResponseSchema.parse(replay), replay);
@@ -180,8 +187,90 @@ void describe('player gifts', () => {
             replyNotRequested: 'gift.reply-not-requested',
             alreadyReplied: 'gift.already-replied',
             replyRateLimited: 'gift.reply-rate-limited',
+            updateRequired: 'gift.update-required',
         });
         assert.deepEqual(GIFT_ERROR_CODES, Object.values(GIFT_ERRORS));
+    });
+});
+
+void describe('money and item gifts (doc 81)', () => {
+    const items = [{ itemId: 'oran_berry', qty: 10 }, { itemId: 'escape_orb', qty: 1 }];
+
+    void it('pins the money and item limits', () => {
+        assert.equal(GIFT_LIMITS.moneyMin, 1);
+        assert.equal(GIFT_LIMITS.moneyMax, 1_000_000);
+        assert.equal(GIFT_LIMITS.itemKindsMax, 5);
+        assert.equal(GIFT_LIMITS.itemQtyMax, 99);
+    });
+
+    void it('parses an old mailbox body without money, items or a reply as a gift carrying neither', () => {
+        // Exactly what a server predating money and item gifts sends: no money, no items.
+        const old = {
+            id: giftId, status: 'declined', pokemon: spec, replyMode: 'none', reply: null, createdAt: stamp,
+            declinedAt: stamp,
+        };
+        const parsed = PlayerGiftSchema.parse(old);
+        assert.equal(parsed.money, null);
+        assert.equal(parsed.items, null);
+        assert.deepEqual(parsed, { ...old, money: null, items: null });
+        const messageOnly = { id: giftId, status: 'pending', pokemon: null, message: 'gg', createdAt: stamp, declinedAt: null };
+        assert.deepEqual(GiftsResponseSchema.parse({ gifts: [old, messageOnly] }).gifts.map(g => [g.money, g.items]), [
+            [null, null], [null, null],
+        ]);
+    });
+
+    void it('carries a money gift as pokemon: null and money in GIFT_LIMITS', () => {
+        const money = { ...gift, pokemon: null, money: 5000 };
+        assert.deepEqual(PlayerGiftSchema.parse(money), money);
+        for (const amount of [GIFT_LIMITS.moneyMin, GIFT_LIMITS.moneyMax]) {
+            assert.equal(PlayerGiftSchema.safeParse({ ...money, money: amount }).success, true, String(amount));
+        }
+        for (const amount of [0, -5, GIFT_LIMITS.moneyMax + 1, 12.5, '5000', Number.NaN]) {
+            assert.equal(PlayerGiftSchema.safeParse({ ...money, money: amount }).success, false, String(amount));
+        }
+    });
+
+    void it('carries an item gift as 1 to itemKindsMax rows of 1 to itemQtyMax', () => {
+        const itemGift = { ...gift, pokemon: null, items };
+        assert.deepEqual(PlayerGiftSchema.parse(itemGift), itemGift);
+        assert.deepEqual(GiftItemSchema.parse({ itemId: 'oran_berry', qty: 99 }), { itemId: 'oran_berry', qty: 99 });
+        const five = Array.from({ length: 5 }, (_, i) => ({ itemId: `item_${i}`, qty: 1 }));
+        assert.equal(PlayerGiftSchema.safeParse({ ...itemGift, items: five }).success, true);
+        assert.equal(PlayerGiftSchema.safeParse({ ...itemGift, items: [...five, { itemId: 'x', qty: 1 }] }).success, false);
+        assert.equal(PlayerGiftSchema.safeParse({ ...itemGift, items: [] }).success, false);
+        for (const bad of [
+            { itemId: 'oran_berry', qty: 0 }, { itemId: 'oran_berry', qty: 100 }, { itemId: 'oran_berry', qty: 1.5 },
+            { itemId: '', qty: 1 }, { itemId: 'x'.repeat(65), qty: 1 }, { itemId: 'oran_berry' }, { qty: 1 },
+        ]) {
+            assert.equal(GiftItemSchema.safeParse(bad).success, false, JSON.stringify(bad));
+            assert.equal(PlayerGiftSchema.safeParse({ ...itemGift, items: [bad] }).success, false, JSON.stringify(bad));
+        }
+    });
+
+    void it('takes an optional accept body: { acceptKey?: uuid }', () => {
+        assert.deepEqual(AcceptGiftRequestSchema.parse({ acceptKey: ledgerEntryId }), { acceptKey: ledgerEntryId });
+        assert.deepEqual(AcceptGiftRequestSchema.parse({}), {});
+        assert.equal(Object.hasOwn(AcceptGiftRequestSchema.parse({}), 'acceptKey'), false);
+        assert.equal(AcceptGiftRequestSchema.safeParse({ acceptKey: 'not-a-uuid' }).success, false);
+        assert.equal(AcceptGiftRequestSchema.safeParse({ acceptKey: null }).success, false);
+    });
+
+    void it('answers acceptedHere, true when a server predating accept keys leaves it out', () => {
+        const accepted = { gift: { ...gift, status: 'accepted', pokemon: null, money: 5000 }, pokemon: null, alreadyAccepted: true };
+        assert.equal(AcceptGiftResponseSchema.parse(accepted).acceptedHere, true);
+        assert.equal(AcceptGiftResponseSchema.parse({ ...accepted, acceptedHere: false }).acceptedHere, false);
+        assert.equal(AcceptGiftResponseSchema.safeParse({ ...accepted, acceptedHere: 'no' }).success, false);
+        // An old accept answer, its gift predating money and items too, still parses.
+        const { money: _money, items: _items, ...oldGift } = { ...gift, status: 'accepted' };
+        const old = AcceptGiftResponseSchema.parse({ gift: oldGift, pokemon: registered, alreadyAccepted: false });
+        assert.equal(old.acceptedHere, true);
+        assert.equal(old.gift.money, null);
+        assert.equal(old.gift.items, null);
+    });
+
+    void it('refuses a money or item gift from an old build as gift.update-required', () => {
+        assert.equal(GIFT_ERRORS.updateRequired, 'gift.update-required');
+        assert.ok(GIFT_ERROR_CODES.includes('gift.update-required'));
     });
 });
 

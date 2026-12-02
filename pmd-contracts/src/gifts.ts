@@ -3,9 +3,12 @@ import { RegisteredPokemonSchema } from './register';
 
 /**
  * Player gifts (parent #2662): a Pokémon an admin set aside for one player,
- * waiting in their mailbox until they accept or decline it, or (parent #3380)
- * a message alone, with no Pokémon attached. Contracts only; api-time owns the
- * rows and the register mint, the client the mailbox UI.
+ * waiting in their mailbox until they accept or decline it, (parent #3380) a
+ * message alone, with no Pokémon attached, or (pmd-online doc 81) an amount
+ * of Poké or a list of plain items. A gift carries exactly one thing, the
+ * kind being whichever of `pokemon`, `money` and `items` is non-null.
+ * Contracts only; api-time owns the rows and the register mint, the client
+ * the mailbox UI and the credit.
  *
  * Lifecycle (owner, 2026-10-17):
  *  - `pending`   — waiting for the player.
@@ -33,6 +36,17 @@ export const GIFT_LIMITS = {
      */
     replyPerMinute: 5,
     replyPerDay: 20,
+    /** A money gift's amount of Poké, inclusive (doc 81 §3). */
+    moneyMin: 1,
+    /**
+     * Per gift: an extra zero or two typed by mistake is still refused, and
+     * no sum of gifts comes near `Number.MAX_SAFE_INTEGER`.
+     */
+    moneyMax: 1_000_000,
+    /** Item rows on one item gift. */
+    itemKindsMax: 5,
+    /** Quantity of one item row: the bag's stack size. */
+    itemQtyMax: 99,
 } as const;
 
 /**
@@ -101,6 +115,13 @@ export const GiftPokemonSpecSchema = z.object({
 });
 export type GiftPokemonSpec = z.infer<typeof GiftPokemonSpecSchema>;
 
+/** One row of an item gift: a plain item (not held by a Pokémon) and how many. */
+export const GiftItemSchema = z.object({
+    itemId: z.string().min(1).max(64),
+    qty: z.number().int().min(1).max(GIFT_LIMITS.itemQtyMax),
+});
+export type GiftItem = z.infer<typeof GiftItemSchema>;
+
 export const PlayerGiftSchema = z.object({
     id: z.uuid(),
     status: GiftStatusSchema,
@@ -111,6 +132,18 @@ export const PlayerGiftSchema = z.object({
      * so a Pokémon gift with no note stays valid exactly as before.
      */
     pokemon: GiftPokemonSpecSchema.nullable(),
+    /**
+     * A money gift's amount of Poké (doc 81); null when the gift is anything
+     * else. The server refuses a gift carrying more than one of `pokemon`,
+     * `money` and `items`; the schema does not. Absent on the wire = null, so
+     * a mailbox from a server predating money gifts still parses.
+     */
+    money: z.number().int().min(GIFT_LIMITS.moneyMin).max(GIFT_LIMITS.moneyMax).nullable().default(null),
+    /**
+     * An item gift's rows, 1 to `GIFT_LIMITS.itemKindsMax` of them; null when
+     * the gift is anything else. Absent on the wire = null, as for `money`.
+     */
+    items: z.array(GiftItemSchema).min(1).max(GIFT_LIMITS.itemKindsMax).nullable().default(null),
     /** Written by the admin and shown to the player; absent = no note. */
     message: z.string().max(GIFT_LIMITS.messageMax).optional(),
     /**
@@ -140,15 +173,38 @@ export const GiftsResponseSchema = z.object({
 export type GiftsResponse = z.infer<typeof GiftsResponseSchema>;
 
 /**
- * POST /pmd/gifts/:id/accept — no body. Valid from `pending` or `declined`.
- * `pokemon` is the register row the gift became, null for a message-only gift
+ * POST /pmd/gifts/:id/accept — an optional body (doc 81 §4). `acceptKey` is a
+ * uuid the client mints when it first records the accept in its slot-scoped
+ * ledger and sends on every replay; the first accept stores it on the gift.
+ * Absent (or no body at all) is valid for a Pokémon or message gift; a money
+ * or item gift accepted without one is refused with
+ * `GIFT_ERRORS.updateRequired`, so a build that cannot credit it never
+ * accepts it.
+ */
+export const AcceptGiftRequestSchema = z.object({
+    acceptKey: z.uuid().optional(),
+});
+export type AcceptGiftRequest = z.infer<typeof AcceptGiftRequestSchema>;
+
+/**
+ * POST /pmd/gifts/:id/accept — valid from `pending` or `declined`. `pokemon`
+ * is the register row the gift became, null for a message, money or item gift
  * (nothing is minted); `alreadyAccepted` tells a replay apart from the first
  * call.
+ *
+ * `acceptedHere` says whose accept it was: true for the request that moved
+ * the gift and for a replay carrying the stored `acceptKey`; false for a
+ * replay under another key, or none, once a key is stored. The client
+ * credits money and items only when it is true. Pokémon and message gifts
+ * ignore it (their placement is already idempotent) and the server answers
+ * true for them. Absent on the wire = true, the answer a server predating
+ * accept keys would have given.
  */
 export const AcceptGiftResponseSchema = z.object({
     gift: PlayerGiftSchema,
     pokemon: RegisteredPokemonSchema.nullable(),
     alreadyAccepted: z.boolean(),
+    acceptedHere: z.boolean().default(true),
 });
 export type AcceptGiftResponse = z.infer<typeof AcceptGiftResponseSchema>;
 
@@ -190,6 +246,12 @@ export const GIFT_ERRORS = {
     alreadyReplied: 'gift.already-replied',
     /** Past `GIFT_LIMITS.replyPerMinute` or `replyPerDay`. */
     replyRateLimited: 'gift.reply-rate-limited',
+    /**
+     * A money or item gift accepted with no `acceptKey`: the caller is a
+     * build that predates them and would credit nothing. The gift is left
+     * as it was, to accept once the game updates.
+     */
+    updateRequired: 'gift.update-required',
 } as const;
 export const GIFT_ERROR_CODES = Object.values(GIFT_ERRORS);
 export type GiftErrorCode = (typeof GIFT_ERRORS)[keyof typeof GIFT_ERRORS];
