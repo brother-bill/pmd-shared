@@ -475,6 +475,25 @@ export type PmdStoryRecord = z.infer<typeof PmdStoryRecordSchema>;
  *
  * Absent means 0 on both sides, so a save the server never replaced (and an
  * older client that sends no revision) keeps working unchanged.
+ *
+ * ── Per slot (ticket 5290) ─────────────────────────────────────────────────
+ *
+ * The revision is the account's, one counter for every save slot. A player's
+ * reset of ONE slot (`POST /pmd/save/reset`) advances it too, and replaces
+ * only that slot, so each answer also carries `slotRevision`: the revision at
+ * which ITS slot's server copy was last replaced by anything other than a
+ * push of that slot (an admin write replaces every slot; a reset, its own).
+ * `slotRevision` is never above `revision`, and absent means `revision` (an
+ * api-time from before it, or a save no reset has touched).
+ *
+ * The rule above is per slot: a PUT (or a reset) is refused
+ * `save.superseded` when its `basedOnRevision` is below its slot's
+ * `slotRevision`, so a device on the other slot keeps pushing its own play
+ * through a reset of this one. A client therefore keeps one
+ * `basedOnRevision` per slot, sends the one for the slot it pushes, and moves
+ * a slot's only on an answer about that slot. A GET whose `slotRevision` is
+ * above the slot's `basedOnRevision` means the slot was replaced under it:
+ * adopt the answer (a null `blob` means start that slot over).
  */
 export const SaveRevisionSchema = z.number().int().nonnegative();
 
@@ -505,6 +524,11 @@ export const SaveAccountIdSchema = z.number().int().positive();
  * not part of the save, and the server stores the blob without it.
  */
 export const PutSaveRequestSchema = PmdSaveBlobSchema.extend({
+    /**
+     * The revision this slot's local save was last adopted at (absent = 0).
+     * Below the stored `slotRevision` of the blob's slot, the PUT is refused
+     * 409 `SAVE_ERRORS.superseded` (see `SaveRevisionSchema`).
+     */
     basedOnRevision: SaveRevisionSchema.optional(),
     /**
      * The account the client believes it is pushing for (`SaveAccountIdSchema`).
@@ -517,9 +541,39 @@ export const PutSaveRequestSchema = PmdSaveBlobSchema.extend({
 });
 export type PutSaveRequest = z.infer<typeof PutSaveRequestSchema>;
 
+/**
+ * POST /api/pmd/save/reset request body (ticket 5290): the player's own reset
+ * of ONE save slot, from the game's "Reset this save". Every field is
+ * required, because the route destroys a save:
+ *
+ *  - `slot`: the slot to reset. The other slot is not touched.
+ *  - `expectedAccountId`: the account the client believes it is signed in
+ *    to. Not the session's, refused 409 `SAVE_ERRORS.accountMismatch` before
+ *    anything is read, as on PUT: the shared cookies moved to another account.
+ *  - `basedOnRevision`: the slot's `basedOnRevision`, as a PUT of that slot
+ *    would send it. Below the slot's stored `slotRevision`, refused 409
+ *    `SAVE_ERRORS.superseded` with the slot's current `SaveResponse`: the
+ *    slot was replaced since the client last adopted it.
+ *
+ * Stored, the slot reads as a slot never stored (`savedAt`, `schemaVersion`
+ * and `blob` null), the save it held is kept in the row's history for
+ * recovery, and `revision` and that slot's `slotRevision` go up by one, so
+ * every device still holding the old save of that slot is refused
+ * `save.superseded` and starts it over instead of pushing it back.
+ */
+export const ResetSaveSlotRequestSchema = z.object({
+    slot: SaveSlotIdSchema,
+    expectedAccountId: SaveAccountIdSchema,
+    basedOnRevision: SaveRevisionSchema,
+});
+export type ResetSaveSlotRequest = z.infer<typeof ResetSaveSlotRequestSchema>;
+
 /** Keyed i18n codes the save routes refuse with (the `ACQUISITION_ERRORS` convention). */
 export const SAVE_ERRORS = {
-    /** 409: the PUT's `basedOnRevision` is below the server's; adopt the server copy. */
+    /**
+     * 409: the PUT's (or reset's) `basedOnRevision` is below its slot's
+     * `slotRevision`; adopt the server copy of that slot.
+     */
     superseded: 'save.superseded',
     /**
      * 413, or refused before sending: the save is over `SAVE_LIMITS` (the body
@@ -529,8 +583,8 @@ export const SAVE_ERRORS = {
      */
     tooLarge: 'save.tooLarge',
     /**
-     * 409: the PUT's `expectedAccountId` is not the account its session is
-     * signed in to (`SaveAccountIdSchema`): the shared cookies moved to
+     * 409: the PUT's (or reset's) `expectedAccountId` is not the account its
+     * session is signed in to (`SaveAccountIdSchema`): the shared cookies moved to
      * another account while the push was being built. Nothing was read or
      * written, and the body carries no save. The client stops pushing and
      * reconciles once it knows whose session it holds.
@@ -581,7 +635,7 @@ function isSizeIssue(issue: unknown): boolean {
     return false;
 }
 
-/** GET/PUT /api/pmd/save response. */
+/** GET/PUT /api/pmd/save and POST /api/pmd/save/reset response. */
 export const SaveResponseSchema = z.object({
     savedAt: z.string().nullable(),
     schemaVersion: z.number().int().nullable(),
@@ -603,6 +657,15 @@ export const SaveResponseSchema = z.object({
     awayInMinecraft: z.array(z.string()).optional(),
     /** The save revision this response reflects; absent = 0 (see `SaveRevisionSchema`). */
     revision: SaveRevisionSchema.optional(),
+    /**
+     * The revision at which this answer's slot was last replaced by anything
+     * but a push of its own: an admin write (every slot) or the player's reset
+     * of this slot (`POST /pmd/save/reset`). Never above `revision`; absent =
+     * `revision`. What a PUT's `basedOnRevision` is compared with, and what a
+     * client on this slot compares its own with before adopting an answer
+     * (see `SaveRevisionSchema`).
+     */
+    slotRevision: SaveRevisionSchema.optional(),
     /**
      * The save slot this response is about (`save-slots.ts`): a GET answers
      * `?slot=` (absent = 1) with that slot's view of the stored save, a PUT
