@@ -899,6 +899,20 @@ export {
 } from './population';
 export type { InstallRequest, PopulationResponse, PresenceHeartbeatRequest } from './population';
 
+// The server notice and release the presence heartbeat's 204 carries as
+// headers: a coming restart, update or maintenance, and the API's build.
+export {
+    SERVER_NOTICE_HEADER,
+    SERVER_NOTICE_HEADER_MAX,
+    SERVER_RELEASE_HEADER,
+    ServerNoticeKindSchema,
+    ServerNoticeSchema,
+    ServerReleaseSchema,
+    formatServerNoticeHeader,
+    parseServerNoticeHeader,
+} from './server-notice';
+export type { ServerNotice, ServerNoticeKind, ServerRelease } from './server-notice';
+
 // Short-lived TURN credentials for the client's P2P sessions (pmd-online
 // doc 52 §2.4, #1230).
 export { TURN_UNCONFIGURED_CODE, TurnCredentialsSchema } from './turn';

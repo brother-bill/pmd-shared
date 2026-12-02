@@ -4,7 +4,15 @@
  * ping. None needs an account.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
-import { InstallRequestSchema, PopulationResponseSchema, PresenceHeartbeatRequestSchema } from '../../core';
+import {
+    InstallRequestSchema,
+    PopulationResponseSchema,
+    PresenceHeartbeatRequestSchema,
+    SERVER_NOTICE_HEADER,
+    SERVER_NOTICE_HEADER_MAX,
+    SERVER_RELEASE_HEADER,
+    ServerReleaseSchema,
+} from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, optionalSession, throttled } from '../pmd-common/schemas';
 
@@ -66,7 +74,27 @@ export const pmdSendPresenceHeartbeat = defineRoute({
     `,
     body: PresenceHeartbeatRequestSchema,
     responses: {
-        204: { description: 'Received, counted or not' },
+        204: {
+            description: 'Received, counted or not',
+            headers: z.object({
+                [SERVER_NOTICE_HEADER]: z.string().max(SERVER_NOTICE_HEADER_MAX).optional().meta({ description: doc`
+                    Present only while a server notice is stored: a coming
+                    \`restart\`, \`update\` or \`maintenance\`, as compact
+                    ASCII JSON of pmd-contracts' \`ServerNoticeSchema\` (\`id\`,
+                    \`kind\`, \`startsAt\`, \`seconds\`, \`release\`), at most
+                    ${SERVER_NOTICE_HEADER_MAX} characters. Read it with
+                    \`parseServerNoticeHeader\`, which answers null for anything
+                    malformed or of an unknown kind. Older servers do not send
+                    it; older clients ignore it.
+                ` }),
+                [SERVER_RELEASE_HEADER]: ServerReleaseSchema.optional().meta({ description: doc`
+                    The API's build (\`PmdServerRelease\`), derived from both of
+                    its commit SHAs and the same on every replica, so a change
+                    means a new build is serving. Compare it for equality only.
+                    Older servers do not send it; older clients ignore it.
+                ` }),
+            }),
+        },
         400: { description: '`sid` is not a UUIDv4', body: PmdErrorResponse },
     },
 });
