@@ -43,7 +43,7 @@ import { RANK_TIER_RP } from './register';
  *    know costs that entry or that word, never the whole frame. So adding a
  *    room, a refuse reason or a bye reason needs no version bump.
  *
- * A new frame kind (`report`, `cafe`, `card`) needs no bump either, and
+ * A new frame kind (`report`, `cafe`, `card`, `notice`) needs no bump either, and
  * ships relay first: a relay older than a client frame strikes it as
  * malformed, so the client sends one only once the relay that reads it is
  * deployed, while an older client's `parseWorldServerFrame` returns `null`
@@ -810,6 +810,33 @@ export const WorldByeFrameSchema = z.object({
     reason: WorldByeReasonSchema,
 });
 
+/** What a notice is about. Only `restart` so far. */
+export const WORLD_NOTICE_KINDS = ['restart'] as const;
+
+/** The longest notice the relay gives (and its `WORLD_RESTART_NOTICE_MS` allows). */
+export const WORLD_RESTART_NOTICE_MAX_MS = 120_000;
+
+/**
+ * The restart notice: before a deploy's SIGTERM ends every session, the relay
+ * tells each seated player that Zosma restarts in `ms` milliseconds and keeps
+ * relaying until then, so the game can say so in town ("Zosma restarts in 30
+ * seconds; you will be reconnected") instead of the world simply vanishing.
+ * Then `bye{restart}` and close code 1012, as before, and the client resumes
+ * on its own. A player seated during the notice gets one with the time left.
+ *
+ * `ms` is relative, not a time of day: the player's clock is not the pod's.
+ *
+ * A new `t`, so no version bump: a client older than this frame reads it
+ * as `null` (`parseWorldServerFrame`) and drops it.
+ */
+export const WorldNoticeFrameSchema = z.object({
+    t: z.literal('notice'),
+    kind: z.enum(WORLD_NOTICE_KINDS),
+    /** Milliseconds until the relay ends the session with `bye{restart}`. */
+    ms: z.number().int().nonnegative().max(WORLD_RESTART_NOTICE_MAX_MS),
+});
+export type WorldNoticeFrame = z.infer<typeof WorldNoticeFrameSchema>;
+
 /**
  * Where the café is in its hand-over (#4189):
  *
@@ -893,6 +920,7 @@ export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldServerMsgFrameSchema,
     WorldRosterFrameSchema,
     WorldByeFrameSchema,
+    WorldNoticeFrameSchema,
     WorldCafeServerFrameSchema,
     WorldCardServerFrameSchema,
 ]);
