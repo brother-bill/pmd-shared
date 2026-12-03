@@ -29,6 +29,9 @@ import {
  * hold. The server checks an admin-composed gift against it, so every value is
  * read from committed PMD inputs.
  *
+ * Plain items (doc 81 §5) are the items an admin may gift into the bag, not
+ * onto a Pokémon: every registry item but the exclusions below.
+ *
  * Learnsets (parent #2742) go to a module of their own: per species, the
  * catalogue moves `@pkmn` lists it, or a pre-evolution, as learning, by
  * source. They only warn: an admin may give an egg or event move on purpose,
@@ -52,6 +55,46 @@ const MAX_SPECIES_NAME = 40;
 const MIN_SPECIES = 1000;
 const MIN_MOVES = 700;
 const MIN_ITEMS = 200;
+
+/**
+ * Plain-item gifts (doc 81 §5), by registry category: `true` may be gifted
+ * into the bag, `false` never. Every category is listed, so a registry that
+ * gains one fails generation until it is decided here, before an admin can
+ * gift it.
+ */
+const PLAIN_ITEM_CATEGORIES: Readonly<Record<string, boolean>> = {
+    food: true,
+    berry: true,
+    seed: true,
+    orb: true,
+    drink: true,
+    held: true,
+    tm: true,
+    throwable: true,
+    // Deposit boxes, opened by Xatu: found and sold like any loot.
+    box: true,
+    furniture: true,
+    material: true,
+    tool: true,
+    // Key items: the Key, found and never sold, opens a sealed staircase,
+    // and the Link Box is spent linking moves. Not an admin's to hand out.
+    key: false,
+};
+/**
+ * Id words (between underscores) never gifted as plain items, and the
+ * categories each applies in (`all`, or a list): deeds (a home tier is bought
+ * from the bank, not carried) and story items, which the game must not hand
+ * out twice, anywhere; ribbons among held items (the Joy, Luminous, Sun and
+ * Lunar Ribbons), not a furniture piece named for one (the Wreath Ribbon). A
+ * ribbon stays in `items`, so a gifted Pokémon may still hold one.
+ */
+const PLAIN_ITEM_EXCLUDED_WORDS: Readonly<Record<string, 'all' | readonly string[]>> = {
+    deed: 'all',
+    story: 'all',
+    ribbon: ['held'],
+};
+/** The plain items are most of the registry; far fewer means a misread category. */
+const MIN_PLAIN_ITEMS = MIN_ITEMS;
 
 /** `@pkmn` learnset sources by their letter: level-up, egg, TM/HM, tutor, and the rest. */
 const LEARN_CATEGORIES = ['levelUp', 'egg', 'machine', 'tutor', 'event'] as const;
@@ -80,6 +123,7 @@ interface Catalog {
     species: Record<string, { dexNo: number; gender: Gender }>;
     moves: string[];
     items: string[];
+    plainItems: string[];
 }
 
 /** Move names by category, each sorted. */
@@ -191,7 +235,7 @@ export async function evaluateCatalog(
         throw new Error('Missing ITEM_REGISTRY or POKE_MONEY_ITEM_ID');
     }
 
-    const catalog: Catalog = { species: {}, moves: [], items: [] };
+    const catalog: Catalog = { species: {}, moves: [], items: [], plainItems: [] };
 
     // Species: every gen-9 species with a sprite of its own, minus the formes
     // that exist only in battle (megas are a held-stone mode, not a roster
@@ -239,16 +283,40 @@ export async function evaluateCatalog(
     }
 
     // Items: everything the bag holds is holdable, except the currency pseudo-item.
+    // Plain items: the same, minus the excluded categories and id words.
     for (const [id, value] of Object.entries(registry as Record<string, unknown>)) {
-        const item = value as { id?: unknown } | null;
-        if (!/^[a-z0-9_]+$/.test(id) || id.length > 64 || item?.id !== id) {
+        const item = value as { id?: unknown; category?: unknown } | null;
+        if (
+            !/^[a-z0-9_]+$/.test(id) ||
+            id.length > 64 ||
+            item?.id !== id ||
+            typeof item.category !== 'string'
+        ) {
             throw new Error(`Invalid registry entry: ${id}`);
         }
-        if (id !== currency) catalog.items.push(id);
+        if (id === currency) continue;
+        catalog.items.push(id);
+        if (!Object.hasOwn(PLAIN_ITEM_CATEGORIES, item.category)) {
+            throw new Error(`Unclassified item category ${item.category} (${id})`);
+        }
+        const category = item.category;
+        const excluded = id.split('_').some(word => {
+            const where = Object.hasOwn(PLAIN_ITEM_EXCLUDED_WORDS, word)
+                ? PLAIN_ITEM_EXCLUDED_WORDS[word]
+                : undefined;
+            return where === 'all' || (where !== undefined && where.includes(category));
+        });
+        if (PLAIN_ITEM_CATEGORIES[category] && !excluded) {
+            catalog.plainItems.push(id);
+        }
     }
     catalog.items.sort(compare);
+    catalog.plainItems.sort(compare);
     if (catalog.items.length < MIN_ITEMS || !Object.hasOwn(registry, currency)) {
         throw new Error('Item registry is missing or truncated');
+    }
+    if (catalog.plainItems.length < MIN_PLAIN_ITEMS) {
+        throw new Error('Plain items are missing or truncated');
     }
 
     for (const pkg of PINNED_PACKAGES) {
@@ -344,6 +412,11 @@ function render(
         '    readonly moves: readonly string[];',
         '    /** Every holdable item id, sorted; the currency pseudo-item is not one. */',
         '    readonly items: readonly string[];',
+        '    /**',
+        '     * Every item id an admin may gift into the bag (doc 81 §5), sorted: the',
+        '     * items minus key items, deeds, story items and ribbons.',
+        '     */',
+        '    readonly plainItems: readonly string[];',
         '}',
         '',
         `export const GIFT_CATALOG_VERSION = '${version}';`,
@@ -382,6 +455,9 @@ function render(
         '    items: [',
         ...catalog.items.map(item => `        ${json(item)},`),
         '    ],',
+        '    plainItems: [',
+        ...catalog.plainItems.map(item => `        ${json(item)},`),
+        '    ],',
         '});',
         '',
         '// Own keys only: a name such as `constructor` or `__proto__` is never a catalogue entry.',
@@ -389,6 +465,7 @@ function render(
         '    Object.prototype.hasOwnProperty.call(record, key);',
         'const giftMoves: ReadonlySet<string> = new Set(GIFT_CATALOG.moves);',
         'const giftItems: ReadonlySet<string> = new Set(GIFT_CATALOG.items);',
+        'const giftPlainItems: ReadonlySet<string> = new Set(GIFT_CATALOG.plainItems);',
         '',
         'export function giftSpecies(species: string): GiftSpecies | undefined {',
         '    return own(GIFT_CATALOG.species, species) ? GIFT_CATALOG.species[species] : undefined;',
@@ -401,6 +478,11 @@ function render(
         '',
         'export function isGiftItem(itemId: string): boolean {',
         '    return giftItems.has(itemId);',
+        '}',
+        '',
+        '/** Whether an admin may gift `itemId` into the bag as a plain item (doc 81 §5). */',
+        'export function isGiftPlainItem(itemId: string): boolean {',
+        '    return giftPlainItems.has(itemId);',
         '}',
         '',
     ].join('\n');

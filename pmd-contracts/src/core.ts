@@ -85,19 +85,25 @@ export {
     giftSpecies,
     isGiftItem,
     isGiftMove,
+    isGiftPlainItem,
 } from './gift-catalog.generated';
 export type { GiftCatalog, GiftGender, GiftSpecies } from './gift-catalog.generated';
 export { giftLearnset } from './gift-learnsets.generated';
 export type { GiftLearnset } from './gift-learnsets.generated';
 export {
+    GIFT_ITEMS_PROBLEMS,
+    GIFT_ITEMS_PROBLEM_CODES,
     GIFT_SPEC_PROBLEMS,
     GIFT_SPEC_PROBLEM_CODES,
     GIFT_SPEC_WARNINGS,
     GIFT_SPEC_WARNING_CODES,
+    giftItemsProblems,
     giftSpecProblems,
     giftSpecWarnings,
 } from './gift-catalog';
 export type {
+    GiftItemsProblem,
+    GiftItemsProblemCode,
     GiftSpecCheck,
     GiftSpecProblem,
     GiftSpecProblemCode,

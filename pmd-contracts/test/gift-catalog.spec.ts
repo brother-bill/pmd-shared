@@ -4,17 +4,22 @@ import {
     GIFT_CATALOG,
     GIFT_CATALOG_SOURCE,
     GIFT_CATALOG_VERSION,
+    GIFT_ITEMS_PROBLEMS,
+    GIFT_ITEMS_PROBLEM_CODES,
+    GIFT_LIMITS,
     GIFT_SPEC_PROBLEMS,
     GIFT_SPEC_PROBLEM_CODES,
     GIFT_SPEC_WARNINGS,
     GIFT_SPEC_WARNING_CODES,
     GiftPokemonSpecSchema,
+    giftItemsProblems,
     giftLearnset,
     giftSpecies,
     giftSpecProblems,
     giftSpecWarnings,
     isGiftItem,
     isGiftMove,
+    isGiftPlainItem,
     type GiftSpecCheck,
 } from '../src';
 
@@ -91,11 +96,94 @@ void it('knows every holdable item id but the currency', () => {
     assert.equal(isGiftItem('Oran Berry'), false);
 });
 
+void it('lists every item an admin may gift into the bag: the items minus key items and ribbons', () => {
+    assert.ok(Object.isFrozen(GIFT_CATALOG.plainItems));
+    assert.ok(GIFT_CATALOG.plainItems.length >= 200);
+    assert.deepEqual([...GIFT_CATALOG.plainItems].sort(), [...GIFT_CATALOG.plainItems]);
+    for (const item of GIFT_CATALOG.plainItems) assert.equal(isGiftItem(item), true, item);
+    // A berry, a held band, a mega stone, a TM, a deposit box, a tool and a
+    // furniture piece named for a ribbon are all plain items.
+    for (const item of [
+        'oran_berry',
+        'power_band',
+        'charizardite_x',
+        'tm_agility',
+        'box_nifty',
+        'watering_can',
+        'wreath_ribbon',
+    ]) {
+        assert.equal(isGiftPlainItem(item), true, item);
+    }
+    // Key items and the held ribbons are not, nor the currency; a ribbon is
+    // still a held item a gifted Pokémon may hold.
+    const excluded = GIFT_CATALOG.items.filter(item => !isGiftPlainItem(item));
+    assert.deepEqual(excluded, [
+        'joy_ribbon',
+        'key',
+        'link_box',
+        'luminous_ribbon',
+        'lunar_ribbon',
+        'sun_ribbon',
+    ]);
+    assert.equal(isGiftItem('joy_ribbon'), true);
+    assert.equal(isGiftPlainItem('poke_money'), false);
+    assert.equal(isGiftPlainItem('Oran Berry'), false);
+});
+
+void it('checks plain-item rows: known, once each, in a stackable quantity', () => {
+    const max = GIFT_LIMITS.itemQtyMax;
+    assert.deepEqual(
+        giftItemsProblems([
+            { itemId: 'oran_berry', qty: 1 },
+            { itemId: 'apple_red', qty: max },
+        ]),
+        [],
+    );
+    assert.deepEqual(giftItemsProblems([]), []);
+    assert.deepEqual(
+        giftItemsProblems([
+            { itemId: 'oran_berry', qty: 0 },
+            { itemId: 'key', qty: 1 },
+            { itemId: 'oran_berry', qty: max + 1 },
+            { itemId: 'poke_money', qty: 1.5 },
+            { itemId: 'key', qty: 1 },
+            { itemId: 'apple_red', qty: -1 },
+        ]),
+        [
+            { code: GIFT_ITEMS_PROBLEMS.qtyOutOfRange, field: 'items.0.qty' },
+            { code: GIFT_ITEMS_PROBLEMS.unknownItem, field: 'items.1.itemId' },
+            { code: GIFT_ITEMS_PROBLEMS.duplicateItem, field: 'items.2.itemId' },
+            { code: GIFT_ITEMS_PROBLEMS.qtyOutOfRange, field: 'items.2.qty' },
+            { code: GIFT_ITEMS_PROBLEMS.unknownItem, field: 'items.3.itemId' },
+            { code: GIFT_ITEMS_PROBLEMS.qtyOutOfRange, field: 'items.3.qty' },
+            // An unknown id is unknown, not also a duplicate.
+            { code: GIFT_ITEMS_PROBLEMS.unknownItem, field: 'items.4.itemId' },
+            { code: GIFT_ITEMS_PROBLEMS.qtyOutOfRange, field: 'items.5.qty' },
+        ],
+    );
+    for (const qty of [Number.NaN, Number.POSITIVE_INFINITY]) {
+        assert.deepEqual(giftItemsProblems([{ itemId: 'oran_berry', qty }]), [
+            { code: GIFT_ITEMS_PROBLEMS.qtyOutOfRange, field: 'items.0.qty' },
+        ]);
+    }
+    assert.deepEqual(GIFT_ITEMS_PROBLEM_CODES, [
+        'gift.items.unknown-item',
+        'gift.items.duplicate-item',
+        'gift.items.qty-out-of-range',
+    ]);
+});
+
 void it('never resolves a prototype key as a species, move or item', () => {
     for (const key of prototypeKeys) {
         assert.equal(giftSpecies(key), undefined, key);
         assert.equal(isGiftMove(key), false, key);
         assert.equal(isGiftItem(key), false, key);
+        assert.equal(isGiftPlainItem(key), false, key);
+        assert.deepEqual(
+            giftItemsProblems([{ itemId: key, qty: 1 }]).map(p => p.field),
+            ['items.0.itemId'],
+            key,
+        );
         assert.equal(giftLearnset(key), undefined, key);
         assert.deepEqual(giftSpecWarnings({ ...eevee, species: key }), [], key);
         assert.deepEqual(

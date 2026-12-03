@@ -38,7 +38,14 @@ const inputs: Record<string, string> = {
         import { BALANCE } from './balance.config';
         export const POKE_MONEY_ITEM_ID = 'poke_money';
         const ids = ['poke_money', 'oran_berry', ...Array.from({ length: BALANCE.fillerItems }, (_, i) => 'item_' + i)];
-        export const ITEM_REGISTRY = Object.fromEntries(ids.map(id => [id, { id, name: id }]));`,
+        const special: Record<string, string> = {
+            key: 'key', link_box: 'key', joy_ribbon: 'held', sun_ribbon: 'held',
+            wreath_ribbon: 'furniture', home_deed: 'tool', story_letter: 'material', box_nifty: 'box',
+        };
+        export const ITEM_REGISTRY = Object.fromEntries([
+            ...ids.map(id => [id, { id, name: id, category: 'food' }]),
+            ...Object.entries(special).map(([id, category]) => [id, { id, name: id, category }]),
+        ]);`,
     [balancePath]: `export const BALANCE = { fillerItems: 200 };`,
 };
 
@@ -230,7 +237,7 @@ void it('emits sorted keys and lists', async () => {
             .slice(2)
             .map(line => JSON.parse(line.trim().replace(/,$/, '')) as string);
     };
-    for (const list of [block('moves: ['), block('items: [')]) {
+    for (const list of [block('moves: ['), block('items: ['), block('plainItems: [')]) {
         assert.ok(list.length > 0);
         assert.deepEqual(
             [...list].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
@@ -242,6 +249,30 @@ void it('emits sorted keys and lists', async () => {
         [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
         names,
     );
+});
+
+void it('emits plain items: the items minus key items, deeds, story items and held ribbons', async () => {
+    const output = await generate();
+    const block = (open: string): string[] => {
+        const start = output.indexOf(`\n    ${open}\n`);
+        const end = output.indexOf('\n    ]', start);
+        return output
+            .slice(start, end)
+            .split('\n')
+            .slice(2)
+            .map(line => JSON.parse(line.trim().replace(/,$/, '')) as string);
+    };
+    const items = block('items: [');
+    const plain = block('plainItems: [');
+    assert.deepEqual(
+        items.filter(item => !plain.includes(item)),
+        ['home_deed', 'joy_ribbon', 'key', 'link_box', 'story_letter', 'sun_ribbon'],
+    );
+    assert.ok(plain.every(item => items.includes(item)));
+    // A furniture piece named for a ribbon is not a ribbon; a deposit box is loot.
+    assert.ok(plain.includes('wreath_ribbon') && plain.includes('box_nifty'));
+    assert.ok(!plain.includes('poke_money'));
+    assert.match(output, /\nexport function isGiftPlainItem\(itemId: string\): boolean \{\n/);
 });
 
 void it('moves the version when any evaluated input or package pin changes, and only then', async () => {
@@ -378,7 +409,30 @@ void it('refuses truncated, missing or invalid input instead of a partial catalo
             /Item registry is missing or truncated/,
         ],
         [replace(registryPath, "'item_' + i", "'Item ' + i"), /Invalid registry entry/],
-        [replace(registryPath, '{ id, name: id }', '{ name: id }'), /Invalid registry entry/],
+        [
+            replace(
+                registryPath,
+                "{ id, name: id, category: 'food' }",
+                "{ name: id, category: 'food' }",
+            ),
+            /Invalid registry entry/,
+        ],
+        [
+            replace(registryPath, "{ id, name: id, category: 'food' }", '{ id, name: id }'),
+            /Invalid registry entry: poke_money/,
+        ],
+        [
+            replace(registryPath, "category: 'food' }", "category: 'gadget' }"),
+            /Unclassified item category gadget \(oran_berry\)/,
+        ],
+        [
+            replace(registryPath, "home_deed: 'tool'", "home_deed: 'deed'"),
+            /Unclassified item category deed/,
+        ],
+        [
+            replace(registryPath, "category: 'food' }", "category: 'key' }"),
+            /Plain items are missing or truncated/,
+        ],
         [
             replace(registryPath, "ids = ['poke_money', ", 'ids = ['),
             /Item registry is missing or truncated/,
