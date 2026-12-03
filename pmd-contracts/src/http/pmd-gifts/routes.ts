@@ -48,12 +48,22 @@ export const pmdAcceptGift = defineRoute({
     security: session,
     summary: 'Accept a gift into the roster; the register mints it (idempotent)',
     description: doc`
-        From \`pending\` or \`declined\`. No body: the gift id is the whole
-        request, and what is minted comes from the gift, never the client.
+        From \`pending\` or \`declined\`. The body is optional:
+        \`{ acceptKey }\`, a uuid the client mints when it first records the
+        accept in its slot-scoped ledger and sends on every replay. What is
+        minted or credited comes from the gift, never the client.
         The register mints the gift's Pokémon into the caller's roster under
         the id the gift was created with (\`origin\` \`filed\`); the spec is
-        not re-checked. A message-only gift mints nothing: its status moves,
-        the roster is not counted, and \`pokemon\` is null.
+        not re-checked. A message, money or item gift mints nothing: its
+        status moves, the roster is not counted, and \`pokemon\` is null; the
+        client credits the money or items itself.
+
+        The first accept stores \`acceptKey\` on the gift. \`acceptedHere\`
+        is true for the request that moved the gift and for a replay carrying
+        the stored key, and false for a replay under another key, or none,
+        once a key is stored: another save slot or device is told the gift
+        was accepted elsewhere, and credits nothing. Pokémon and message
+        gifts are always answered true.
 
         Idempotent: a replay, however late, answers with the same row and
         \`alreadyAccepted: true\`, and so does the loser of two racing
@@ -62,15 +72,22 @@ export const pmdAcceptGift = defineRoute({
         \`gift.withdrawn\` (an admin took it back, before or during the
         accept); 409 \`gift.roster-full\` (the roster holds
         \`REGISTER_CONFIG.rosterCap\` active rows; the gift is left as it was,
-        to accept once there is room).
+        to accept once there is room); 409 \`gift.update-required\` (a money
+        or item gift sent with no \`acceptKey\`, from a build that predates
+        them; the gift is left as it was, to accept once the game updates).
     `,
     params: giftParams,
+    // The optional body is `AcceptGiftRequestSchema`. It is documented above
+    // but not yet declared here: api-time's served-routes parity requires a
+    // handler to read a body exactly when the operation declares one, so
+    // `body: { schema: AcceptGiftRequestSchema, required: false }` lands with
+    // the api-time handler that reads `acceptKey` (doc 81 §9, child 3).
     responses: {
-        200: { description: 'The gift, now accepted, and the register row it became (null for a message-only gift)', body: AcceptGiftResponseSchema },
-        400: { description: '`id` is not a uuid', body: PmdErrorResponse },
+        200: { description: 'The gift, now accepted, the register row it became (null for a message, money or item gift) and whether this caller\'s accept it was (`acceptedHere`)', body: AcceptGiftResponseSchema },
+        400: { description: '`id` or `acceptKey` is not a uuid', body: PmdErrorResponse },
         ...signedIn,
         404: { description: '`gift.unknown`', body: PmdErrorResponse },
-        409: { description: '`gift.roster-full`: no room on the roster; nothing changed', body: PmdErrorResponse },
+        409: { description: '`gift.roster-full` (no room on the roster) or `gift.update-required` (a money or item gift with no `acceptKey`); nothing changed', body: PmdErrorResponse },
         410: { description: '`gift.withdrawn`', body: PmdErrorResponse },
         ...throttled('gift-write'),
     },
