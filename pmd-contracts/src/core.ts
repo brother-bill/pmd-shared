@@ -44,6 +44,15 @@ export {
 } from './save-slots';
 export type { SaveSlotId } from './save-slots';
 
+// The pmd-online-save file (#5526): pmd-online writes it, client-time's admin import reads it.
+export {
+    PMD_SAVE_FILE_FORMAT,
+    PMD_SAVE_FILE_FORMAT_VERSION,
+    PmdSaveFileSchema,
+    readSaveImport,
+} from './save-file';
+export type { PmdSaveFile, SaveImportRead } from './save-file';
+
 // Player gifts (parent #2662): the mailbox an admin's gift waits in.
 export {
     AcceptGiftRequestSchema,
