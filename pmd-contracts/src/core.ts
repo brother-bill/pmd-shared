@@ -44,6 +44,18 @@ export {
 } from './save-slots';
 export type { SaveSlotId } from './save-slots';
 
+// Real progress in a save slot (follow-up to #5525): what a fresh game may not replace.
+export {
+    SAVE_STARTING_GRANT,
+    SAVE_TUTORIAL_STORY_BEATS,
+    SaveFreshOverProgressResponseSchema,
+    SaveProgressSummarySchema,
+    hasRealSaveProgress,
+    saveProgressSummary,
+    summaryHasRealProgress,
+} from './save-progress';
+export type { SaveFreshOverProgressResponse, SaveProgressSummary } from './save-progress';
+
 // Player gifts (parent #2662): the mailbox an admin's gift waits in.
 export {
     AcceptGiftRequestSchema,
