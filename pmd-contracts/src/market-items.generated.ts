@@ -752,6 +752,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "trophy_shelf": { id: "trophy_shelf", category: "furniture", refBuy: 2400, refSell: 600, vaultEligible: true, band: "unique" },
     "trunk_large": { id: "trunk_large", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
     "trunk_small": { id: "trunk_small", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
+    "tunnel_wand": { id: "tunnel_wand", category: "orb", refBuy: 600, refSell: 180, vaultEligible: true, band: "rare" },
     "twist_band": { id: "twist_band", category: "held", refBuy: 1200, refSell: 350, vaultEligible: true, band: "rare" },
     "tyranitarite": { id: "tyranitarite", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
     "vase": { id: "vase", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
