@@ -590,6 +590,15 @@ export const SAVE_ERRORS = {
      * reconciles once it knows whose session it holds.
      */
     accountMismatch: 'save.accountMismatch',
+    /**
+     * 409 (PUT): the push carries a save with no real progress
+     * (`hasRealSaveProgress`) over a slot that has some: a brand-new game
+     * about to replace a played one. Nothing was written; the body is
+     * `SaveFreshOverProgressResponseSchema`, the stored slot's save and both
+     * progress summaries, so the client can ask the player which save they
+     * want. Starting over on purpose is `POST /pmd/save/reset`, then the push.
+     */
+    freshOverProgress: 'save.freshOverProgress',
 } as const;
 
 /**
