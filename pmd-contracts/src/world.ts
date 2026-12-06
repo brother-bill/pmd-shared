@@ -160,6 +160,13 @@ export const WORLD_PARTY_TAG_RE = /^[0-9a-f]{3}$/;
 export const WorldPartyTagSchema = z.string().regex(WORLD_PARTY_TAG_RE);
 
 /**
+ * A town mega forme (`tm`, owner 2026-12-04): the dex forme suffix the
+ * leader's held stone shows in town, or '' for the base forme. A closed set,
+ * so presence carries no free text through it.
+ */
+export const WORLD_TOWN_MEGA_RE = /^(?:Mega(?:-[XY])?)?$/;
+
+/**
  * The presence projection (doc 50 §6, #1114): the only keys a world `state`
  * frame may carry. The world gets a *town* record, never the party one, so
  * party-only fields (`floor`, `hp`, `st`/`stg`, `atk`…`spd`, `rc`,
@@ -189,6 +196,9 @@ export const WORLD_PRESENCE_KEYS = [
     'vf',
     // The leader's coat (0/1): a stranger's shiny is as public as its species.
     'shiny',
+    // The forme its held stone shows in town ('' / 'Mega' / 'Mega-X' /
+    // 'Mega-Y', owner 2026-12-04): as public as the coat.
+    'tm',
     'pt',
 ] as const;
 export type WorldPresenceKey = (typeof WORLD_PRESENCE_KEYS)[number];
@@ -303,6 +313,7 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     fs: z.number().int().min(0).max(2),
     vf: presenceBit,
     shiny: presenceBit,
+    tm: z.string().regex(WORLD_TOWN_MEGA_RE),
     pt: WorldPartyTagSchema,
 } as const satisfies Record<WorldPresenceKey, z.ZodType>;
 
