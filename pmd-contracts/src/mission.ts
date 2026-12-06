@@ -154,6 +154,23 @@ export const MissionSchema = z.object({
 });
 export type Mission = z.infer<typeof MissionSchema>;
 
+/**
+ * The shallowest floor an escort may lead to. An escort to floor 1 cannot be
+ * completed (player report; owner ruling 2026-12-04: an escort to floor 1
+ * should not exist), so `generateDailyBoard` never posts one.
+ */
+export const MIN_ESCORT_FLOOR = 2;
+
+/**
+ * An escort whose destination is shallower than `MIN_ESCORT_FLOOR`: a job
+ * nobody can finish. The board no longer posts one, and a client drops any
+ * already taken (pmd-online's load-time mission pass). Takes only the two
+ * fields it reads, so a stored job's loose JSON can be asked too.
+ */
+export function isUnfinishableEscort(mission: Pick<Mission, 'type' | 'targetFloor'>): boolean {
+    return mission.type === 'escort' && mission.targetFloor < MIN_ESCORT_FLOOR;
+}
+
 /** GET /pmd/board — the daily board the server generated for its game day. */
 export const BoardResponseSchema = z.object({
     date: z.string(),

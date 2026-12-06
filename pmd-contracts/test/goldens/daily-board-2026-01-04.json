@@ -1,0 +1,172 @@
+[
+    {
+        "id": "daily-2026-01-04-0",
+        "kind": "daily",
+        "type": "escort",
+        "dungeonId": "lightning-field",
+        "targetFloor": 2,
+        "client": "Pichu",
+        "difficulty": 1,
+        "reward": {
+            "money": 100,
+            "rp": 10,
+            "item": "grass_gummi"
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z"
+    },
+    {
+        "id": "daily-2026-01-04-1",
+        "kind": "daily",
+        "type": "escort",
+        "dungeonId": "aegis-cave-steel",
+        "targetFloor": 5,
+        "client": "Budew",
+        "difficulty": 2,
+        "reward": {
+            "money": 460,
+            "rp": 46,
+            "item": "cheri_berry"
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z"
+    },
+    {
+        "id": "daily-2026-01-04-2",
+        "kind": "daily",
+        "type": "deliver-item",
+        "dungeonId": "foggy-forest",
+        "targetFloor": 2,
+        "client": "Shroomish",
+        "difficulty": 2,
+        "reward": {
+            "money": 240,
+            "rp": 24,
+            "item": "fire_gummi"
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z",
+        "target": "blast_seed"
+    },
+    {
+        "id": "daily-2026-01-04-3",
+        "kind": "daily",
+        "type": "escort",
+        "dungeonId": "final-maze",
+        "targetFloor": 5,
+        "client": "Hoothoot",
+        "difficulty": 3,
+        "reward": {
+            "money": 930,
+            "rp": 93
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z"
+    },
+    {
+        "id": "daily-2026-01-04-4",
+        "kind": "daily",
+        "type": "deliver-item",
+        "dungeonId": "wyvern-hill",
+        "targetFloor": 1,
+        "client": "Togepi",
+        "difficulty": 3,
+        "reward": {
+            "money": 540,
+            "rp": 54
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z",
+        "target": "oran_berry"
+    },
+    {
+        "id": "daily-2026-01-04-5",
+        "kind": "daily",
+        "type": "defeat-outlaw",
+        "dungeonId": "southern-cavern",
+        "targetFloor": 3,
+        "client": "Hoothoot",
+        "difficulty": 3,
+        "reward": {
+            "money": 780,
+            "rp": 78,
+            "item": "link_box"
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z",
+        "target": "Nuzleaf"
+    },
+    {
+        "id": "daily-2026-01-04-6",
+        "kind": "daily",
+        "type": "deliver-item",
+        "dungeonId": "mystery-jungle",
+        "targetFloor": 2,
+        "client": "Buneary",
+        "difficulty": 4,
+        "reward": {
+            "money": 1010,
+            "rp": 101,
+            "item": "tm_calm_mind"
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z",
+        "target": "oran_berry"
+    },
+    {
+        "id": "daily-2026-01-04-7",
+        "kind": "daily",
+        "type": "deliver-item",
+        "dungeonId": "chasm-cave-depths",
+        "targetFloor": 4,
+        "client": "Wooper",
+        "difficulty": 4,
+        "reward": {
+            "money": 1320,
+            "rp": 132,
+            "item": "tm_dark_pulse"
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z",
+        "target": "oran_berry"
+    },
+    {
+        "id": "daily-2026-01-04-8",
+        "kind": "daily",
+        "type": "rescue",
+        "dungeonId": "mt-travail",
+        "targetFloor": 4,
+        "client": "Togepi",
+        "difficulty": 4,
+        "reward": {
+            "money": 1320,
+            "rp": 132
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z",
+        "target": "Wooper"
+    },
+    {
+        "id": "daily-2026-01-04-9",
+        "kind": "daily",
+        "type": "deliver-item",
+        "dungeonId": "deep-dusk-forest",
+        "targetFloor": 4,
+        "client": "Azurill",
+        "difficulty": 5,
+        "reward": {
+            "money": 2040,
+            "rp": 204,
+            "item": "zinc"
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z",
+        "target": "apple_red"
+    },
+    {
+        "id": "daily-2026-01-04-10",
+        "kind": "daily",
+        "type": "rescue",
+        "dungeonId": "silent-chasm",
+        "targetFloor": 5,
+        "client": "Shroomish",
+        "difficulty": 5,
+        "reward": {
+            "money": 2780,
+            "rp": 278,
+            "item": "twist_band"
+        },
+        "expiresAt": "2026-01-04T23:59:59.999Z",
+        "target": "Wooper"
+    }
+]
