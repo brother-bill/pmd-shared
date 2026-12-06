@@ -67,6 +67,26 @@ async function runTests(): Promise<void> {
             assert.equal(RescueJobSchema.safeParse({ ...job, [field]: 42 }).success, false);
         }
     });
+    await it('parses the set-out and release times, and older rows without them', () => {
+        for (const value of [undefined, null, '2026-10-14T12:30:00Z']) {
+            const row = { ...job, status: 'claimed', startedAt: value, releasableAt: value };
+            assert.deepEqual(RescueJobSchema.parse(row), row);
+            assert.deepEqual(RescueJobsListResponseSchema.parse({ jobs: [row] }), { jobs: [row] });
+        }
+        const started = {
+            ...job, status: 'claimed', claimedAt: job.createdAt, startedAt: '2026-10-14T12:10:00Z',
+            claimExpiresAt: '2026-10-14T18:00:00Z', releasableAt: '2026-10-14T13:10:00Z', postedByMe: true,
+        };
+        assert.deepEqual(RescueJobSchema.parse(started), started);
+        const legacy = RescueJobSchema.parse(job);
+        assert.equal(Object.hasOwn(legacy, 'startedAt'), false);
+        assert.equal(Object.hasOwn(legacy, 'releasableAt'), false);
+        for (const field of ['startedAt', 'releasableAt']) {
+            for (const bad of [42, true, {}]) {
+                assert.equal(RescueJobSchema.safeParse({ ...job, [field]: bad }).success, false);
+            }
+        }
+    });
     await it('preserves an optional private mine ownership hint without guessing old ownership', () => {
         for (const postedByMe of [true, false]) {
             const mine = { ...job, postedByMe };
@@ -122,7 +142,7 @@ async function runTests(): Promise<void> {
     await it('exports the shared rescue error vocabulary', () => {
         assert.deepEqual(RESCUE_ERROR_CODES, [
             'rescue-withdrawn', 'claim-expired', 'not-your-job', 'not-rescued',
-            'already-thanked', 'bad-gift',
+            'already-thanked', 'bad-gift', 'release-too-soon', 'claim-barred',
         ]);
     });
 }

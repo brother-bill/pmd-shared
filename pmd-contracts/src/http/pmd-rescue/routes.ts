@@ -34,11 +34,13 @@ export const pmdListOpenRescues = defineRoute({
     description: doc`
         The SOS board: open rescue jobs, newest first, at most 50. The
         caller's own SOS never appears on it (someone else has to do the
-        rescuing; claiming one's own is refused too). Lapsed jobs and claims
+        rescuing; claiming one's own is refused too), and neither does an SOS
+        the caller is barred from as its last claimer. Lapsed jobs and claims
         are settled before the read: a job past its 48-hour lifetime is
-        expired, and a claim past its 6-hour lease is reopened.
-        \`claimedByName\` is null and \`postedByMe\` absent on every row; no
-        row carries an account id or name.
+        expired; a claim whose rescuer has not set out reopens 20 minutes
+        after it was taken, and a started one at the claim's 6-hour cap. \`claimedByName\` is null and
+        \`postedByMe\` and \`releasableAt\` absent on every row; no row
+        carries an account id or name.
     `,
     responses: {
         200: { description: 'The open jobs', body: RescueJobsListResponseSchema },
@@ -59,8 +61,13 @@ export const pmdListMyRescues = defineRoute({
         finished history: a live job is at most 48 hours old). Lapsed jobs
         and claims among them are settled before the read. The only route
         that fills \`claimedByName\` (the claimer's pseudonym, never an
-        account name) and \`postedByMe\` (true for the caller's own SOS, false
-        for a rescue they claimed).
+        account name), \`postedByMe\` (true for the caller's own SOS, false
+        for a rescue they claimed) and \`releasableAt\` (on the caller's own
+        SOS only: when they may release its claimer, see
+        \`POST /pmd/rescues/{id}/release\`). \`startedAt\` is when the
+        claimer set out, null until then; \`claimExpiresAt\` is the claim's
+        current deadline (the start-by time before set-out, the 6-hour cap
+        after).
     `,
     responses: {
         200: { description: 'The caller\'s jobs', body: RescueJobsListResponseSchema },
@@ -108,21 +115,25 @@ export const pmdClaimRescue = defineRoute({
     security: session,
     summary: 'Claim an open rescue job',
     description: doc`
-        Takes the claim on an open SOS for 6 hours (\`claimExpiresAt\`).
+        Takes the claim on an open SOS. The rescuer must set out
+        (\`POST /pmd/rescues/{id}/start\`) within 20 minutes or the claim
+        reopens; once started it lasts until the 6-hour cap.
+        \`claimExpiresAt\` is the current deadline.
         Settled under the job's row lock, so of two rescuers claiming at once
         exactly one holds it. A lapsed job or claim is settled first (expired,
         or reopened), and that is kept even when the claim is refused.
 
         Idempotent for the holder: a replay answers the claim they already
         hold. Refused with 400 when the job is not open (for anyone but its
-        holder) or is the caller's own SOS, and with 403 when its dungeon is
+        holder), is the caller's own SOS, or (\`claim-barred\`) the caller is
+        this SOS's barred last claimer; and with 403 when its dungeon is
         beyond the caller's synced unlocks (the save's highest unlocked
         dungeon).
     `,
     params: jobParams,
     responses: {
         201: { description: 'The job, claimed by the caller', body: RescueJobSchema },
-        400: { description: '`id` is not an integer, the job is not open, or it is the caller\'s own', body: PmdErrorResponse },
+        400: { description: '`id` is not an integer, the job is not open, it is the caller\'s own, or `claim-barred`: the caller is its last claimer', body: PmdErrorResponse },
         ...signedIn,
         403: { description: 'The job\'s dungeon is beyond the caller\'s synced unlocks', body: PmdErrorResponse },
         404: jobNotFound,
@@ -182,6 +193,94 @@ export const pmdCancelRescue = defineRoute({
         ...signedIn,
         403: { description: '`not-your-job`: only the poster can cancel a rescue', body: PmdErrorResponse },
         404: jobNotFound,
+        ...throttled('rescue-write'),
+    },
+});
+
+export const pmdStartRescue = defineRoute({
+    operationId: 'pmdStartRescue',
+    method: 'post',
+    path: '/pmd/rescues/{id}/start',
+    tags: ['PmdRescue'],
+    security: session,
+    summary: 'Set out on a rescue you claimed (entered its dungeon)',
+    description: doc`
+        The claimer has entered the SOS dungeon. Stamps \`startedAt\` once,
+        which moves \`claimExpiresAt\` from the start-by time to the claim's
+        6-hour cap. Idempotent: a replay answers the job unchanged, keeping
+        the first \`startedAt\`.
+
+        Refused with 400, keyed: \`rescue-withdrawn\` when the poster
+        cancelled the job; \`claim-expired\` when the job is not the caller's
+        live claim (unclaimed, another player's, or lapsed). A lapsed job or
+        claim is settled first, and that is kept even when the start is
+        refused.
+    `,
+    params: jobParams,
+    responses: {
+        201: { description: 'The job, started by the caller', body: RescueJobSchema },
+        400: { description: '`id` is not an integer, or refused: `rescue-withdrawn` or `claim-expired`', body: PmdErrorResponse },
+        ...signedIn,
+        404: jobNotFound,
+        ...throttled('rescue-write'),
+    },
+});
+
+export const pmdDropRescue = defineRoute({
+    operationId: 'pmdDropRescue',
+    method: 'post',
+    path: '/pmd/rescues/{id}/drop',
+    tags: ['PmdRescue'],
+    security: session,
+    summary: 'Give up a rescue you claimed',
+    description: doc`
+        The rescuer gives up: the claim is dropped and the job goes back on
+        the board as open, with no penalty. The caller
+        becomes the SOS's last claimer, barred from claiming it again
+        (\`claim-barred\`) and no longer shown it on the board.
+
+        Refused with 400 \`claim-expired\` when the job is not the caller's
+        live claim (unclaimed, another player's, lapsed or ended). A lapsed
+        job or claim is settled first, and that is kept even when the drop is
+        refused.
+    `,
+    params: jobParams,
+    responses: {
+        201: { description: 'The job, open again', body: RescueJobSchema },
+        400: { description: '`id` is not an integer, or refused: `claim-expired`', body: PmdErrorResponse },
+        ...signedIn,
+        404: jobNotFound,
+        ...throttled('rescue-write'),
+    },
+});
+
+export const pmdReleaseRescue = defineRoute({
+    operationId: 'pmdReleaseRescue',
+    method: 'post',
+    path: '/pmd/rescues/{id}/release',
+    tags: ['PmdRescue'],
+    security: session,
+    summary: 'Release the player who claimed my SOS',
+    description: doc`
+        The poster frees their SOS from its claimer, with no collapse
+        penalty: the claim is dropped and the job goes back on the board as
+        open. Allowed any time before the claimer sets out; after that, only
+        once 60 minutes have passed since \`startedAt\` (\`releasableAt\` on
+        \`GET /pmd/rescues/mine\`). A job that is not claimed is answered as
+        it is, unchanged.
+
+        Refused with 403 \`not-your-job\` for anyone but the poster, and 409
+        \`release-too-soon\` when the claimer set out under 60 minutes ago
+        (nothing changes).
+    `,
+    params: jobParams,
+    responses: {
+        201: { description: 'The job, open again (or unchanged when it was not claimed)', body: RescueJobSchema },
+        400: badId,
+        ...signedIn,
+        403: { description: '`not-your-job`: only the poster can release a claimer', body: PmdErrorResponse },
+        404: jobNotFound,
+        409: { description: '`release-too-soon`: the claimer set out under 60 minutes ago; nothing changed', body: PmdErrorResponse },
         ...throttled('rescue-write'),
     },
 });
@@ -303,6 +402,9 @@ export const pmdRescueRoutes = [
     pmdClaimRescue,
     pmdCompleteRescue,
     pmdCancelRescue,
+    pmdStartRescue,
+    pmdDropRescue,
+    pmdReleaseRescue,
     pmdListPendingRescueThanks,
     pmdCollectRescueThanks,
     pmdGetRescueThanksReceipt,
