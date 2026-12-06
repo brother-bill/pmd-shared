@@ -1,5 +1,5 @@
 import type { BoardDungeon, Mission, MissionType } from './mission';
-import { DEFAULT_BOARD_DUNGEONS } from './mission';
+import { DEFAULT_BOARD_DUNGEONS, MIN_ESCORT_FLOOR } from './mission';
 import type { BoardDifficulty } from './board-rewards';
 import { rollBoardReward } from './board-rewards';
 import { hashString, mulberry32, pick } from './rng';
@@ -50,8 +50,35 @@ function difficultyFor(index: number): BoardDifficulty {
     return 5;
 }
 
+/** Floors a notice can point at: 1 to this. `MissionSchema` caps it too. */
+const MAX_TARGET_FLOOR = 5;
+
 /**
- * The day's mission board: 8–12 missions spanning difficulty 1–5.
+ * A notice's target floor from its ONE floor draw `u` (in [0, 1)).
+ *
+ * Every type takes floor 1 + floor(u * 5), as the board always has, except
+ * an escort, which never goes shallower than `MIN_ESCORT_FLOOR` (owner
+ * ruling 2026-12-04: an escort to floor 1 cannot be completed). Only the
+ * floor-1 slice of an escort's draw moves, spread evenly over floors 2-5 by
+ * where the draw fell inside that slice. The draw count is unchanged, so
+ * every other notice on every board stays byte-identical, and an escort
+ * that already rolled floor 2 or deeper keeps it.
+ */
+export function rollTargetFloor(u: number, type: MissionType): number {
+    const floor = 1 + Math.floor(u * MAX_TARGET_FLOOR);
+    if (type !== 'escort' || floor >= MIN_ESCORT_FLOOR) return floor;
+    // u fell in the shallow slice [0, (MIN_ESCORT_FLOOR - 1) / 5): rescale it
+    // to [0, 1) over that slice and lay it across the floors an escort may
+    // take. Multiplied out rather than divided by the slice, which is not a
+    // binary fraction.
+    const within = (u * MAX_TARGET_FLOOR) / (MIN_ESCORT_FLOOR - 1);
+    const span = MAX_TARGET_FLOOR - MIN_ESCORT_FLOOR + 1;
+    return Math.min(MAX_TARGET_FLOOR, MIN_ESCORT_FLOOR + Math.floor(within * span));
+}
+
+/**
+ * The day's mission board: 8–12 missions spanning difficulty 1–5. Never an
+ * escort to floor 1 (`rollTargetFloor`, `isUnfinishableEscort`).
  *
  * @param dateUtc - 'YYYY-MM-DD' (UTC); boards reset at 00:00 UTC
  * @param universe - dungeon pool; defaults to the shared registry snapshot
@@ -72,7 +99,7 @@ export function generateDailyBoard(
 
         const type = pick(rng, MISSION_TYPES);
         const difficulty = difficultyFor(dungeon.index);
-        const targetFloor = 1 + Math.floor(rng() * 5);
+        const targetFloor = rollTargetFloor(rng(), type);
 
         const mission: Mission = {
             id: `daily-${dateUtc}-${i}`,
