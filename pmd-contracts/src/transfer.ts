@@ -42,10 +42,10 @@ export function pmdLevelFor(brobotLevel: number): number {
 
 /**
  * Total XP at the floor of `level` on PMD's growth curve (medium-fast,
- * `level³`). Mirrors pmd-online's `xpForLevel` in
- * `shared/lib/dungeon/progression/xp-engine.ts`; a brought Pokémon starts at
- * the floor of its level so the first XP it earns in PMD counts toward the
- * next one.
+ * `level³`). This IS pmd-online's `xpForLevel`:
+ * `src/app/shared/lib/xp-engine/xp-engine.ts` re-exports it under that name.
+ * A brought Pokémon starts at the floor of its level so the first XP it earns
+ * in PMD counts toward the next one.
  */
 export function pmdXpForLevel(level: number): number {
     return Math.max(0, level ** 3);
