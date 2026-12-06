@@ -23,8 +23,20 @@ export const RescueJobSchema = z.object({
     rewardItemId: z.string().nullable().optional(),
     status: RescueJobStatusSchema,
     claimedAt: z.string().nullable().optional(),
-    /** Server-supplied deadline so clients need not know the claim duration. */
+    /** When the claimer set out (entered the SOS dungeon); null or absent until then. */
+    startedAt: z.string().nullable().optional(),
+    /**
+     * The claim's current deadline, server-supplied so clients need not know
+     * the durations: before the rescuer sets out, the time they must start
+     * by (the claim reopens after it); once they have, the claim's 6-hour cap.
+     */
     claimExpiresAt: z.string().nullable().optional(),
+    /**
+     * When the poster may release the claimer (POST /pmd/rescues/:id/release).
+     * Filled only on the poster's own rows in GET /pmd/rescues/mine; omitted
+     * from all other responses.
+     */
+    releasableAt: z.string().nullable().optional(),
     /** Claimer's pseudonym, never an account name; filled only on GET /pmd/rescues/mine. */
     claimedByName: z.string().nullable().optional(),
     /**
@@ -98,6 +110,8 @@ export const RESCUE_ERROR_CODES = [
     'not-rescued',
     'already-thanked',
     'bad-gift',
+    'release-too-soon',
+    'claim-barred',
 ] as const;
 
 /** Sender-only durable proof, returned only after authenticating the SOS poster.
