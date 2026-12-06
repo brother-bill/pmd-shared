@@ -44,6 +44,15 @@ export {
 } from './save-slots';
 export type { SaveSlotId } from './save-slots';
 
+// The pmd-online-save file (#5526): pmd-online writes it, client-time's admin import reads it.
+export {
+    PMD_SAVE_FILE_FORMAT,
+    PMD_SAVE_FILE_FORMAT_VERSION,
+    PmdSaveFileSchema,
+    readSaveImport,
+} from './save-file';
+export type { PmdSaveFile, SaveImportRead } from './save-file';
+
 // Real progress in a save slot (follow-up to #5525): what a fresh game may not replace.
 export {
     SAVE_STARTING_GRANT,
