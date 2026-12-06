@@ -139,6 +139,8 @@ export {
     MissionSchema,
     MissionTypeSchema,
     DEFAULT_BOARD_DUNGEONS,
+    MIN_ESCORT_FLOOR,
+    isUnfinishableEscort,
 } from './mission';
 export type {
     Mission,
@@ -177,7 +179,7 @@ export type {
     SendRescueThanksRequest,
 } from './rescue';
 
-export { generateDailyBoard } from './board-gen';
+export { generateDailyBoard, rollTargetFloor } from './board-gen';
 
 // What a notice pays. Exported so the client can explain the curve (and a
 // spec can assert it) without re-deriving the numbers api-time validates against.
