@@ -46,6 +46,15 @@ async function runTests(): Promise<void> {
         assert.deepEqual(PostRescueRequestSchema.parse(withoutReward), withoutReward);
         assert.equal(RescueJobSchema.safeParse({ ...job, rewardItemId: null }).success, true);
     });
+    await it('carries the friends-only flag on a post and a job, optional for older clients and servers', () => {
+        for (const friendsOnly of [true, false]) {
+            assert.deepEqual(PostRescueRequestSchema.parse({ ...post, friendsOnly }), { ...post, friendsOnly });
+            assert.deepEqual(RescueJobSchema.parse({ ...job, friendsOnly }), { ...job, friendsOnly });
+        }
+        assert.equal('friendsOnly' in PostRescueRequestSchema.parse(post), false);
+        assert.equal(PostRescueRequestSchema.safeParse({ ...post, friendsOnly: 'yes' }).success, false);
+        assert.equal(RescueJobSchema.safeParse({ ...job, friendsOnly: null }).success, false);
+    });
     await it('accepts cancelled jobs and optional nullable claim details', () => {
         for (const status of ['open', 'claimed', 'rescued', 'expired', 'cancelled']) {
             assert.equal(RescueJobStatusSchema.parse(status), status);

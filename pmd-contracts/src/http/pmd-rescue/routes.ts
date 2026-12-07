@@ -34,8 +34,9 @@ export const pmdListOpenRescues = defineRoute({
     description: doc`
         The SOS board: open rescue jobs, newest first, at most 50. The
         caller's own SOS never appears on it (someone else has to do the
-        rescuing; claiming one's own is refused too), and neither does an SOS
-        the caller is barred from as its last claimer. Lapsed jobs and claims
+        rescuing; claiming one's own is refused too), nor an SOS the caller is
+        barred from as its last claimer, nor a \`friendsOnly\` SOS whose
+        poster is not the caller's friend. Lapsed jobs and claims
         are settled before the read: a job past its 48-hour lifetime is
         expired; a claim whose rescuer has not set out reopens 20 minutes
         after it was taken, and a started one at the claim's 6-hour cap. \`claimedByName\` is null and
@@ -96,6 +97,10 @@ export const pmdPostRescue = defineRoute({
         already has 3 calls open or claimed, or has posted 10 in the last 24
         hours (cancelled and reposted calls count). A replay is answered
         before either is counted.
+
+        \`friendsOnly: true\` posts it to the caller's friends only: the board
+        shows it to them alone, and only a friend may claim it. A replay
+        answers the live job as it was posted, whatever its \`friendsOnly\`.
     `,
     body: PostRescueRequestSchema,
     responses: {
@@ -128,7 +133,8 @@ export const pmdClaimRescue = defineRoute({
         holder), is the caller's own SOS, or (\`claim-barred\`) the caller is
         this SOS's barred last claimer; and with 403 when its dungeon is
         beyond the caller's synced unlocks (the save's highest unlocked
-        dungeon).
+        dungeon). A \`friendsOnly\` SOS whose poster is not the caller's
+        friend answers 404, as a missing job does.
     `,
     params: jobParams,
     responses: {
@@ -136,7 +142,7 @@ export const pmdClaimRescue = defineRoute({
         400: { description: '`id` is not an integer, the job is not open, it is the caller\'s own, or `claim-barred`: the caller is its last claimer', body: PmdErrorResponse },
         ...signedIn,
         403: { description: 'The job\'s dungeon is beyond the caller\'s synced unlocks', body: PmdErrorResponse },
-        404: jobNotFound,
+        404: { description: 'No rescue job has this id, or it is friends-only and its poster is not the caller\'s friend', body: PmdErrorResponse },
         ...throttled('rescue-write'),
     },
 });
