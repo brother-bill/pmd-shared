@@ -46,6 +46,11 @@ export const RescueJobSchema = z.object({
      * Contains no account identifiers or names.
      */
     postedByMe: z.boolean().optional(),
+    /**
+     * Posted friends-only: the board shows it only to the poster's friends,
+     * and only a friend may claim it. Absent from older servers, meaning false.
+     */
+    friendsOnly: z.boolean().optional(),
     createdAt: z.string(),
 });
 export type RescueJob = z.infer<typeof RescueJobSchema>;
@@ -60,6 +65,11 @@ export const PostRescueRequestSchema = z.object({
     leaderSpecies: z.string().max(40),
     /** @deprecated Kept for old clients; already-posted jobs still pay this item. */
     rewardItemId: z.string().max(64).optional(),
+    /**
+     * Post to friends only: only the poster's friends see it on the board or
+     * may claim it. Absent means false, an SOS any player may answer.
+     */
+    friendsOnly: z.boolean().optional(),
 });
 export type PostRescueRequest = z.infer<typeof PostRescueRequestSchema>;
 
