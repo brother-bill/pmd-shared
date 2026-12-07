@@ -1079,3 +1079,28 @@ export type {
     TranslationStateChange,
     TranslationEdit,
 } from './translation-state';
+
+// Story-script suggestions (#5818, owner 2026-12-06): a player's proposed
+// wording for one line of the game's text, queued for the owner's review.
+export {
+    STORY_SUGGESTION_ERRORS,
+    STORY_SUGGESTION_ERROR_CODES,
+    STORY_SUGGESTION_LIMITS,
+    STORY_SUGGESTION_LOCALES,
+    STORY_SUGGESTION_STATUSES,
+    StorySuggestionKeySchema,
+    StorySuggestionLocaleSchema,
+    StorySuggestionNoteSchema,
+    StorySuggestionSchema,
+    StorySuggestionStatusSchema,
+    StorySuggestionTextSchema,
+    SubmitStorySuggestionSchema,
+    storySuggestionNewMarkup,
+} from './story-suggestions';
+export type {
+    StorySuggestion,
+    StorySuggestionErrorCode,
+    StorySuggestionLocale,
+    StorySuggestionStatus,
+    SubmitStorySuggestionRequest,
+} from './story-suggestions';

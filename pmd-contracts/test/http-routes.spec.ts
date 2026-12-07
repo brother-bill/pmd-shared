@@ -35,6 +35,7 @@ const NAMESPACES = {
     pmdRegister: pmd.pmdRegister,
     pmdRescue: pmd.pmdRescue,
     pmdSave: pmd.pmdSave,
+    pmdStory: pmd.pmdStory,
     pmdTransfer: pmd.pmdTransfer,
     pmdWares: pmd.pmdWares,
     pmdWiki: pmd.pmdWiki,
