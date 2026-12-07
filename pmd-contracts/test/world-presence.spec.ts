@@ -94,6 +94,7 @@ async function runTests(): Promise<void> {
                 vf: 1,
                 shiny: 0,
                 pt: '0af',
+                helper: 1,
             };
             for (const [key, value] of Object.entries(pose))
                 assert.equal(isWorldPresenceValue(key, value), true, key);
@@ -152,7 +153,7 @@ async function runTests(): Promise<void> {
         });
 
         await it('refuses a string where a number goes, and numbers out of range', () => {
-            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'vf', 'shiny'])
+            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'vf', 'shiny', 'helper'])
                 assert.equal(isWorldPresenceValue(key, '1'), false, key);
             for (const [key, value] of [
                 ['x', 100_000.5],
@@ -167,6 +168,8 @@ async function runTests(): Promise<void> {
                 ['fs', 3],
                 ['mv', 2],
                 ['shiny', 0.5],
+                ['helper', 2],
+                ['helper', -1],
             ] as const)
                 assert.equal(isWorldPresenceValue(key, value), false, `${key}=${value}`);
         });
