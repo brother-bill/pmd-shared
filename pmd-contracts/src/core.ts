@@ -928,6 +928,16 @@ export type {
     WorldPlayerRelation,
 } from './world-card';
 
+// Reporting a world stranger to the operator, through the relay's card token (#5820).
+export {
+    PLAYER_REPORT_ERROR_CODES,
+    PLAYER_REPORT_LIMITS,
+    PLAYER_REPORT_REASONS,
+    PlayerReportReasonSchema,
+    PlayerReportRequestSchema,
+} from './player-report';
+export type { PlayerReportReason, PlayerReportRequest } from './player-report';
+
 // PMD's public population: the anonymous presence heartbeat and install
 // writes, and `GET /pmd/population`'s counts (api-time's population module).
 export {
