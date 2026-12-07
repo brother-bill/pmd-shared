@@ -87,6 +87,9 @@ async function runTests(): Promise<void> {
                     { id: 'p1', alias: 'Ann', room: 'hub' },
                     { id: 'p2', alias: 'Bo', room: 'beach' },
                     { id: 'p3', alias: 'Cy', room: null, away: 'tiny-woods', pt: 'abc' },
+                    { id: 'p4', alias: 'Ed', room: 'hub', helper: 1 },
+                    // Only 1 means a helper; anything else costs that entry, not the frame.
+                    { id: 'p5', alias: 'Fay', room: 'hub', helper: 0 },
                     { id: '!!bad id!!', alias: 'Di', room: 'mall' },
                     'not an entry',
                 ],
@@ -97,8 +100,9 @@ async function runTests(): Promise<void> {
                 set: [
                     { id: 'p1', alias: 'Ann', room: 'hub' },
                     { id: 'p3', alias: 'Cy', room: null, away: 'tiny-woods', pt: 'abc' },
+                    { id: 'p4', alias: 'Ed', room: 'hub', helper: 1 },
                 ],
-                drop: ['p9', 'p2'],
+                drop: ['p9', 'p2', 'p5'],
             });
         });
 

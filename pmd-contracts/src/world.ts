@@ -200,6 +200,10 @@ export const WORLD_PRESENCE_KEYS = [
     // 'Mega-Y', owner 2026-12-04): as public as the coat.
     'tm',
     'pt',
+    // The opt-in Helper badge (0/1, #5812, owner 2026-12-06): a player who
+    // offers to help newer players says so on their card and in the roster.
+    // Self-declared, like the Discord role it mirrors: a 1 grants nothing.
+    'helper',
 ] as const;
 export type WorldPresenceKey = (typeof WORLD_PRESENCE_KEYS)[number];
 
@@ -315,6 +319,7 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     shiny: presenceBit,
     tm: z.string().regex(WORLD_TOWN_MEGA_RE),
     pt: WorldPartyTagSchema,
+    helper: presenceBit,
 } as const satisfies Record<WorldPresenceKey, z.ZodType>;
 
 /** Whether `value` is a valid presence value for `key` (audit WORLD-04). An unknown key is not. */
@@ -788,6 +793,10 @@ export const WorldServerMsgFrameSchema = z.object({
  * entries, `drop` removes peers who left the world. `room: null` is a peer in
  * no room — away in a dungeon when it has `away`, at home when it has not.
  * `pt` is the party tag from the peer's world presence, absent when solo.
+ * `helper: 1` is the peer's opt-in Helper badge (presence `helper`, #5812),
+ * copied the same way and absent when they have not opted in, so the roster
+ * can mark helpers in every room, not only the one we stand in. An older
+ * client's `z.object` strips it, so it needs no version bump.
  * `alias` is the pseudonym (§9); an account id never appears here.
  */
 export const WorldRosterEntrySchema = z.object({
@@ -796,6 +805,7 @@ export const WorldRosterEntrySchema = z.object({
     room: WorldRoomKeySchema.nullable(),
     away: WorldAwaySchema.optional(),
     pt: WorldPartyTagSchema.optional(),
+    helper: z.literal(1).optional(),
 });
 export type WorldRosterEntry = z.infer<typeof WorldRosterEntrySchema>;
 
