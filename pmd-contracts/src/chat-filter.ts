@@ -8,8 +8,10 @@
  * before fanning it out, so in a world a modified client is filtered on send
  * too, and a line reaches strangers as an honest client would have sent it.
  *
- * Local wordlist, no network. Matching normalises case and common
- * digit/symbol substitutions so "sh1t" and "S H I T" don't walk past it.
+ * Local wordlist, no network. A token matches only when, read as a whole
+ * word, it IS a listed word: case, the common digit/symbol substitutions
+ * ("sh1t", "$hit") and a stretch of three or more of a letter ("fuuuck")
+ * are folded, and nothing else is.
  * Matches are replaced with music-note glyphs (PMD Pokémon "speech"). It is
  * idempotent (`♪` is not a word character), and never makes a line longer:
  * every listed word is at least as long as the glyphs.
@@ -104,29 +106,45 @@ const SUBSTITUTIONS: Record<string, string> = {
     '+': 't',
 };
 
-function normaliseWord(word: string): string {
+/** Each character's evasion reading ("sh1t" → "shit"); letters stay. */
+function substitute(word: string): string {
     let out = '';
-    for (const ch of word.toLowerCase()) {
-        out += SUBSTITUTIONS[ch] ?? ch;
-    }
-    // Collapse repeats ("fuuuck" → "fuck") for the lookup only
-    return out.replace(/(.)\1+/g, '$1');
+    for (const ch of word) out += SUBSTITUTIONS[ch] ?? ch;
+    return out;
 }
 
+/**
+ * A run of three or more of one character, which is a stretch ("fuuuck",
+ * "shiiit"), never a spelling.
+ */
+const STRETCH = /(.)\1{2,}/gu;
+
+/**
+ * The readings of a stretched word: each stretch as one character
+ * ("fuuuck" → "fuck") and as two ("booob" → "boob"). A DOUBLE letter is left
+ * alone (#chat 2026-12-05: whole words only). Collapsing doubles read real
+ * words as listed ones ("kyss", Scandinavian for kiss, as "kys"; "annal" as
+ * "anal"), and a double is how most words are spelt, where three of a
+ * letter is only ever emphasis.
+ */
+function unstretched(word: string): string[] {
+    if (!/(.)\1{2,}/u.test(word)) return [];
+    return [word.replace(STRETCH, '$1'), word.replace(STRETCH, '$1$1')];
+}
+
+/**
+ * Is this token, read as a whole word, a listed one? Never a part of it
+ * (Scunthorpe, "cocktail", "therapist"), and never a word the token only
+ * becomes by rewriting letters it really has.
+ */
 function isFiltered(word: string): boolean {
     const lower = word.toLowerCase();
-    if (FILTERED_SET.has(lower)) return true;
-    // Symbols can be decoration ("word!") or substitution ("w!rd") — try
-    // both readings: stripped entirely, and substituted for letters
+    // Symbols can be decoration ("word!") or substitution ("w!rd"): try
+    // both readings, stripped entirely and substituted for letters
     const stripped = lower.replace(/[^\p{L}\p{N}]/gu, '');
-    if (FILTERED_SET.has(stripped)) return true;
-    const normalised = normaliseWord(word);
-    if (FILTERED_SET.has(normalised)) return true;
-    // Repeat-collapse can eat legit doubles ("boob" → "bob"), so also try
-    // substitutions WITHOUT the collapse
-    let substituted = '';
-    for (const ch of lower) substituted += SUBSTITUTIONS[ch] ?? ch;
-    return FILTERED_SET.has(substituted);
+    const substituted = substitute(lower);
+    const readings = [lower, stripped, substituted, ...unstretched(stripped), ...unstretched(substituted)];
+    return readings.some(reading => FILTERED_SET.has(reading));
 }
 
 /**
