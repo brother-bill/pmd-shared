@@ -9,7 +9,9 @@ import {
     HomeDirectoryPageSchema,
     MyDeedsResponseSchema,
     MyHomeResponseSchema,
+    PLAYER_REPORT_LIMITS,
     PlayerCardSchema,
+    PlayerReportRequestSchema,
     PutFriendPlotLayoutRequestSchema,
     SetPlotPermissionRequestSchema,
     VisitHomeResponseSchema,
@@ -251,6 +253,50 @@ export const pmdGetWorldPlayerCard = defineRoute({
         ...signedIn,
         404: { description: '`player-gone`: the token is not valid, live and the caller\'s, or the player is not live', body: PmdErrorResponse },
         ...throttled('world-card'),
+    },
+});
+
+export const pmdReportPlayer = defineRoute({
+    operationId: 'pmdReportPlayer',
+    method: 'post',
+    path: '/pmd/players/report',
+    tags: ['PmdHome'],
+    security: session,
+    summary: 'Report a player to the operator, from their player card',
+    description: doc`
+        The player card's "Report player" option (#5820). The player is
+        named by exactly one of \`userId\`, for a card that carries one (a
+        friend, a home's owner, any card opened by id), and \`token\`, for
+        a player met in a Zosma world, who carries no account id there: the
+        card token the world relay answered a \`card\` frame with, as
+        \`pmdGetWorldPlayerCard\` takes it, live for at most
+        ${WORLD_CARD_TOKEN_TTL_S} s, so the client asks for a fresh one when the player
+        submits. \`reason\` is one of \`PLAYER_REPORT_REASONS\`; \`note\`
+        is optional free text for the operator, at most
+        ${String(PLAYER_REPORT_LIMITS.noteMaxChars)} characters, trimmed (blank is none).
+
+        The report is stored for the operator, who reads it in the admin
+        player inspector. It is not a sanction: nothing about the reported
+        player changes, and they are never told.
+
+        Refused, with the code as the \`message\`, in this order: 404
+        \`player-gone\` when the token does not verify, has expired or was
+        minted for another account, no live account has the \`userId\`, or
+        the caller's account is not live (one answer for all, so a token
+        cannot probe for accounts); 400 \`self-report\` when the player is
+        the caller; 409 \`already-reported\` when the caller reported this
+        player in the last ${String(PLAYER_REPORT_LIMITS.samePlayerCooldownHours)} hours; 429
+        \`report-limit\` when the caller filed ${String(PLAYER_REPORT_LIMITS.perReporterPerDay)} reports in the
+        last 24 hours. Throttled per account on top, \`player-report\`.
+    `,
+    body: PlayerReportRequestSchema,
+    responses: {
+        204: { description: 'Stored for the operator' },
+        400: { description: 'Not a valid body (neither or both of `userId` and `token`), or `self-report`', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: '`player-gone`: the token is not valid, live and the caller\'s, no live account has the `userId`, or the caller is not live', body: PmdErrorResponse },
+        409: { description: '`already-reported`: the caller reported this player within the cooldown', body: PmdErrorResponse },
+        429: { description: '`report-limit` (the daily cap per reporter), or over the `player-report` rate limit; retry later', body: PmdErrorResponse },
     },
 });
 
@@ -537,6 +583,7 @@ export const pmdHomeRoutes = [
     pmdGetMyPlayerCard,
     pmdGetPlayerCard,
     pmdGetWorldPlayerCard,
+    pmdReportPlayer,
     pmdListMyHomePlots,
     pmdListHomePlots,
     pmdListMyDeeds,
