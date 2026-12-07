@@ -101,7 +101,7 @@
         "reward": {
             "money": 1010,
             "rp": 101,
-            "item": "tm_calm_mind"
+            "item": "tm_bulk_up"
         },
         "expiresAt": "2026-01-04T23:59:59.999Z",
         "target": "oran_berry"
@@ -117,7 +117,7 @@
         "reward": {
             "money": 1320,
             "rp": 132,
-            "item": "tm_dark_pulse"
+            "item": "tm_calm_mind"
         },
         "expiresAt": "2026-01-04T23:59:59.999Z",
         "target": "oran_berry"
