@@ -922,12 +922,14 @@ export {
     WorldPlayerCardRequestSchema,
     WorldPlayerCardResponseSchema,
     WorldPlayerRelationSchema,
+    WorldPlayerWalkerSchema,
 } from './world-card';
 export type {
     PlayerProfileStats,
     WorldPlayerCardRequest,
     WorldPlayerCardResponse,
     WorldPlayerRelation,
+    WorldPlayerWalker,
 } from './world-card';
 
 // Reporting a world stranger to the operator, through the relay's card token (#5820).

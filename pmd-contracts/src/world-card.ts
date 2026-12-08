@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PlayerCardSchema } from './home';
+import { RegisterOriginSchema } from './register';
 import { WorldCardTokenSchema } from './world';
 
 /**
@@ -45,6 +46,22 @@ export const WorldPlayerRelationSchema = z.enum(WORLD_PLAYER_RELATIONS);
 export type WorldPlayerRelation = z.infer<typeof WorldPlayerRelationSchema>;
 
 /**
+ * The Guild Register row of the Pokémon the player walks as in town: their
+ * Town look when the save names one still on its roster, else their party
+ * leader, as their latest synced save has it. Only the two fields the card
+ * shows beside the figure: its species, so the client can tell whether the
+ * body it drew is still that Pokémon (a presence newer than the last sync
+ * may not be), and where the register says it came from (a Pokémon caught
+ * in Cobblemon arrives with `origin: 'minecraft'`, one from brobot with
+ * `'brobot'`). Never the row's id.
+ */
+export const WorldPlayerWalkerSchema = z.object({
+    species: z.string().min(1).max(40),
+    origin: RegisterOriginSchema,
+});
+export type WorldPlayerWalker = z.infer<typeof WorldPlayerWalkerSchema>;
+
+/**
  * The answer. `card` is the player card without `userId`: the account id of
  * a stranger never reaches the client. `requestId` is the pending request's
  * id (`FriendRequest.id`) when `relation` is `incoming` or `outgoing`, so the
@@ -56,6 +73,13 @@ export const WorldPlayerCardResponseSchema = z
         stats: PlayerProfileStatsSchema,
         relation: WorldPlayerRelationSchema,
         requestId: z.number().int().positive().optional(),
+        /**
+         * The walking Pokémon's register row (`WorldPlayerWalkerSchema`);
+         * `null` when it is not registered, or there is no save to say who
+         * walks. Optional: an api-time from before it answers without it,
+         * which the card reads as "no mark", never as a guess.
+         */
+        walker: WorldPlayerWalkerSchema.nullable().optional(),
     })
     .refine(
         response =>
