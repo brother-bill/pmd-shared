@@ -1,9 +1,19 @@
 /**
  * PMD save sync and the unlock audit ledger (api-time `PmdController`):
- * `GET`/`PUT /pmd/save`, `POST /pmd/save/reset` and `POST /pmd/unlocks`.
+ * `GET`/`PUT /pmd/save`, `POST /pmd/save/reset`, `POST /pmd/save/export` and
+ * `POST /pmd/unlocks`.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
-import { PutSaveRequestSchema, RecordUnlocksRequestSchema, RecordUnlocksResponseSchema, ResetSaveSlotRequestSchema, SAVE_SLOT_IDS, SaveResponseSchema } from '../../core';
+import {
+    ExportSaveRequestSchema,
+    PmdSignedSaveFileSchema,
+    PutSaveRequestSchema,
+    RecordUnlocksRequestSchema,
+    RecordUnlocksResponseSchema,
+    ResetSaveSlotRequestSchema,
+    SAVE_SLOT_IDS,
+    SaveResponseSchema,
+} from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, session, signedIn, throttled } from '../pmd-common/schemas';
 
@@ -127,6 +137,43 @@ export const pmdResetSaveSlot = defineRoute({
     },
 });
 
+export const pmdExportSave = defineRoute({
+    operationId: 'pmdExportSave',
+    method: 'post',
+    path: '/pmd/save/export',
+    tags: ['PmdSave'],
+    security: session,
+    summary: 'Sign one save slot into a pmd-online-save file',
+    description: doc`
+        The stored save of \`slot\`, as a \`pmd-online-save\` file the
+        server has signed (parent #5690): the envelope, plus \`signed\` (the
+        account, slot, revision, \`savedAt\` and hash of the save),
+        \`keyId\` and \`signature\`, an Ed25519 signature over
+        \`saveFileSigningBytes\`. The save is the slot exactly as stored,
+        its parked slots left out, with its \`verifiedBase\` set to an
+        \`export\` stamp of that very state. A signature, not encryption:
+        anyone can read the file, and \`verifySaveFile\` says whether it is
+        still what was signed. Nothing is written.
+
+        Refused with 409 \`save.accountMismatch\`, before anything is read,
+        when \`expectedAccountId\` is not the session's account. Refused
+        with 404 when the slot was never stored (or was reset): there is no
+        save to sign. Refused with 503 \`save.export.unavailable\` when
+        this server holds no signing key; the client may still write an
+        unsigned file from its own copy.
+    `,
+    body: ExportSaveRequestSchema,
+    responses: {
+        200: { description: 'The signed file', body: PmdSignedSaveFileSchema },
+        400: { description: 'Not a valid export: a missing field, or `slot` not a save slot', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: 'The slot holds no save: never stored, or reset', body: PmdErrorResponse },
+        409: { description: 'Nothing read: `save.accountMismatch`', body: PmdErrorResponse },
+        ...throttled('save-export'),
+        503: { description: 'No signing key on this server: `save.export.unavailable`', body: PmdErrorResponse },
+    },
+});
+
 export const pmdRecordUnlocks = defineRoute({
     operationId: 'pmdRecordUnlocks',
     method: 'post',
@@ -151,4 +198,4 @@ export const pmdRecordUnlocks = defineRoute({
     },
 });
 
-export const pmdSaveRoutes = [pmdGetSave, pmdPutSave, pmdResetSaveSlot, pmdRecordUnlocks] as const;
+export const pmdSaveRoutes = [pmdGetSave, pmdPutSave, pmdResetSaveSlot, pmdExportSave, pmdRecordUnlocks] as const;

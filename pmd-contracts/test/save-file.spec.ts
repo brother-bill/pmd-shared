@@ -1,16 +1,25 @@
 import assert from 'node:assert/strict';
+import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import { describe, it } from 'node:test';
 import {
     PMD_SAVE_FILE_FORMAT,
     PMD_SAVE_FILE_FORMAT_VERSION,
     PmdSaveBlobSchema,
     PmdSaveFileSchema,
+    PmdSignedSaveFileSchema,
     SAVE_LIMITS,
     SAVE_SCHEMA_VERSION,
     readSaveImport,
+    saveBaseFigures,
+    saveBlobHash,
+    saveFileSigningBytes,
+    saveStampSigningBytes,
     serializedSaveBytes,
+    toBase64,
+    verifySaveFile,
+    verifySaveStamp,
 } from '../src';
-import type { PmdSaveBlob } from '../src';
+import type { PmdSaveBlob, SaveImportRead, SaveSigningKeyring, SaveStamp, SignableSaveFile } from '../src';
 
 /**
  * #5526: the `pmd-online-save` envelope pmd-online writes, read for an
@@ -47,6 +56,9 @@ function exported(save: Record<string, unknown> = blob()): Record<string, unknow
     });
     return JSON.parse(text) as Record<string, unknown>;
 }
+
+/** The envelope `readSaveImport` reads from an unsigned `exported()` file. */
+const ENVELOPE = { formatVersion: 1, exportedAt: '2026-12-03T08:30:00.000Z' };
 
 /** `exported()`, edited by `edit`. */
 function edited(edit: (file: Record<string, unknown>) => void, save = blob()): Record<string, unknown> {
@@ -101,7 +113,7 @@ void describe('the pmd-online-save envelope', () => {
 
 void describe('readSaveImport', () => {
     void it('reads a file as pmd-online exports it today', () => {
-        assert.deepEqual(readSaveImport(exported()), { ok: true, blob: parsed(blob()), source: 'file' });
+        assert.deepEqual(readSaveImport(exported()), { ok: true, blob: parsed(blob()), source: 'file', envelope: ENVELOPE });
     });
 
     void it('reads a raw save blob', () => {
@@ -114,7 +126,7 @@ void describe('readSaveImport', () => {
 
     void it('keeps which slot a save is, raw or in a file', () => {
         assert.deepEqual(readSaveImport(blob({ slot: 2 })), { ok: true, blob: parsed(blob({ slot: 2 })), source: 'blob' });
-        assert.deepEqual(readSaveImport(exported(blob({ slot: 2 }))), { ok: true, blob: parsed(blob({ slot: 2 })), source: 'file' });
+        assert.deepEqual(readSaveImport(exported(blob({ slot: 2 }))), { ok: true, blob: parsed(blob({ slot: 2 })), source: 'file', envelope: ENVELOPE });
         assert.equal(parsed(blob({ slot: 2 })).slot, 2);
         const noSuchSlot = issuesOf(blob({ slot: 3 }));
         assert.equal(noSuchSlot.length, 1);
@@ -214,3 +226,100 @@ void describe('readSaveImport', () => {
         assert.match(both[1] ?? '', /^save: \d+ bytes serialized, over the/);
     });
 });
+
+/** RFC 8032 §7.1 TEST 1's secret key, as a PKCS#8 DER key: a fixed test seed. */
+const TEST_KEY = createPrivateKey({
+    key: Buffer.from('302e020100300506032b657004220420' + '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60', 'hex'),
+    format: 'der',
+    type: 'pkcs8',
+});
+const KEYRING: SaveSigningKeyring = {
+    test: { publicKey: toBase64(createPublicKey(TEST_KEY).export({ type: 'spki', format: 'der' }).subarray(-32)), retired: false },
+};
+const signWithTestKey = (bytes: Uint8Array): string => toBase64(sign(null, bytes, TEST_KEY));
+
+/**
+ * A file as `POST /pmd/save/export` answers it, read back as JSON: the save
+ * carrying an `export` stamp of itself, and the envelope signed.
+ */
+async function signedExport(): Promise<Record<string, unknown>> {
+    const save = blob({ slot: 2 });
+    const blobHash = await saveBlobHash(save);
+    const unsignedStamp: Omit<SaveStamp, 'signature'> = {
+        v: 1,
+        origin: 'export',
+        accountId: 42,
+        slot: 2,
+        revision: 7,
+        savedAt: STAMP,
+        blobHash,
+        stampedAt: '2026-12-08T09:00:00.000Z',
+        figures: saveBaseFigures(save),
+        keyId: 'test',
+    };
+    const verifiedBase: SaveStamp = { ...unsignedStamp, signature: signWithTestKey(saveStampSigningBytes(unsignedStamp)) };
+    const signed = { accountId: 42, slot: 2 as const, savedAt: STAMP, revision: 7, blobHash, signedAt: '2026-12-08T09:00:00.000Z' };
+    const file = {
+        ...exported({ ...save, verifiedBase }),
+        signed,
+        keyId: 'test',
+        signature: signWithTestKey(saveFileSigningBytes({ format: PMD_SAVE_FILE_FORMAT, formatVersion: 1, signed })),
+    };
+    return JSON.parse(JSON.stringify(file)) as Record<string, unknown>;
+}
+
+/** An import read from a file, put back together as the file `verifySaveFile` checks. */
+function asFile(read: SaveImportRead): SignableSaveFile {
+    if (!read.ok || read.envelope === undefined) return assert.fail('expected a file read');
+    return { format: PMD_SAVE_FILE_FORMAT, ...read.envelope, save: read.blob };
+}
+
+void describe('signed save files (parent #5690)', () => {
+    void it('an old file still reads, as unsigned', async () => {
+        const file = exported();
+        const read = readSaveImport(file);
+        if (!read.ok) assert.fail(read.issues.join('; '));
+        assert.deepEqual(read.envelope, ENVELOPE);
+        assert.equal(read.blob.verifiedBase, undefined);
+        assert.equal(await verifySaveFile(PmdSaveFileSchema.parse(file), KEYRING), 'unsigned');
+        assert.equal(PmdSignedSaveFileSchema.safeParse(file).success, false);
+    });
+
+    void it('a signed file round-trips through readSaveImport, signature and stamp intact', async () => {
+        const file = await signedExport();
+        assert.equal(PmdSignedSaveFileSchema.safeParse(file).success, true);
+        assert.equal(await verifySaveFile(PmdSignedSaveFileSchema.parse(file), KEYRING), 'signed');
+
+        const read = readSaveImport(file);
+        if (!read.ok) assert.fail(read.issues.join('; '));
+        assert.equal(read.source, 'file');
+        assert.deepEqual(read.envelope, {
+            ...ENVELOPE,
+            signed: file['signed'],
+            keyId: 'test',
+            signature: file['signature'],
+        });
+        assert.deepEqual(read.blob.verifiedBase, saveOf(file)['verifiedBase']);
+        assert.equal(await verifySaveFile(asFile(read), KEYRING), 'signed');
+        assert.equal(await verifySaveStamp(read.blob.verifiedBase, KEYRING, { accountId: 42, slot: 2 }), 'signed');
+    });
+
+    void it('an edited signed file still reads, and no longer verifies', async () => {
+        const file = await signedExport();
+        (saveOf(file)['profile'] as Record<string, unknown>)['money'] = 999_999;
+        const read = readSaveImport(file);
+        if (!read.ok) assert.fail(read.issues.join('; '));
+        assert.equal(await verifySaveFile(asFile(read), KEYRING), 'signature-mismatch');
+        // The stamp names the save as it was exported, so it still verifies: what moved is the figures.
+        assert.equal(await verifySaveStamp(read.blob.verifiedBase, KEYRING), 'signed');
+    });
+
+    void it('a reader from before the signature drops it and keeps the save: the format version stays 1', async () => {
+        assert.equal(PMD_SAVE_FILE_FORMAT_VERSION, 1);
+        const file = await signedExport();
+        const before = PmdSaveFileSchema.omit({ signed: true, keyId: true, signature: true }).parse(file);
+        assert.deepEqual(Object.keys(before).sort(), ['exportedAt', 'format', 'formatVersion', 'save', 'schemaVersion', 'teamName']);
+        assert.equal(before.save.slot, 2);
+    });
+});
+
