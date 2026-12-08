@@ -797,7 +797,8 @@ export const WorldServerMsgFrameSchema = z.object({
  * copied the same way and absent when they have not opted in, so the roster
  * can mark helpers in every room, not only the one we stand in. An older
  * client's `z.object` strips it, so it needs no version bump.
- * `alias` is the pseudonym (§9); an account id never appears here.
+ * `alias` is the ticket's: the chosen name or the pseudonym (§9); an account
+ * id never appears here.
  */
 export const WorldRosterEntrySchema = z.object({
     id: WorldPeerIdSchema,
@@ -1082,7 +1083,8 @@ function parseJson(text: string): unknown {
 /**
  * The claims of api-time's world ticket (doc 50 §8): an HS256 JWT signed with
  * `PMD_WORLD_TICKET_SECRET`, never `JWT_ACCESS_SECRET`. `alias` is the
- * player's pseudonym, which the server writes over `presence.name` (doc 50 §9);
+ * player's chosen name (`player-name.ts`) or, with none chosen, their
+ * pseudonym, which the server writes over `presence.name` (doc 50 §9);
  * `sub` never leaves the world server. `jti` is a random id, unique per
  * ticket; the world server refuses a second `hello` carrying the same one.
  */

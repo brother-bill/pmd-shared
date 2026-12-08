@@ -405,18 +405,22 @@ export const PutHomeRequestSchema = PmdHomeSchema;
  * this account play" and is exactly what the attestation says about them too.
  *
  * `alias` is the one field that is NOT a projection of the save: it is the
- * account's pseudonym (`pseudonym.ts`), derived from the user id, and it is
- * what a surface shows when `teamName` is empty — a player who has never
- * synced still has a name other players can say. It is also how the client
- * learns its OWN pseudonym (`GET /pmd/players/me`), which is the only reason
- * the signed-in player ever sees it: everywhere else it is other people's.
+ * name the player chose (`player-name.ts`, `PUT /pmd/players/me/name`) or,
+ * when they have chosen none, the account's pseudonym (`pseudonym.ts`),
+ * derived from the user id. It is what a surface shows when `teamName` is
+ * empty — a player who has never synced still has a name other players can
+ * say. It is also how the client learns its OWN name (`GET /pmd/players/me`):
+ * everywhere else it is other people's.
  */
 export const PlayerCardSchema = z.object({
     userId: z.number().int(),
     teamName: z.string(),
-    /** Pseudonym — `"Brave Charizard #4821"`. Never the Google account name. */
+    /**
+     * The player's chosen name, else their pseudonym (`"Brave Charizard #4821"`).
+     * Never the Google account name.
+     */
     alias: z.string(),
-    /** Species portrait that goes with `alias`. */
+    /** Species portrait: the pseudonym's, whether or not `alias` is a chosen name. */
     aliasAvatar: z.string(),
     /** Party leader's species; null when the save carries no party leader. */
     leaderSpecies: z.string().nullable(),
