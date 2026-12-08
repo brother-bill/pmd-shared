@@ -425,6 +425,21 @@ export const PlayerCardSchema = z.object({
 export type PlayerCard = z.infer<typeof PlayerCardSchema>;
 
 /**
+ * `GET /pmd/players/me`: my own card, plus what only I am told about my
+ * account. Every other surface that shows a card (friends, homes, visits, the
+ * world card) reuses `PlayerCardSchema`, without these.
+ */
+export const MyPlayerCardSchema = PlayerCardSchema.extend({
+    /**
+     * True when the owner granted this account Helper (owner 2026-12-08: only
+     * the owner grants it). Absent from an api-time that predates it, which
+     * reads as false.
+     */
+    helper: z.boolean().optional(),
+});
+export type MyPlayerCard = z.infer<typeof MyPlayerCardSchema>;
+
+/**
  * `GET`/`PUT /pmd/homes/mine`.
  *
  * `layout: null` rather than a 404 for a player who has never uploaded: asking
