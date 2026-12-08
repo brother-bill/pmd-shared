@@ -9,6 +9,7 @@ import {
     HomeDirectoryPageSchema,
     MyDeedsResponseSchema,
     MyHomeResponseSchema,
+    MyPlayerCardSchema,
     PLAYER_REPORT_LIMITS,
     PlayerCardSchema,
     PlayerReportRequestSchema,
@@ -185,10 +186,13 @@ export const pmdGetMyPlayerCard = defineRoute({
         (there is no card table): team name, party leader and rank tier, plus
         the account's pseudonym (\`alias\`, \`aliasAvatar\`), which is how the
         client learns its own. A player who has never synced gets an empty
-        team name, no leader and tier 1.
+        team name, no leader and tier 1. The body is the card plus
+        \`helper\`, true when the owner granted this account Helper (absent
+        from an api-time that predates it, which reads as false). Nobody
+        else's card carries it.
     `,
     responses: {
-        200: { description: 'My card', body: PlayerCardSchema },
+        200: { description: 'My card, with my Helper flag', body: MyPlayerCardSchema },
         ...signedIn,
         ...throttled('home-read'),
     },
