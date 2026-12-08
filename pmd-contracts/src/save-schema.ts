@@ -238,6 +238,28 @@ export const PmdRosterEntrySchema = z.object({
      * not a schema-version bump.
      */
     arrivedAs: ArrivedAsSchema.optional(),
+    /**
+     * The name the player gave it (pmd-online roster schema v12); absent =
+     * called by its species. The client checks the words (`checkNickname`:
+     * trimmed, no control characters, through the chat filter) and shows the
+     * species instead of one that no longer passes, so the contract holds
+     * only the bound its RxDB field has: `maxLength: 10`. Zod counts that in
+     * code points, as JSON Schema does, so it is never tighter than the
+     * client's own 10 UTF-16 units (`NICKNAME_MAX_LENGTH`). No minimum, the
+     * same as that field, so a save carrying an odd empty one is not refused
+     * whole.
+     * Declared so a cloud round-trip cannot strip it; optional, so this is
+     * not a schema-version bump.
+     */
+    nickname: z.string().max(10).optional(),
+    /**
+     * Starred at Chansey (pmd-online roster schema v13): sorts first in the
+     * box and fills its Favorites tab. Only ever `true` or absent, since
+     * the client deletes the key to unstar, so `false` is refused rather
+     * than stored as a third state. Declared so a cloud round-trip cannot
+     * strip it; optional, so this is not a schema-version bump.
+     */
+    favorite: z.literal(true).optional(),
     partySlot: z.number().int().min(-1).max(2),
     isBossRecruit: z.boolean(),
     /** Shiny coat (pit prize legendaries); absent = normal. */
