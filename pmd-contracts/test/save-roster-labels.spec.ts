@@ -7,6 +7,8 @@ import { PmdRosterEntrySchema, PmdSaveBlobSchema, PutSaveRequestSchema, SaveResp
  * (v13) ride the cloud save. `PmdRosterEntrySchema` is a plain `z.object`,
  * which strips a key it does not declare, so until both were declared a push
  * dropped them and a restore arrived with every Pokémon unnamed and unstarred.
+ * The chosen forme is declared for the same reason, so a Meloetta kept in
+ * Pirouette is not back in Aria after a restore.
  */
 const stamp = '2026-12-08T12:00:00.000Z';
 const ordinary = {
@@ -70,6 +72,44 @@ void describe('roster nickname and favorite in the save blob', () => {
         for (const favorite of [false, 'true', 1, null, {}]) {
             assert.equal(PmdRosterEntrySchema.safeParse({ ...ordinary, favorite }).success, false);
             assert.equal(PmdSaveBlobSchema.safeParse(save({ ...ordinary, favorite })).success, false);
+        }
+    });
+});
+
+void describe('roster forme in the save blob', () => {
+    const meloetta = { ...ordinary, id: 'meloetta-local', species: 'Meloetta', dexNo: 648 };
+
+    void it('keeps it across a whole cloud round trip: the PUT, then the JSON a GET returns', () => {
+        const entry = { ...meloetta, forme: 'Pirouette' };
+        assert.deepEqual(PmdSaveBlobSchema.parse(save(entry)).roster[0], entry);
+        const sent = PutSaveRequestSchema.parse(save(entry));
+        const restored = SaveResponseSchema.parse(JSON.parse(JSON.stringify({
+            savedAt: stamp, schemaVersion: SAVE_SCHEMA_VERSION, blob: sent,
+        }))).blob;
+        assert.ok(restored);
+        assert.deepEqual(restored.roster[0], entry);
+        const forme: string | undefined = restored.roster[0].forme;
+        assert.equal(forme, 'Pirouette');
+    });
+
+    void it('leaves an entry without one without one: absent is the base forme', () => {
+        const parsed = PmdSaveBlobSchema.parse(JSON.parse(JSON.stringify(save(meloetta))));
+        assert.deepEqual(parsed.roster[0], meloetta);
+        assert.equal(Object.hasOwn(parsed.roster[0], 'forme'), false);
+    });
+
+    // An open string, not an enum: the client decides which formes a species
+    // may take, and an older api-time must not refuse a forme it never heard of.
+    void it('accepts any forme of 1 to 24 characters, known or not', () => {
+        for (const forme of ['A', 'Pirouette', 'Rapid-Strike-Gmax', 'Not-A-Real-Forme', 'f'.repeat(24)]) {
+            assert.deepEqual(PmdRosterEntrySchema.parse({ ...meloetta, forme }), { ...meloetta, forme });
+        }
+    });
+
+    void it('refuses an empty, over-long or non-string forme', () => {
+        for (const forme of ['', 'f'.repeat(25), 1, null, true, [], {}]) {
+            assert.equal(PmdRosterEntrySchema.safeParse({ ...meloetta, forme }).success, false);
+            assert.equal(PmdSaveBlobSchema.safeParse(save({ ...meloetta, forme })).success, false);
         }
     });
 });

@@ -53,6 +53,7 @@ function rosterEntry(n: number) {
         heldItem: 'choice_specs_of_the_wise',
         heldItemSticky: true,
         arrivedAs: { id: 'x'.repeat(40), name: 'X'.repeat(64) },
+        forme: 'f'.repeat(24),
         partySlot: n < 3 ? n : -1,
         isBossRecruit: true,
         shiny: true,
