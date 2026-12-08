@@ -170,6 +170,40 @@ async function runTests(): Promise<void> {
         });
     });
 
+    await describe('the signed export, POST /pmd/save/export', async () => {
+        const { pmdExportSave, pmdSaveRoutes } = pmd.pmdSave;
+
+        await it('is a save route, signed in and throttled, answering the signed file', () => {
+            assert.ok(pmdSaveRoutes.includes(pmdExportSave));
+            assert.ok(pmdRoutes.includes(pmdExportSave));
+            assert.equal(`${pmdExportSave.method} ${pmdExportSave.path}`, 'post /pmd/save/export');
+            assert.deepEqual(pmdExportSave.tags, ['PmdSave']);
+            assert.deepEqual(pmdExportSave.security, [{ cookieAuth: [] }]);
+            assert.equal(pmdExportSave.body, pmd.ExportSaveRequestSchema);
+            assert.equal(pmdExportSave.responses[200].body, pmd.PmdSignedSaveFileSchema);
+            assert.deepEqual(Object.keys(pmdExportSave.responses).sort(), ['200', '400', '401', '404', '409', '429', '503']);
+            assert.match(pmdExportSave.responses[409].description, /save\.accountMismatch/);
+            assert.ok(pmdExportSave.responses[503].description.includes(pmd.SAVE_ERRORS.exportUnavailable));
+            assert.equal(pmd.SAVE_ERRORS.exportUnavailable, 'save.export.unavailable');
+        });
+
+        await it('takes a slot and the account the client believes it holds, both required', () => {
+            assert.deepEqual(pmd.ExportSaveRequestSchema.parse({ slot: 2, expectedAccountId: 7, extra: true }), { slot: 2, expectedAccountId: 7 });
+            assert.equal(pmd.ExportSaveRequestSchema.safeParse({ slot: 3, expectedAccountId: 7 }).success, false);
+            assert.equal(pmd.ExportSaveRequestSchema.safeParse({ slot: 1 }).success, false);
+            assert.equal(pmd.ExportSaveRequestSchema.safeParse({ slot: 1, expectedAccountId: 0 }).success, false);
+        });
+
+        await it('answers a file whose signature fields are present, unlike the plain envelope', () => {
+            const required = (schema: typeof pmd.PmdSaveFileSchema | typeof pmd.PmdSignedSaveFileSchema, key: 'signed' | 'keyId' | 'signature') =>
+                !schema.shape[key].safeParse(undefined).success;
+            for (const key of ['signed', 'keyId', 'signature'] as const) {
+                assert.equal(required(pmd.PmdSignedSaveFileSchema, key), true, `${key} is required in the export`);
+                assert.equal(required(pmd.PmdSaveFileSchema, key), false, `${key} is optional in a file`);
+            }
+        });
+    });
+
     await describe('pmdSchemas', async () => {
         await it('names every schema the library exports, and the routes\' own components', () => {
             assert.equal(pmdSchemas.PmdSaveBlob, pmd.PmdSaveBlobSchema);
@@ -178,6 +212,8 @@ async function runTests(): Promise<void> {
             assert.equal(pmdSchemas.PmdHomeUpload, pmd.PmdHomeUpload);
             assert.equal(pmdSchemas.PmdMarketAck, pmd.PmdMarketAck);
             assert.equal(pmdSchemas.PmdRegistryPage, pmd.PmdRegistryPage);
+            assert.equal(pmdSchemas.PmdSignedSaveFile, pmd.PmdSignedSaveFileSchema);
+            assert.equal(pmdSchemas.PmdSaveStamp, pmd.SaveStampSchema);
             for (const alias of pmd.PMD_SCHEMA_ALIASES) {
                 assert.ok(!(`Pmd${alias.slice(0, -'Schema'.length)}` in pmdSchemas), `${alias} is an alias, not a component`);
             }

@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { AcquisitionKeySchema } from './acquisition';
 import { ArrivedAsSchema, REGISTER_CONFIG } from './register';
 import { RescueThanksJournalSchema } from './rescue';
+import { SaveProgressSummarySchema } from './save-progress';
+import { SaveStampSchema } from './save-signature';
 import { SAVE_SLOT_IDS, SaveSlotIdSchema } from './save-slots';
 
 /**
@@ -455,6 +457,15 @@ export const PmdSaveBlobSchema = z.object({
             overLimit(`At most ${SAVE_SLOT_IDS.length} parked slots`),
         )
         .optional(),
+    /**
+     * The lineage stamp (`save-signature.ts`, parent #5690): the server's
+     * signed statement about the last state of this slot it held, from
+     * `SaveResponse.verifiedBase` or an export. The client copies it forward
+     * on every save, unchanged, so the save still names the verified state it
+     * grew from. Optional, as every save from before #5690 has none, so the
+     * schema version stays. Never part of the save's own hash (`saveBlobHash`).
+     */
+    verifiedBase: SaveStampSchema.optional(),
 });
 
 export type PmdSaveBlob = z.infer<typeof PmdSaveBlobSchema>;
@@ -568,6 +579,18 @@ export const ResetSaveSlotRequestSchema = z.object({
 });
 export type ResetSaveSlotRequest = z.infer<typeof ResetSaveSlotRequestSchema>;
 
+/**
+ * `POST /pmd/save/export` (parent #5690): sign one slot's stored save into a
+ * `pmd-online-save` file. `expectedAccountId` is the account the client
+ * believes it holds; any other session's is refused 409
+ * `SAVE_ERRORS.accountMismatch` before anything is read, as on a reset.
+ */
+export const ExportSaveRequestSchema = z.object({
+    slot: SaveSlotIdSchema,
+    expectedAccountId: SaveAccountIdSchema,
+});
+export type ExportSaveRequest = z.infer<typeof ExportSaveRequestSchema>;
+
 /** Keyed i18n codes the save routes refuse with (the `ACQUISITION_ERRORS` convention). */
 export const SAVE_ERRORS = {
     /**
@@ -599,6 +622,12 @@ export const SAVE_ERRORS = {
      * want. Starting over on purpose is `POST /pmd/save/reset`, then the push.
      */
     freshOverProgress: 'save.freshOverProgress',
+    /**
+     * 503 (`POST /pmd/save/export`): this server holds no save-signing key, so
+     * it cannot sign the file. Nothing was exported; the client may still
+     * write an unsigned file from its own copy, and says so.
+     */
+    exportUnavailable: 'save.export.unavailable',
 } as const;
 
 /**
@@ -690,6 +719,40 @@ export const SaveResponseSchema = z.object({
      * field never sets it, and a client then trusts the answer as before.
      */
     accountId: SaveAccountIdSchema.optional(),
+    /**
+     * The lineage stamp of the save this answer carries (`SaveStampSchema`,
+     * origin `cloud-save`), when the server holds a signing key. The client
+     * copies it into its save as `verifiedBase`. Absent from a server without
+     * a key, from one from before #5690, and when the slot holds no save.
+     */
+    verifiedBase: SaveStampSchema.optional(),
 });
 
 export type SaveResponse = z.infer<typeof SaveResponseSchema>;
+
+/**
+ * The body of a 409 `save.freshOverProgress` (`PUT /pmd/save`): the push
+ * carried a save with no real progress, and the slot it would replace has
+ * some, so nothing was written. Beside `code` and `message` it carries the
+ * stored slot's `SaveResponse` (as `save.superseded` does), so the client can
+ * ask the player "Which save do you want?" without another round trip, and
+ * both summaries for that prompt.
+ *
+ * The answers: keep the stored save (adopt `blob` at `slotRevision`), or start
+ * over on purpose, which is `POST /pmd/save/reset` for that slot (the old save
+ * goes to the row's history) followed by the push. `?fork=true` does not get
+ * past this refusal: it answers the stale-save question, not this one.
+ *
+ * Here rather than beside the summary in save-progress.ts, which must not
+ * import this file: the lineage stamp (`save-signature.ts`) builds on the
+ * summary, and this file's blob holds the stamp.
+ */
+export const SaveFreshOverProgressResponseSchema = SaveResponseSchema.extend({
+    code: z.literal(SAVE_ERRORS.freshOverProgress),
+    message: z.string(),
+    /** The stored slot's progress, the save the push would have replaced. */
+    storedProgress: SaveProgressSummarySchema,
+    /** The pushed save's progress. */
+    incomingProgress: SaveProgressSummarySchema,
+});
+export type SaveFreshOverProgressResponse = z.infer<typeof SaveFreshOverProgressResponseSchema>;

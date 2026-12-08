@@ -11,6 +11,7 @@ export {
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
     ResetSaveSlotRequestSchema,
+    ExportSaveRequestSchema,
     SAVE_ERRORS,
     SAVE_LIMITS,
     SAVE_SYNC_ERRORS,
@@ -19,12 +20,15 @@ export {
     serializedSaveBytes,
     SaveRevisionSchema,
     SaveAccountIdSchema,
+    SaveFreshOverProgressResponseSchema,
 } from './save-schema';
 export type {
+    ExportSaveRequest,
     PmdSaveBlob,
     PmdStoryRecord,
     PutSaveRequest,
     ResetSaveSlotRequest,
+    SaveFreshOverProgressResponse,
     SaveResponse,
 } from './save-schema';
 
@@ -49,21 +53,44 @@ export {
     PMD_SAVE_FILE_FORMAT,
     PMD_SAVE_FILE_FORMAT_VERSION,
     PmdSaveFileSchema,
+    PmdSignedSaveFileSchema,
     readSaveImport,
 } from './save-file';
-export type { PmdSaveFile, SaveImportRead } from './save-file';
+export type { PmdSaveFile, PmdSignedSaveFile, SaveImportEnvelope, SaveImportRead } from './save-file';
+
+// Signed save files (parent #5690): the export's signature and the lineage stamp a save carries.
+export {
+    SAVE_SIGNATURE_LIMITS,
+    SaveBaseFiguresSchema,
+    SaveFileSignedSchema,
+    SaveStampSchema,
+    saveBaseFigures,
+    saveBlobHash,
+    saveFileSigningBytes,
+    saveStampSigningBytes,
+    verifySaveFile,
+    verifySaveStamp,
+} from './save-signature';
+export type {
+    SaveBaseFigures,
+    SaveFileSigned,
+    SaveSignatureCheck,
+    SaveSigningKeyring,
+    SaveStamp,
+    SaveStampExpectation,
+    SignableSaveFile,
+} from './save-signature';
 
 // Real progress in a save slot (follow-up to #5525): what a fresh game may not replace.
 export {
     SAVE_STARTING_GRANT,
     SAVE_TUTORIAL_STORY_BEATS,
-    SaveFreshOverProgressResponseSchema,
     SaveProgressSummarySchema,
     hasRealSaveProgress,
     saveProgressSummary,
     summaryHasRealProgress,
 } from './save-progress';
-export type { SaveFreshOverProgressResponse, SaveProgressSummary } from './save-progress';
+export type { SaveProgressSummary } from './save-progress';
 
 // Player gifts (parent #2662): the mailbox an admin's gift waits in.
 export {
