@@ -14,6 +14,7 @@ import {
     WorldClientFrameSchema,
     WorldPlayerCardRequestSchema,
     WorldPlayerCardResponseSchema,
+    WorldPlayerWalkerSchema,
     WorldServerFrameSchema,
     WorldTicketClaimsSchema,
     parseWorldClientFrame,
@@ -161,6 +162,18 @@ async function runTests(): Promise<void> {
                 assert.equal(WorldPlayerCardResponseSchema.safeParse({ card, stats, relation, requestId: 9 }).success, false, relation);
             }
             assert.equal(WorldPlayerCardResponseSchema.safeParse({ card, stats, relation: 'incoming', requestId: 0 }).success, false);
+        });
+
+        await it('the walker is the register row\'s species and origin, null, or absent from an older api-time', () => {
+            for (const walker of [{ species: 'Pikachu', origin: 'minecraft' }, { species: 'Eevee', origin: 'brobot' }, null]) {
+                const response = { card, stats, relation: 'none', walker };
+                assert.deepEqual(WorldPlayerCardResponseSchema.parse(response), response);
+            }
+            assert.equal('walker' in WorldPlayerCardResponseSchema.parse({ card, stats, relation: 'none' }), false);
+            assert.deepEqual(WorldPlayerWalkerSchema.parse({ species: 'Mew', origin: 'raid', id: 'row-uuid' }), { species: 'Mew', origin: 'raid' });
+            for (const walker of [{ species: 'Pikachu', origin: 'cobblemon' }, { species: '', origin: 'minecraft' }, { origin: 'minecraft' }, 'minecraft']) {
+                assert.equal(WorldPlayerCardResponseSchema.safeParse({ card, stats, relation: 'none', walker }).success, false, JSON.stringify(walker));
+            }
         });
     });
 }
