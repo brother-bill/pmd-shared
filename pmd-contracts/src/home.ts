@@ -59,6 +59,17 @@ export const HOME_LIMITS = {
      * Mirrors the client's `BALANCE.homeTentSize`; change the two together.
      */
     tentSize: { w: 8, h: 6 },
+    /**
+     * The widest or tallest a saved visitor room (`main`, `ext`, `yard`) may
+     * claim, in tiles. The yard sets it: players buy yard upgrades up to 19x19
+     * (#6142), and 24 is headroom past that so the next upgrade is not another
+     * coordinated deploy. Bought yard sides are odd so the door keeps a center
+     * cell; this ceiling does not assert that, the client's yard table does.
+     *
+     * ⚠️ Raising this is a widening: see the note on `VisitorSavedRoomSchema`
+     * for the deploy order it needs.
+     */
+    maxRoomSide: 24,
 } as const;
 
 /**
@@ -299,11 +310,21 @@ const LegacyPmdHomeSchema = z.object({
  * residents carry species pictures, never private roster identifiers. Surface
  * absence means the client's authored default. Keep this arm FIRST: an older
  * surface-only shape must never strip an otherwise valid visitor room.
+ *
+ * ⚠️⚠️ **api-time MUST deploy this BEFORE pmd-online sells a yard over 16.**
+ * ⚠️⚠️ The side ceiling went from 16 to `HOME_LIMITS.maxRoomSide` (24) for
+ * the bought yard upgrades (#6142), and this widening fails loudly rather
+ * than quietly: `w` and `h` are bounded numbers, not unknown keys, so an
+ * api-time still on the old schema REFUSES (400) every `PUT /pmd/homes/mine`
+ * whose yard is 17 or wider, and the owner's home stops publishing to
+ * visitors at all. Deploy api-time first, then ship the pmd-online build that
+ * sells a 17x17 or 19x19 yard. An older cached client reading a visited yard
+ * over 16 through its strict copy refuses to draw it too, until it updates.
  */
 const VisitorSavedRoomSchema = z.object({
     id: z.enum(['main', 'ext', 'yard']),
-    w: z.number().int().min(1).max(16),
-    h: z.number().int().min(1).max(16),
+    w: z.number().int().min(1).max(HOME_LIMITS.maxRoomSide),
+    h: z.number().int().min(1).max(HOME_LIMITS.maxRoomSide),
     wallpaper: HomeSurfaceSchema.optional(),
     floor: HomeSurfaceSchema.optional(),
     placed: z.array(HomePlacementSchema).max(HOME_LIMITS.maxPlaced),
@@ -333,8 +354,9 @@ const VisitorPmdHomeSchema = z.object({
     terrain: HomeTerrainSchema.optional(),
     house: HomeStructureSchema.optional(),
     // Actual buildable tiers have at most main + ext + yard; largest
-    // native room is 12x8 and tier-four yard 13x13 (client placement.ts).
-    // Tier 0 has the tent alone.
+    // native room is 12x8 (client placement.ts). The largest yard is now a
+    // bought upgrade, up to 19x19 at first (#6142), under
+    // HOME_LIMITS.maxRoomSide. Tier 0 has the tent alone.
     rooms: z.array(VisitorRoomSchema).min(1).max(3),
     // Forbidden rather than ignored: no mixed legacy/visitor room assignment.
     placed: z.never().optional(),

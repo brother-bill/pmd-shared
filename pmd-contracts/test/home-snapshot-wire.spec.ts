@@ -33,7 +33,8 @@ void describe('home visitor wire geometry', () => {
                 assert.ok(text.includes('"h"'));
                 assert.ok(text.includes('"instanceId"'));
                 assert.ok(text.includes('"species"'));
-                assert.ok(text.includes('"maximum":16'));
+                assert.ok(text.includes(`"maximum":${HOME_LIMITS.maxRoomSide}`));
+                assert.ok(text.includes('"maximum":24'));
             }
         }
     });
@@ -82,13 +83,32 @@ void describe('home visitor wire geometry', () => {
     });
     void it('refuses bad dimensions, identities, placement coordinates, and mixed-format fallback', () => {
         for (const rooms of [
-            [{ ...room, w: 0 }], [{ ...room, h: 17 }], [{ ...room, w: 1.5 }], [{ ...room, w: Infinity }],
+            [{ ...room, w: 0 }], [{ ...room, h: 25 }], [{ ...room, w: 25 }], [{ ...room, w: 1.5 }], [{ ...room, w: Infinity }],
             [{ ...room, id: 'unknown' }], [{ ...room, id: 'yard' }], [room, room],
             [{ ...room, placed: [{ ...piece, x: 8 }] }], [{ ...room, placed: [{ ...piece, rot: 4 }] }],
         ]) {
             assert.equal(PutHomeRequestSchema.safeParse({ ...snapshot, rooms }).success, false);
             assert.equal(PutHomeRequestSchema.safeParse({ ...snapshot, rooms, placed: [], residents: [] }).success, false);
         }
+    });
+    void it('accepts a bought yard up to HOME_LIMITS.maxRoomSide (24) and refuses 25 (#6142)', () => {
+        assert.equal(HOME_LIMITS.maxRoomSide, 24);
+        const yard = (w: number, h: number, placed: object[] = []) => ({ ...snapshot, rooms: [room, { id: 'yard', w, h, placed }] });
+        for (const [w, h] of [[17, 17], [19, 19], [24, 24], [24, 1], [1, 24]]) {
+            const input = yard(w, h, [{ ...piece, x: w - 1, y: h - 1 }]);
+            assert.deepEqual(PutHomeRequestSchema.parse(input), input, `${w}x${h}`);
+            const visit = VisitHomeResponseSchema.parse(JSON.parse(JSON.stringify({ owner, layout: input, updatedAt: '' })));
+            assert.deepEqual(visit.layout, input, `${w}x${h}`);
+        }
+        for (const [w, h] of [[25, 25], [25, 19], [19, 25]]) {
+            assert.equal(PutHomeRequestSchema.safeParse(yard(w, h)).success, false, `${w}x${h}`);
+            assert.equal(VisitHomeResponseSchema.safeParse({ owner, layout: yard(w, h), updatedAt: '' }).success, false, `${w}x${h}`);
+        }
+        // A 24-wide room still keeps every anchor inside it.
+        const outside = PutHomeRequestSchema.safeParse(yard(24, 24, [{ ...piece, x: 24 }]));
+        assert.equal(outside.success, false);
+        assert.ok(JSON.stringify(outside.error).includes('Placement lies outside its room'));
+        assert.equal(PutHomeRequestSchema.safeParse(yard(24, 24, [{ ...piece, x: 23.99 }])).success, true);
     });
     void it('carries continuous coordinates, elevation and heading beside the integer layouts they widen (doc 73)', () => {
         const free = { ...piece, x: 2.5, y: 0.0625, z: 1.25, rot: 1, heading: 112.5 };
