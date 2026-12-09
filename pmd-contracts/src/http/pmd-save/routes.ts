@@ -75,6 +75,15 @@ export const pmdPutSave = defineRoute({
 
         A body over \`SAVE_LIMITS.maxBodyBytes\` (3 MiB) is refused 413
         \`save.tooLarge\` before it is parsed.
+
+        Impossible values in a valid save (more of something than the game
+        can give) are clamped (\`clampImpossibleSave\`), not refused: the
+        clamped save is stored, and the answer carries \`adjusted.clamps\`
+        (each value's path, what was pushed and what was stored) and the
+        stored \`blob\`. When \`adjusted\` is present the client MUST adopt
+        that \`blob\` in place of its local save, or its next push carries
+        the same values again. A save that is not valid at all is still
+        refused 400.
     `,
     query: z.object({
         fork: z.enum(['true', '1']).optional().meta({ description: doc`
@@ -84,7 +93,11 @@ export const pmdPutSave = defineRoute({
     }),
     body: PutSaveRequestSchema,
     responses: {
-        200: { description: 'Stored. `awayInBrobot` and `awayInMinecraft` name roster entries the server dropped', body: SaveResponseSchema },
+        200: { description: doc`
+            Stored. \`awayInBrobot\` and \`awayInMinecraft\` name roster
+            entries the server dropped; \`adjusted\` names values it clamped,
+            and then \`blob\` is the save as stored, which the client adopts
+        `, body: SaveResponseSchema },
         400: { description: 'Not a valid save, or `savedAt` is unreadable (`save.sync.unreadable-saved-at`)', body: PmdErrorResponse },
         ...signedIn,
         409: { description: doc`

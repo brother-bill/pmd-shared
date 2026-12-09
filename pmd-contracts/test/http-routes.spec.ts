@@ -30,6 +30,7 @@ const NAMESPACES = {
     pmdMarket: pmd.pmdMarket,
     pmdMinecraftRaid: pmd.pmdMinecraftRaid,
     pmdMinecraftTravel: pmd.pmdMinecraftTravel,
+    pmdOnline: pmd.pmdOnline,
     pmdPatchNotes: pmd.pmdPatchNotes,
     pmdPopulation: pmd.pmdPopulation,
     pmdRegister: pmd.pmdRegister,
@@ -204,6 +205,71 @@ async function runTests(): Promise<void> {
         });
     });
 
+    await describe('the online standing routes, /pmd/online/*', async () => {
+        const { pmdAcceptOnlineConsent, pmdAcknowledgeOnlineNotice, pmdGetOnlineStanding, pmdOnlineRoutes } = pmd.pmdOnline;
+        const { consentRequired, banned, saveOutOfSync } = pmd.ONLINE_STANDING_ERRORS;
+
+        await it('are the three, signed in, tagged PmdOnline, each answering the standing', () => {
+            assert.deepEqual(pmdOnlineRoutes.map(route => `${route.method} ${route.path}`), [
+                'get /pmd/online/standing',
+                'post /pmd/online/consent',
+                'post /pmd/online/notices/{id}/ack',
+            ]);
+            for (const route of pmdOnlineRoutes) {
+                assert.ok(pmdRoutes.includes(route), route.operationId);
+                assert.deepEqual(route.tags, ['PmdOnline'], route.operationId);
+                assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
+                assert.equal(route.responses[200].body, pmd.OnlineStandingSchema, route.operationId);
+            }
+            assert.deepEqual(Object.keys(pmdGetOnlineStanding.responses).sort(), ['200', '401']);
+        });
+
+        await it('take the consent version, refusing a stale one 409 online_consent_required', () => {
+            assert.equal(pmdAcceptOnlineConsent.body, pmd.OnlineConsentRequestSchema);
+            assert.deepEqual(Object.keys(pmdAcceptOnlineConsent.responses).sort(), ['200', '400', '401', '409']);
+            assert.ok(pmdAcceptOnlineConsent.responses[409].description.includes(consentRequired));
+            assert.match(pmdAcceptOnlineConsent.responses[409].description, /currentConsentVersion/);
+        });
+
+        await it('acknowledge a notice by its uuid, 404 for one that is not the player\'s', () => {
+            assert.deepEqual(Object.keys(pmdAcknowledgeOnlineNotice.responses).sort(), ['200', '400', '401', '404']);
+            const id = '3f2b8c1e-9a4d-4e6b-8c2f-1d7a5e9b0c34';
+            assert.deepEqual(pmdAcknowledgeOnlineNotice.params.parse({ id }), { id });
+            assert.equal(pmdAcknowledgeOnlineNotice.params.safeParse({ id: '42' }).success, false);
+        });
+
+        await it('the world ticket takes the save it will play and refuses on standing, then on the save', () => {
+            const { pmdMintWorldTicket } = pmd.pmdWorld;
+            assert.equal(pmdMintWorldTicket.body, pmd.WorldTicketRequestSchema);
+            assert.deepEqual(Object.keys(pmdMintWorldTicket.responses).sort(), ['201', '400', '401', '403', '409', '429', '503']);
+            const forbidden = pmdMintWorldTicket.responses[403].description;
+            for (const code of ['world_closed', consentRequired, banned]) assert.ok(forbidden.includes(code), code);
+            assert.ok(pmdMintWorldTicket.responses[409].description.includes(saveOutOfSync));
+            // world_closed first, then consent, then the ban: the order the description promises.
+            const { description } = pmdMintWorldTicket;
+            const at = (code: string) => description.indexOf(code);
+            assert.ok(at('world_closed') >= 0 && at('world_closed') < at(consentRequired), 'world_closed before consent');
+            assert.ok(at(consentRequired) < at(banned), 'consent before the ban');
+            assert.ok(at(banned) < at(saveOutOfSync), 'the ban before the save');
+        });
+
+        await it('TURN credentials refuse on standing as the world ticket does', () => {
+            const { pmdGetTurnCredentials } = pmd.pmdWorld;
+            assert.deepEqual(Object.keys(pmdGetTurnCredentials.responses).sort(), ['200', '401', '403', '429', '503']);
+            const forbidden = pmdGetTurnCredentials.responses[403].description;
+            for (const code of [consentRequired, banned]) assert.ok(forbidden.includes(code), code);
+            assert.ok(!forbidden.includes('world_closed'), 'TURN has no beta gate');
+        });
+
+        await it('a save push documents the clamp and the blob the client adopts', () => {
+            const { pmdPutSave } = pmd.pmdSave;
+            assert.equal(pmdPutSave.responses[200].body, pmd.SaveResponseSchema);
+            assert.match(pmdPutSave.description, /clampImpossibleSave/);
+            assert.match(pmdPutSave.description, /adjusted\.clamps/);
+            assert.match(pmdPutSave.responses[200].description, /adjusted/);
+        });
+    });
+
     await describe('pmdSchemas', async () => {
         await it('names every schema the library exports, and the routes\' own components', () => {
             assert.equal(pmdSchemas.PmdSaveBlob, pmd.PmdSaveBlobSchema);
@@ -214,6 +280,10 @@ async function runTests(): Promise<void> {
             assert.equal(pmdSchemas.PmdRegistryPage, pmd.PmdRegistryPage);
             assert.equal(pmdSchemas.PmdSignedSaveFile, pmd.PmdSignedSaveFileSchema);
             assert.equal(pmdSchemas.PmdSaveStamp, pmd.SaveStampSchema);
+            assert.equal(pmdSchemas.PmdOnlineStanding, pmd.OnlineStandingSchema);
+            assert.equal(pmdSchemas.PmdPlayerNotice, pmd.PlayerNoticeSchema);
+            assert.equal(pmdSchemas.PmdWorldTicketRequest, pmd.WorldTicketRequestSchema);
+            assert.equal(pmdSchemas.PmdSaveAdjusted, pmd.SaveAdjustedSchema);
             for (const alias of pmd.PMD_SCHEMA_ALIASES) {
                 assert.ok(!(`Pmd${alias.slice(0, -'Schema'.length)}` in pmdSchemas), `${alias} is an alias, not a component`);
             }

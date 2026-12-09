@@ -47,6 +47,7 @@ export * as pmdHome from './pmd-home/routes';
 export * as pmdMarket from './pmd-market/routes';
 export * as pmdMinecraftRaid from './pmd-minecraft-raid/routes';
 export * as pmdMinecraftTravel from './pmd-minecraft-travel/routes';
+export * as pmdOnline from './pmd-online/routes';
 export * as pmdPatchNotes from './pmd-patch-notes/routes';
 export * as pmdPopulation from './pmd-population/routes';
 export * as pmdRegister from './pmd-register/routes';

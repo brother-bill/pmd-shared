@@ -21,6 +21,8 @@ export {
     SaveRevisionSchema,
     SaveAccountIdSchema,
     SaveFreshOverProgressResponseSchema,
+    SaveClampSchema,
+    SaveAdjustedSchema,
 } from './save-schema';
 export type {
     ExportSaveRequest,
@@ -28,6 +30,8 @@ export type {
     PmdStoryRecord,
     PutSaveRequest,
     ResetSaveSlotRequest,
+    SaveAdjusted,
+    SaveClamp,
     SaveFreshOverProgressResponse,
     SaveResponse,
 } from './save-schema';
@@ -940,7 +944,38 @@ export type { WorldHealth, WorldVersion } from './world-http';
 export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-filter';
 
 // The world ticket api-time issues; its claims are WorldTicketClaimsSchema above.
-export { WorldTicketResponseSchema } from './world-ticket';
+export { WorldTicketRequestSchema, WorldTicketResponseSchema } from './world-ticket';
+export type { WorldTicketRequest } from './world-ticket';
+
+// The player's online standing (anti-cheat): consent to the online-play
+// notice, admin notices, bans, and the refusals the world ticket answers.
+export {
+    INFRACTION_LEVELS,
+    InfractionLevelSchema,
+    ONLINE_CONSENT_VERSION,
+    ONLINE_STANDING_ERRORS,
+    OnlineBanSchema,
+    OnlineConsentRequestSchema,
+    OnlineConsentSchema,
+    OnlineConsentVersionSchema,
+    OnlineStandingSchema,
+    PLAYER_NOTICE_LIMITS,
+    PlayerNoticeChangeSchema,
+    PlayerNoticeSchema,
+    hasCurrentOnlineConsent,
+    noticeMustAcknowledge,
+    orderPlayerNotices,
+} from './online-standing';
+export type {
+    InfractionLevel,
+    OnlineBan,
+    OnlineConsent,
+    OnlineConsentRequest,
+    OnlineStanding,
+    OnlineStandingError,
+    PlayerNotice,
+    PlayerNoticeChange,
+} from './online-standing';
 
 // A world stranger's player card, through the relay's card token (#4541).
 export {
