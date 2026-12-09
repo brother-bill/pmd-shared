@@ -262,6 +262,20 @@ export const PmdRosterEntrySchema = z.object({
      * strip it; optional, so this is not a schema-version bump.
      */
     favorite: z.literal(true).optional(),
+    /**
+     * The forme it is kept in and enters dungeons in: the dex forme suffix
+     * (the species catalogue's `forme`), e.g. `'Pirouette'` for a Meloetta.
+     * Absent = its base forme (Aria, for that Meloetta). A bounded string,
+     * not a closed enum: as `origin` below explains, a closed enum makes an
+     * older api-time refuse the whole blob over a value it has not heard of,
+     * and a newly switchable forme would be exactly that. The client checks
+     * which formes are legal per species. Never empty, since absent already
+     * means the base forme; the catalogue's longest suffix is 17 characters
+     * (`'Rapid-Strike-Gmax'`), so 24 leaves room and is still a bound.
+     * Declared so a cloud round-trip cannot strip it; optional, so this is
+     * not a schema-version bump.
+     */
+    forme: z.string().min(1).max(24).optional(),
     partySlot: z.number().int().min(-1).max(2),
     isBossRecruit: z.boolean(),
     /** Shiny coat (pit prize legendaries); absent = normal. */
