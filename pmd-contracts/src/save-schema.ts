@@ -709,6 +709,33 @@ function isSizeIssue(issue: unknown): boolean {
     return false;
 }
 
+/** A value a clamp read or wrote: a JSON scalar, as it stood in the save. */
+const SaveClampValueSchema = z.union([z.number(), z.string(), z.boolean(), z.null()]);
+
+/**
+ * One impossible value `PUT /pmd/save` clamped instead of refusing the save
+ * (api-time's `clampImpossibleSave`): where it was in the blob (a dotted
+ * path, `profile.gold`, `roster.3.level`), what the push carried and what was
+ * stored.
+ */
+export const SaveClampSchema = z.object({
+    path: z.string().min(1).max(200),
+    before: SaveClampValueSchema,
+    after: SaveClampValueSchema,
+});
+export type SaveClamp = z.infer<typeof SaveClampSchema>;
+
+/**
+ * PUT only: the stored save is not the pushed one, because impossible values
+ * were clamped (`SaveClampSchema`). The answer's `blob` is the save as
+ * stored, and the client MUST adopt it in place of its local copy, or its
+ * next push carries the impossible values again.
+ */
+export const SaveAdjustedSchema = z.object({
+    clamps: z.array(SaveClampSchema).min(1),
+});
+export type SaveAdjusted = z.infer<typeof SaveAdjustedSchema>;
+
 /** GET/PUT /api/pmd/save and POST /api/pmd/save/reset response. */
 export const SaveResponseSchema = z.object({
     savedAt: z.string().nullable(),
@@ -762,6 +789,12 @@ export const SaveResponseSchema = z.object({
      * a key, from one from before #5690, and when the slot holds no save.
      */
     verifiedBase: SaveStampSchema.optional(),
+    /**
+     * PUT only: what was clamped (`SaveAdjustedSchema`). Present, the
+     * answer's `blob` is the save as stored and the client must adopt it.
+     * Absent when the push was stored as sent, and always absent on GET.
+     */
+    adjusted: SaveAdjustedSchema.optional(),
 });
 
 export type SaveResponse = z.infer<typeof SaveResponseSchema>;
