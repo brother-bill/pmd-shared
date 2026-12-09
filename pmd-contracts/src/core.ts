@@ -92,6 +92,22 @@ export {
 } from './save-progress';
 export type { SaveProgressSummary } from './save-progress';
 
+// Save plausibility (parent #5690): what looks off about an unsigned save against its verified base. Flags only.
+export {
+    SAVE_PLAUSIBILITY_CODES,
+    SAVE_PLAUSIBILITY_RATES,
+    SAVE_PLAUSIBILITY_VITAMIN_CAP,
+    SavePlausibilityCodeSchema,
+    SavePlausibilityFlagSchema,
+    checkSavePlausibility,
+} from './save-plausibility';
+export type {
+    SavePlausibilityBase,
+    SavePlausibilityCode,
+    SavePlausibilityFlag,
+    SavePlausibilityInput,
+} from './save-plausibility';
+
 // Player gifts (parent #2662): the mailbox an admin's gift waits in.
 export {
     AcceptGiftRequestSchema,

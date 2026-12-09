@@ -1,0 +1,703 @@
+import { z } from 'zod';
+import { acquisitionDungeon } from './acquisition-catalog.generated';
+import { BOARD_REWARD_TUNING } from './board-rewards';
+import { isGiftItem, isGiftMove } from './gift-catalog.generated';
+import { giftLearnset } from './gift-learnsets.generated';
+import { MARKET_CONFIG } from './market';
+import { tradeRuleFor } from './market-items.generated';
+import { RAID_SCHEDULE } from './raid-gen';
+import type { PmdSaveBlob } from './save-schema';
+import { saveProgressSummary } from './save-progress';
+import type { SaveBaseFigures } from './save-signature';
+import { saveSlotOf } from './save-slots';
+import { findSpecies } from './species-catalog';
+import { pmdXpForLevel } from './transfer';
+import { UNLOCK_LEDGER_CONFIG } from './unlock-ledger';
+
+/**
+ * Plausibility of an unsigned save against its verified base (parent #5690).
+ *
+ * A save file that is not signed (or was edited since it was) still names the
+ * verified state it grew from: its lineage stamp (`verifiedBase`,
+ * save-signature.ts) carries that state's figures, and the server may still
+ * hold that state's blob. `checkSavePlausibility` reads the file against that
+ * base and says what looks implausible about it, so a reviewer deciding
+ * whether to accept an import has a list to read instead of a whole save.
+ *
+ * FLAGS ONLY: nothing here refuses anything. Every check has an honest
+ * explanation it cannot rule out (a release shrinks the roster, a market
+ * sale lands a lump of Poké, an admin override names an off-schedule raid
+ * boss), so each flag says what it saw and a person decides.
+ *
+ * What the blob does NOT hold shapes the checks: no playtime, no IVs, no
+ * stats. So rates are bounded by REAL time, `base.savedAt` to `file.savedAt`,
+ * and per-Pokémon checks are about what the blob does carry (level, EXP,
+ * vitamins, moves, species, origin, coat).
+ *
+ * Pure and browser-safe: no clock (`now` is an argument), no IO, no Node.
+ */
+
+// ── the closed set of flags ────────────────────────────────────────────────
+
+/**
+ * Every flag `checkSavePlausibility` can raise. Closed: a reader switches on
+ * these, and a new check adds a code here.
+ *
+ * Needs a base (skipped when `base` is null):
+ * - `roster-shrank`, `cleared-dungeons-shrank`, `story-beats-shrank`,
+ *   `rank-points-shrank`: a figure below the base's.
+ * - `pokemon-missing`: a base Pokémon not in the file (needs `base.blob`).
+ * - `money-rate`, `bank-rate`, `xp-rate`: growth past `SAVE_PLAUSIBILITY_RATES`
+ *   for the real time between the two saves.
+ * - `saved-before-base`: the file is stamped before the save it grew from.
+ * - `base-slot-mismatch`: the file is another slot than its base.
+ *
+ * Need no base:
+ * - `level-xp-mismatch`: a level its EXP does not give (`pmdXpForLevel`).
+ * - `vitamin-over-cap`: a `statBoosts` value past `SAVE_PLAUSIBILITY_VITAMIN_CAP`.
+ * - `move-not-learnable`, `unknown-move`: against the gift learnsets.
+ * - `unknown-species`, `unknown-item`.
+ * - `wild-not-obtainable`: a wild recruit no unlocked dungeon spawns.
+ * - `shiny-origin`, `legendary-origin`, `raid-not-scheduled`: a coat or a
+ *   species its origin cannot produce.
+ * - `saved-in-future`, `cleared-after-save`, `recruited-after-save`.
+ */
+export const SAVE_PLAUSIBILITY_CODES = [
+    'roster-shrank',
+    'pokemon-missing',
+    'cleared-dungeons-shrank',
+    'story-beats-shrank',
+    'rank-points-shrank',
+    'money-rate',
+    'bank-rate',
+    'xp-rate',
+    'level-xp-mismatch',
+    'vitamin-over-cap',
+    'move-not-learnable',
+    'unknown-move',
+    'unknown-species',
+    'unknown-item',
+    'wild-not-obtainable',
+    'shiny-origin',
+    'legendary-origin',
+    'raid-not-scheduled',
+    'saved-before-base',
+    'saved-in-future',
+    'cleared-after-save',
+    'recruited-after-save',
+    'base-slot-mismatch',
+] as const;
+export const SavePlausibilityCodeSchema = z.enum(SAVE_PLAUSIBILITY_CODES);
+export type SavePlausibilityCode = (typeof SAVE_PLAUSIBILITY_CODES)[number];
+
+const FigureSchema = z.union([z.string(), z.number()]).nullable();
+
+/**
+ * One flag:
+ * - `code`: what kind (`SAVE_PLAUSIBILITY_CODES`).
+ * - `field`: where in the file, as a path (`roster.3.level`, `profile.money`).
+ * - `base`, `file`: the value on each side; null when a side has none (no
+ *   base for a per-Pokémon check, a Pokémon missing from the file).
+ * - `limit`: the bound crossed, when there is one (a rate's allowance, the
+ *   vitamin cap, the level the EXP gives).
+ * - `note`: one English sentence for the reviewer, with the honest
+ *   explanation the check cannot rule out when there is one.
+ */
+export const SavePlausibilityFlagSchema = z.object({
+    code: SavePlausibilityCodeSchema,
+    field: z.string(),
+    base: FigureSchema,
+    file: FigureSchema,
+    limit: z.union([z.string(), z.number()]).optional(),
+    note: z.string(),
+});
+export type SavePlausibilityFlag = z.infer<typeof SavePlausibilityFlagSchema>;
+
+/**
+ * The verified state a file is read against: the lineage stamp's `figures`,
+ * `savedAt` and `slot`, plus that state's blob when the server still holds
+ * it (it unlocks the per-Pokémon comparisons).
+ */
+export interface SavePlausibilityBase {
+    readonly figures: SaveBaseFigures;
+    readonly savedAt: string;
+    readonly slot: number;
+    readonly blob?: PmdSaveBlob | null;
+}
+
+export interface SavePlausibilityInput {
+    readonly file: PmdSaveBlob;
+    readonly base: SavePlausibilityBase | null;
+    /** The reader's clock (the server's); the file's own stamps are not trusted for it. */
+    readonly now: Date;
+}
+
+// ── the numbers, and where each comes from ─────────────────────────────────
+
+/**
+ * WHY THESE ARE COPIES: the balance numbers live in apps/pmd-online's
+ * `src/app/shared/config/balance.config.ts`, which this library cannot import
+ * (no cross-app imports, and the server must not carry the client's 8k-line
+ * tuning file). Each is copied with the `BALANCE` key it came from, read on
+ * 2026-12-08 at pmd-online `cc2a039cb`. They size flags, not refusals, so a
+ * drift makes a flag noisier or quieter, never refuses a save; re-read them
+ * when the economy is retuned.
+ */
+const BALANCE_COPY = {
+    /** `BALANCE.clearMoneyPerDL`: victory money per dungeon level, paid on every clear. */
+    clearMoneyPerDL: 25,
+    /** `BALANCE.moneyPilePerDL`: a Poké pile's centre, per dungeon level. */
+    moneyPilePerDL: 6,
+    /** `BALANCE.moneyPileDepthBonus`: extra pile value per floor below B1F. */
+    moneyPileDepthBonus: 0.003,
+    /** `BALANCE.moneyPileVariance`: ± on a pile roll; the top roll is 1 + this. */
+    moneyPileVariance: 0.4,
+    /** `BALANCE.moneyPileChance`: share of floor item spawns that are Poké piles. */
+    moneyPileChance: 0.22,
+    /** `BALANCE.floorItemDensityByDL`, its last row: the most items a floor spawns (DL ≤ 100). */
+    maxFloorItemDensity: 5,
+    /** `BALANCE.floorItemDensityByDL`, its last row's `maxDL`: the deepest dungeon level paid for. */
+    maxDungeonLevel: 100,
+    /**
+     * The deepest floor the pile depth bonus is quoted for (the
+     * `moneyPileDepthBonus` comment: "the 98th floor of the last dungeon pays
+     * 1.29× its first").
+     */
+    deepestFloor: 98,
+    /**
+     * Floors an hour: the `dungeonMoneyWarnThreshold` comment's mid-game run,
+     * "a DL 12 dungeon of eight floors … a run of 20 minutes".
+     */
+    floorsPerHour: 24,
+    /** The same comment's run length, in floors: one clear per this many floors. */
+    floorsPerRun: 8,
+    /** `BOARD.maxAcceptedMissions` (balance.config.ts): notices a team carries at once. */
+    maxAcceptedMissions: 8,
+    /** `BALANCE.goldenSeedLevels`: levels a Golden Seed gives at once, the fastest source of levels. */
+    goldenSeedLevels: 5,
+    /**
+     * `BALANCE.kecleonStats`: Kecleon's stat block, "330 HP and 255 in every
+     * combat stat" (the EoS stats FAQ it cites). The strongest stat block the
+     * game has.
+     */
+    kecleonStats: { maxHp: 330, combat: 255 },
+} as const;
+
+/**
+ * How much headroom the money rate keeps over the dungeon figure it is built
+ * from: loot sold to the counters and to Kecleon is real income no balance
+ * number bounds, and a player can be faster than the 20-minute run.
+ */
+const MONEY_HEADROOM = 2;
+
+/** The best notice the board can post: 5★ base × the top jitter × the deepest target floor's bonus. */
+function maxNoticeMoney(): number {
+    const tuning = BOARD_REWARD_TUNING;
+    const topJitter = Math.max(...tuning.jitterSteps);
+    // `rollBoardReward`'s depth: 1 + (floor − 1) × bonus, at the board's deepest floor (5, board-gen.ts).
+    const depth = 1 + (5 - 1) * tuning.floorDepthBonus;
+    const raw = tuning.base[5].money * depth * (1 + topJitter);
+    return Math.ceil(raw / tuning.moneyRoundTo) * tuning.moneyRoundTo;
+}
+
+/** Dungeon money an hour at the deepest dungeon level, every pile at its top roll. */
+function dungeonMoneyPerHour(): number {
+    const b = BALANCE_COPY;
+    const pile = b.moneyPilePerDL * b.maxDungeonLevel
+        * (1 + b.moneyPileDepthBonus * (b.deepestFloor - 1))
+        * (1 + b.moneyPileVariance);
+    const piles = b.floorsPerHour * b.maxFloorItemDensity * b.moneyPileChance * pile;
+    const clears = (b.floorsPerHour / b.floorsPerRun) * b.clearMoneyPerDL * b.maxDungeonLevel;
+    return Math.ceil(piles + clears);
+}
+
+/** The team a dungeon pays EXP to: `partySlot` 0 to 2 (save-schema.ts), every member the whole award. */
+const TEAM_SIZE = 3;
+/** pmd-online's `MAX_LEVEL`, and the save schema's `level` bound. */
+const MAX_LEVEL = 100;
+
+/** EXP for the top `levels` levels of the curve: where a level costs the most. */
+function topOfCurveXp(levels: number): number {
+    return pmdXpForLevel(MAX_LEVEL) - pmdXpForLevel(MAX_LEVEL - levels);
+}
+
+/**
+ * How fast money, the Persian Bank and the roster's total EXP can honestly
+ * grow, per hour of REAL time between the base and the file, plus a `burst`
+ * one sitting can land at once whatever the time. A file whose growth passes
+ * `burst + perHour × hours` is flagged.
+ *
+ * - **Money** (`profile.money`). `perHour`: the deepest dungeon level's
+ *   money (`dungeonMoneyPerHour`: 24 floors an hour, the densest floors,
+ *   every pile at its top roll and the deepest floor's bonus, a clear every
+ *   eight floors; ~36k) × `MONEY_HEADROOM`. `burst`: a full board turned in at
+ *   once, `maxAcceptedMissions` of the best notice (`BOARD_REWARD_TUNING`,
+ *   board-rewards.ts). What the bank lost in the meantime is added to the
+ *   allowance (a withdrawal is a move, not income).
+ * - **Bank** (`profile.bankMoney`). The bank pays no interest (pmd-online's
+ *   Persian Bank dialog: "no interest"); it grows by a deposit of earned Poké
+ *   or by a withdrawal from the Post's vault, which lands there. So
+ *   `perHour` is money's, and `burst` is money's plus the vault's post credits
+ *   a sitting can collect (`MARKET_CONFIG`: the raid claim, a rescue and the
+ *   coin flip). What the wallet lost is added to the allowance (a deposit).
+ *   A market sale withdrawn from the vault is not bounded by anything here,
+ *   and is the honest explanation of a large `bank-rate` flag.
+ * - **Total EXP** (every roster entry's `xp`). `perHour`: every member of
+ *   the team climbing two Golden Seeds' worth of levels an hour
+ *   (`goldenSeedLevels` × 2) at the top of the curve, where a level costs
+ *   the most. `burst`: one Golden Seed each, at the top of the curve.
+ *   Pokémon new since the base are left out (their EXP is the recruit's, and
+ *   other checks read it).
+ */
+export const SAVE_PLAUSIBILITY_RATES = {
+    money: {
+        perHour: dungeonMoneyPerHour() * MONEY_HEADROOM,
+        burst: BALANCE_COPY.maxAcceptedMissions * maxNoticeMoney(),
+    },
+    bank: {
+        perHour: dungeonMoneyPerHour() * MONEY_HEADROOM,
+        burst:
+            BALANCE_COPY.maxAcceptedMissions * maxNoticeMoney()
+            + MARKET_CONFIG.raidPostCreditPoke
+            + MARKET_CONFIG.rescuePostCreditPoke
+            + MARKET_CONFIG.coinFlipPostCreditPoke,
+    },
+    xp: {
+        perHour: TEAM_SIZE * topOfCurveXp(BALANCE_COPY.goldenSeedLevels * 2),
+        burst: TEAM_SIZE * topOfCurveXp(BALANCE_COPY.goldenSeedLevels),
+    },
+} as const;
+
+/**
+ * The most a `statBoosts` value can plausibly be, per stat.
+ *
+ * pmd-online has NO vitamin cap: `SaveService.applyStatBoost` adds each
+ * vitamin's +1 (a Life Seed's +5 HP, `BALANCE.lifeSeedMaxHp`) with no
+ * ceiling. So this is the ceiling of the stat block itself: a boost alone
+ * past the strongest stats in the game (`BALANCE.kecleonStats`: 255 in every
+ * combat stat, 330 HP) is not one a player drank. A negative boost is flagged
+ * too: nothing in the game lowers a stat for good.
+ */
+export const SAVE_PLAUSIBILITY_VITAMIN_CAP = {
+    atk: BALANCE_COPY.kecleonStats.combat,
+    def: BALANCE_COPY.kecleonStats.combat,
+    spAtk: BALANCE_COPY.kecleonStats.combat,
+    spDef: BALANCE_COPY.kecleonStats.combat,
+    speed: BALANCE_COPY.kecleonStats.combat,
+    maxHp: BALANCE_COPY.kecleonStats.maxHp,
+} as const;
+
+/**
+ * The legendaries this library knows: the weekly raid's rotation
+ * (`RAID_SCHEDULE`, raid-gen.ts), whose prizes are the game's legendary
+ * recruits along with the Pit's trial prizes.
+ */
+const LEGENDARIES: ReadonlySet<string> = new Set(RAID_SCHEDULE.map(week => week.boss));
+
+/**
+ * Origins that cannot produce a shiny: the quiz starter and the partner join
+ * plain (`SaveService.completeQuiz`, the partner pick). Every other origin
+ * can: a wild coat (`ACQUISITION_CATALOG.rareCoatChance`), a pond catch, a
+ * shiny guardian or Pit prize (`boss`), the raid (always shiny), and what
+ * arrives sealed from elsewhere (vault, brobot, Minecraft, a gift), whose coat
+ * the register vouches for. `unfiled` predates origins and is not judged.
+ */
+const NO_SHINY_ORIGINS: ReadonlySet<string> = new Set(['quiz', 'partner']);
+
+/**
+ * Origins that cannot produce a legendary: the quiz and partner picks and the
+ * pond. A legendary comes from a boss (a story guardian, a Pit trial), the
+ * raid, or sealed from elsewhere; a wild one is the wild check's to judge.
+ */
+const NO_LEGENDARY_ORIGINS: ReadonlySet<string> = new Set(['quiz', 'partner', 'pond']);
+
+const MS_PER_HOUR = 3_600_000;
+
+// ── the check ───────────────────────────────────────────────────────────────
+
+/**
+ * Every plausibility flag for `file` against `base`, in a stable order:
+ * base comparisons, rates, then each Pokémon, the items, the stamps. Empty
+ * means nothing looked off. With `base` null, only the checks that need no
+ * base run.
+ */
+export function checkSavePlausibility(input: SavePlausibilityInput): SavePlausibilityFlag[] {
+    const { file, base, now } = input;
+    const flags: SavePlausibilityFlag[] = [];
+    if (base) {
+        flags.push(...progressFlags(file, base));
+        flags.push(...rateFlags(file, base));
+    }
+    flags.push(...rosterFlags(file));
+    flags.push(...itemFlags(file));
+    flags.push(...timeFlags(file, base, now));
+    return flags;
+}
+
+// ── progress going backwards ───────────────────────────────────────────────
+
+function progressFlags(file: PmdSaveBlob, base: SavePlausibilityBase): SavePlausibilityFlag[] {
+    const flags: SavePlausibilityFlag[] = [];
+    const now = saveProgressSummary(file);
+    const was = base.figures;
+
+    if (saveSlotOf(file) !== base.slot) {
+        flags.push({
+            code: 'base-slot-mismatch', field: 'slot', base: base.slot, file: saveSlotOf(file),
+            note: 'The file is a different save slot from the verified save it names as its base.',
+        });
+    }
+    if (now.rosterSize < was.rosterSize) {
+        flags.push({
+            code: 'roster-shrank', field: 'roster', base: was.rosterSize, file: now.rosterSize,
+            note: 'Fewer Pokémon than the verified base; a release explains it honestly.',
+        });
+    }
+    if (base.blob) {
+        for (const missing of missingPokemon(base.blob, file)) {
+            flags.push({
+                code: 'pokemon-missing', field: 'roster', base: missing.id, file: null,
+                note: `${missing.species} (${missing.id}) was in the verified base and is not in the file.`,
+            });
+        }
+    }
+    if (now.clearedDungeons < was.clearedDungeons) {
+        flags.push({
+            code: 'cleared-dungeons-shrank', field: 'progress.clearedIds', base: was.clearedDungeons, file: now.clearedDungeons,
+            note: 'Fewer cleared dungeons than the verified base; a clear is never undone in play.',
+        });
+    }
+    if (now.storyBeats < was.storyBeats) {
+        flags.push({
+            code: 'story-beats-shrank', field: 'profile.story.beats', base: was.storyBeats, file: now.storyBeats,
+            note: 'Fewer completed story beats than the verified base; a beat is never undone in play.',
+        });
+    }
+    const rankPoints = wholeOf(file.profile.rankPoints);
+    if (rankPoints < was.rankPoints) {
+        flags.push({
+            code: 'rank-points-shrank', field: 'profile.rankPoints', base: was.rankPoints, file: rankPoints,
+            note: 'Fewer rank points than the verified base; a Kecleon theft penalty is the one honest loss.',
+        });
+    }
+    return flags;
+}
+
+type RosterEntry = PmdSaveBlob['roster'][number];
+
+/**
+ * Base Pokémon the file no longer holds. Matched by id, then by its
+ * `recruitedAt` and species line: a register mint re-ids an entry (its id
+ * becomes the register uuid) and an evolution renames it, and neither is a
+ * Pokémon gone.
+ */
+function missingPokemon(baseBlob: PmdSaveBlob, file: PmdSaveBlob): RosterEntry[] {
+    const fileIds = new Set(file.roster.map(entry => entry.id));
+    const byRecruitedAt = new Map<string, RosterEntry[]>();
+    for (const entry of file.roster) {
+        const list = byRecruitedAt.get(entry.recruitedAt) ?? [];
+        list.push(entry);
+        byRecruitedAt.set(entry.recruitedAt, list);
+    }
+    return baseBlob.roster.filter(entry => {
+        if (fileIds.has(entry.id)) return false;
+        const sameMoment = byRecruitedAt.get(entry.recruitedAt) ?? [];
+        return !sameMoment.some(other => sameLine(entry.species, other.species));
+    });
+}
+
+/** The same species, or one `to` is reachable from by evolution or forme. */
+function sameLine(from: string, to: string): boolean {
+    if (from === to) return true;
+    return lineOf(to).has(from);
+}
+
+/**
+ * Names `species` could have been before: itself, its base forme, and each
+ * of their pre-evolutions, as `@pkmn` names. Unknown species: just itself.
+ */
+function lineOf(species: string): Set<string> {
+    const names = new Set<string>([species]);
+    const start = findSpecies(species);
+    if (!start) return names;
+    const frontier = [start];
+    for (let steps = 0; frontier.length > 0 && steps < 16; steps++) {
+        const entry = frontier.pop()!;
+        names.add(entry.name);
+        const next = [entry.prevo, entry.baseSpecies !== entry.id ? entry.baseSpecies : null];
+        for (const id of next) {
+            const found = id ? findSpecies(id) : undefined;
+            if (found && !names.has(found.name)) frontier.push(found);
+        }
+    }
+    return names;
+}
+
+// ── rates ───────────────────────────────────────────────────────────────────
+
+function rateFlags(file: PmdSaveBlob, base: SavePlausibilityBase): SavePlausibilityFlag[] {
+    const flags: SavePlausibilityFlag[] = [];
+    const hours = hoursBetween(base.savedAt, file.savedAt);
+    const was = base.figures;
+    const money = wholeOf(file.profile.money);
+    const bank = wholeOf(file.profile.bankMoney);
+    const rates = SAVE_PLAUSIBILITY_RATES;
+
+    const moneyLimit = was.money + rates.money.burst + rates.money.perHour * hours + Math.max(0, was.bankMoney - bank);
+    if (money > moneyLimit) {
+        flags.push({
+            code: 'money-rate', field: 'profile.money', base: was.money, file: money, limit: Math.floor(moneyLimit),
+            note: `Poké on hand grew faster than play could earn in ${describeHours(hours)}.`,
+        });
+    }
+    const bankLimit = was.bankMoney + rates.bank.burst + rates.bank.perHour * hours + Math.max(0, was.money - money);
+    if (bank > bankLimit) {
+        flags.push({
+            code: 'bank-rate', field: 'profile.bankMoney', base: was.bankMoney, file: bank, limit: Math.floor(bankLimit),
+            note: `The Persian Bank grew faster than play could earn in ${describeHours(hours)}; a market sale withdrawn from the vault explains it honestly.`,
+        });
+    }
+
+    const growth = xpGrowth(file, base);
+    const xpLimit = rates.xp.burst + rates.xp.perHour * hours;
+    if (growth.gained > xpLimit) {
+        flags.push({
+            code: 'xp-rate', field: 'roster', base: growth.before, file: growth.after, limit: Math.floor(growth.before + xpLimit),
+            note: `The roster's EXP (Pokémon new since the base left out) grew faster than play could earn in ${describeHours(hours)}.`,
+        });
+    }
+    return flags;
+}
+
+/**
+ * EXP gained by the Pokémon the base already held.
+ *
+ * With the base blob: per Pokémon, matched by id, each side's EXP floored at
+ * its level's threshold (a recruit joins at `xp: 0`, and its first EXP
+ * starts from its level's floor, which is no gain). Without it: the file's
+ * total less what Pokémon recruited after the base hold, against the base
+ * figure; Pokémon released since make it read low, never high.
+ */
+function xpGrowth(file: PmdSaveBlob, base: SavePlausibilityBase): { before: number; after: number; gained: number } {
+    if (base.blob) {
+        const before = new Map(base.blob.roster.map(entry => [entry.id, effectiveXp(entry)]));
+        let was = 0;
+        let now = 0;
+        for (const entry of file.roster) {
+            const prior = before.get(entry.id);
+            if (prior === undefined) continue;
+            was += prior;
+            now += effectiveXp(entry);
+        }
+        return { before: was, after: now, gained: now - was };
+    }
+    const baseMs = Date.parse(base.savedAt);
+    const kept = file.roster.filter(entry => !(Date.parse(entry.recruitedAt) > baseMs));
+    const now = kept.reduce((sum, entry) => sum + wholeOf(entry.xp), 0);
+    return { before: base.figures.totalXp, after: now, gained: now - base.figures.totalXp };
+}
+
+function effectiveXp(entry: RosterEntry): number {
+    return Math.max(wholeOf(entry.xp), pmdXpForLevel(entry.level));
+}
+
+/** Real hours from `from` to `to`; 0 when either is unreadable or `to` is earlier. */
+function hoursBetween(from: string, to: string): number {
+    const start = Date.parse(from);
+    const end = Date.parse(to);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
+    return (end - start) / MS_PER_HOUR;
+}
+
+function describeHours(hours: number): string {
+    if (hours <= 0) return 'no time at all';
+    if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} minutes`;
+    return `${Math.round(hours * 10) / 10} hours`;
+}
+
+// ── each Pokémon ────────────────────────────────────────────────────────────
+
+function rosterFlags(file: PmdSaveBlob): SavePlausibilityFlag[] {
+    const flags: SavePlausibilityFlag[] = [];
+    const pools = wildPoolsOf(file);
+    file.roster.forEach((entry, index) => {
+        const at = `roster.${index}`;
+        const who = `${entry.species} (${entry.id})`;
+
+        const species = findSpecies(entry.species);
+        if (!species) {
+            flags.push({
+                code: 'unknown-species', field: `${at}.species`, base: null, file: entry.species,
+                note: `${who}: no species by this name.`,
+            });
+        }
+
+        const level = levelForXp(entry.xp);
+        if (wholeOf(entry.xp) > 0 && level !== entry.level) {
+            flags.push({
+                code: 'level-xp-mismatch', field: `${at}.level`, base: null, file: entry.level, limit: level,
+                note: `${who}: ${entry.xp} EXP is level ${level}, not ${entry.level}.`,
+            });
+        }
+
+        for (const [stat, cap] of Object.entries(SAVE_PLAUSIBILITY_VITAMIN_CAP) as [keyof typeof SAVE_PLAUSIBILITY_VITAMIN_CAP, number][]) {
+            const boost = entry.statBoosts?.[stat];
+            if (typeof boost === 'number' && (boost > cap || boost < 0)) {
+                flags.push({
+                    code: 'vitamin-over-cap', field: `${at}.statBoosts.${stat}`, base: null, file: boost, limit: cap,
+                    note: `${who}: a permanent ${stat} boost of ${boost} is outside 0 to ${cap}.`,
+                });
+            }
+        }
+
+        const learnset = giftLearnset(entry.species);
+        const learnable = learnset
+            ? new Set([...learnset.levelUp, ...learnset.egg, ...learnset.machine, ...learnset.tutor])
+            : null;
+        entry.moves.forEach((move, slot) => {
+            if (!isGiftMove(move)) {
+                flags.push({
+                    code: 'unknown-move', field: `${at}.moves.${slot}`, base: null, file: move,
+                    note: `${who}: no move by this name.`,
+                });
+            } else if (learnable && !learnable.has(move)) {
+                flags.push({
+                    code: 'move-not-learnable', field: `${at}.moves.${slot}`, base: null, file: move,
+                    note: `${who} cannot learn ${move} by level-up, egg, TM or tutor.`,
+                });
+            }
+        });
+
+        if (entry.origin === 'wild' && pools && !wildObtainable(entry.species, pools)) {
+            flags.push({
+                code: 'wild-not-obtainable', field: `${at}.species`, base: null, file: entry.species,
+                note: `${who} is a wild recruit, and no dungeon this save has unlocked spawns its line.`,
+            });
+        }
+        if (entry.shiny === true && entry.origin && NO_SHINY_ORIGINS.has(entry.origin)) {
+            flags.push({
+                code: 'shiny-origin', field: `${at}.shiny`, base: null, file: entry.origin,
+                note: `${who} is shiny, and a ${entry.origin} Pokémon never is.`,
+            });
+        }
+        if (entry.origin && NO_LEGENDARY_ORIGINS.has(entry.origin) && isLegendary(entry.species)) {
+            flags.push({
+                code: 'legendary-origin', field: `${at}.origin`, base: null, file: entry.origin,
+                note: `${who} is a legendary, and the ${entry.origin} never gives one.`,
+            });
+        }
+        if (entry.origin === 'raid' && !isLegendary(entry.species)) {
+            flags.push({
+                code: 'raid-not-scheduled', field: `${at}.species`, base: null, file: entry.species,
+                note: `${who} is a raid prize, and no week of the raid rotation is this species; an admin override for a week explains it honestly.`,
+            });
+        }
+    });
+    return flags;
+}
+
+/** The level `xp` reaches on the level³ curve (pmd-online's `levelForXp`), in integers. */
+function levelForXp(xp: number): number {
+    let level = 1;
+    while (level < MAX_LEVEL && pmdXpForLevel(level + 1) <= xp) level++;
+    return level;
+}
+
+/**
+ * Every species the save's unlocked dungeons spawn, or null when the save
+ * does not say which dungeons are unlocked (a pre-web save, no
+ * `unlockedIds`: the wild check is skipped rather than guessed). Cleared
+ * dungeons count as unlocked.
+ */
+function wildPoolsOf(file: PmdSaveBlob): ReadonlySet<string> | null {
+    const unlocked = file.progress.unlockedIds;
+    if (!unlocked) return null;
+    const species = new Set<string>();
+    for (const id of new Set([...unlocked, ...file.progress.clearedIds])) {
+        const dungeon = acquisitionDungeon(id);
+        if (!dungeon) continue;
+        for (const entry of dungeon.pool) species.add(entry.species);
+    }
+    return species;
+}
+
+/** A wild recruit's species, or anything it evolved from, is in one of the pools. */
+function wildObtainable(species: string, pools: ReadonlySet<string>): boolean {
+    for (const name of lineOf(species)) if (pools.has(name)) return true;
+    return false;
+}
+
+function isLegendary(species: string): boolean {
+    for (const name of lineOf(species)) if (LEGENDARIES.has(name)) return true;
+    return false;
+}
+
+// ── items ───────────────────────────────────────────────────────────────────
+
+/** An item id the client knows: the gift catalogue's items or the market's rows. */
+function isKnownItem(itemId: string): boolean {
+    return isGiftItem(itemId) || tradeRuleFor(itemId) !== undefined;
+}
+
+function itemFlags(file: PmdSaveBlob): SavePlausibilityFlag[] {
+    const flags: SavePlausibilityFlag[] = [];
+    const unknown = (field: string, itemId: string) =>
+        flags.push({ code: 'unknown-item', field, base: null, file: itemId, note: `No item has the id ${itemId}.` });
+    file.roster.forEach((entry, index) => {
+        if (entry.heldItem != null && !isKnownItem(entry.heldItem)) unknown(`roster.${index}.heldItem`, entry.heldItem);
+    });
+    file.bag.forEach((row, index) => {
+        if (!isKnownItem(row.itemId)) unknown(`bag.${index}.itemId`, row.itemId);
+    });
+    file.storage.forEach((row, index) => {
+        if (!isKnownItem(row.itemId)) unknown(`storage.${index}.itemId`, row.itemId);
+    });
+    return flags;
+}
+
+// ── time ────────────────────────────────────────────────────────────────────
+
+function timeFlags(file: PmdSaveBlob, base: SavePlausibilityBase | null, now: Date): SavePlausibilityFlag[] {
+    const flags: SavePlausibilityFlag[] = [];
+    const savedAt = Date.parse(file.savedAt);
+    if (Number.isFinite(savedAt)) {
+        if (base) {
+            const baseAt = Date.parse(base.savedAt);
+            if (Number.isFinite(baseAt) && savedAt < baseAt) {
+                flags.push({
+                    code: 'saved-before-base', field: 'savedAt', base: base.savedAt, file: file.savedAt,
+                    note: 'The file is stamped before the verified save it grew from.',
+                });
+            }
+        }
+        // The unlock ledger's tolerance: devices are wrong by minutes, not by hours.
+        const latest = now.getTime() + UNLOCK_LEDGER_CONFIG.clockSkewToleranceMs;
+        if (savedAt > latest) {
+            flags.push({
+                code: 'saved-in-future', field: 'savedAt', base: null, file: file.savedAt, limit: new Date(latest).toISOString(),
+                note: 'The file is stamped later than now, past any clock skew.',
+            });
+        }
+        for (const [dungeonId, stamp] of Object.entries(file.progress.firstClearedAt ?? {})) {
+            if (Date.parse(stamp) > savedAt) {
+                flags.push({
+                    code: 'cleared-after-save', field: `progress.firstClearedAt.${dungeonId}`, base: null, file: stamp, limit: file.savedAt,
+                    note: `${dungeonId} was first cleared after the save was stamped.`,
+                });
+            }
+        }
+        file.roster.forEach((entry, index) => {
+            if (Date.parse(entry.recruitedAt) > savedAt) {
+                flags.push({
+                    code: 'recruited-after-save', field: `roster.${index}.recruitedAt`, base: null, file: entry.recruitedAt, limit: file.savedAt,
+                    note: `${entry.species} (${entry.id}) was recruited after the save was stamped.`,
+                });
+            }
+        });
+    }
+    return flags;
+}
+
+function wholeOf(value: unknown): number {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
