@@ -433,6 +433,35 @@ export const PutHomeRequestSchema = PmdHomeSchema;
  * learns its OWN pseudonym (`GET /pmd/players/me`), which is the only reason
  * the signed-in player ever sees it: everywhere else it is other people's.
  */
+/**
+ * The badges a client knows how to show on a player card (#6137). Each is a
+ * standing the account holds, granted elsewhere and only reported here:
+ *
+ * - `sos-rescuer`: holds the SOS Rescuers role (#6026), the players who answer
+ *   other players' SOS rescue requests.
+ * - `helper`: a Helper, granted by the owner or held through the Helper role
+ *   on Discord (the same standing as `MyPlayerCardSchema.helper`).
+ * - `playtester`: a PMD Playtester.
+ *
+ * The wire is wider than this list on purpose: `PlayerCardSchema.badges`
+ * accepts any well-formed id, so a badge added later (achievement badges, say)
+ * never fails an older client's parse. A client shows only the ids in this
+ * list (`isPlayerBadge`) and ignores the rest.
+ */
+export const PLAYER_BADGES = ['sos-rescuer', 'helper', 'playtester'] as const;
+export type PlayerBadge = (typeof PLAYER_BADGES)[number];
+
+/** True for a badge id this client knows how to show (`PLAYER_BADGES`). */
+export function isPlayerBadge(id: string): id is PlayerBadge {
+    return (PLAYER_BADGES as readonly string[]).includes(id);
+}
+
+/** One badge id on the wire: lowercase kebab-case, at most 32 characters. */
+export const PlayerBadgeIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
+
+/** At most this many badge ids on one card. */
+export const PLAYER_BADGES_MAX = 16;
+
 export const PlayerCardSchema = z.object({
     userId: z.number().int(),
     teamName: z.string(),
@@ -443,6 +472,15 @@ export const PlayerCardSchema = z.object({
     /** Party leader's species; null when the save carries no party leader. */
     leaderSpecies: z.string().nullable(),
     rankTier: z.number().int().min(1),
+    /**
+     * Badge ids the account holds, in the order to show them. Absent means
+     * none (and is what an api-time that predates badges sends). Any
+     * well-formed id parses, so a badge added later never fails an older
+     * client: a client shows only the ids in `PLAYER_BADGES` and ignores the
+     * rest. Every surface built on this card carries it: my card, friends,
+     * homes, visits and the world card.
+     */
+    badges: z.array(PlayerBadgeIdSchema).max(PLAYER_BADGES_MAX).optional(),
 });
 export type PlayerCard = z.infer<typeof PlayerCardSchema>;
 
@@ -453,9 +491,10 @@ export type PlayerCard = z.infer<typeof PlayerCardSchema>;
  */
 export const MyPlayerCardSchema = PlayerCardSchema.extend({
     /**
-     * True when the owner granted this account Helper (owner 2026-12-08: only
-     * the owner grants it). Absent from an api-time that predates it, which
-     * reads as false.
+     * True when this account is a Helper: granted by the owner, or held
+     * through the Helper role on Discord. Absent from an api-time that
+     * predates it, which reads as false. Other players see the same standing
+     * as the `helper` id in `badges`; this flag is what my own client acts on.
      */
     helper: z.boolean().optional(),
 });
