@@ -7,6 +7,8 @@ import {
 } from './acquisition-catalog.generated';
 import type { AcquisitionGender } from './acquisition-catalog.generated';
 import { MintResponseSchema } from './register';
+import { RunLoadoutSchema } from './run-loadout';
+import { SaveSlotIdSchema } from './save-slots';
 
 /**
  * The wild-recruit acquisition protocol, v1 (pmd-online doc 28 §3.1).
@@ -154,13 +156,26 @@ const FloorSchema = z.number().int().min(1).max(ACQUISITION_LIMITS.maxFloor);
 
 // ── 1. open a run ───────────────────────────────────────────────────────────
 
-/** `POST /pmd/registry/acquisition/runs`. */
+/**
+ * `POST /pmd/registry/acquisition/runs`.
+ *
+ * `loadout` and `saveSlot` (#6247) are optional, so a client from before them
+ * keeps working and the protocol version stays 1. Neither is part of the
+ * idempotency hash: a retry is the same entry whatever bag it reports, and the
+ * run keeps the loadout its first request stored. Neither can refuse the run
+ * grant either: the loadout is compared with the last save of `saveSlot`
+ * as a report-only signal, after the grant is written.
+ */
 export const OpenAcquisitionRunRequestSchema = z.object({
     protocolVersion: RequestProtocolVersionSchema,
     catalogVersion: AcquisitionCatalogVersionSchema,
     dungeonId: DungeonIdSchema,
     /** The party's shared `RunStartPayload.runId`: an audit link, never evidence. */
     partyRunId: z.string().min(1).max(ACQUISITION_LIMITS.idChars).optional(),
+    /** The bag carried in, one row per slot (`RunLoadoutSchema`); `[]` is an empty bag. */
+    loadout: RunLoadoutSchema.optional(),
+    /** The save slot the run was entered from (`save-slots.ts`); absent is 1. */
+    saveSlot: SaveSlotIdSchema.optional(),
 });
 export type OpenAcquisitionRunRequest = z.infer<typeof OpenAcquisitionRunRequestSchema>;
 
