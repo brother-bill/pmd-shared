@@ -9,6 +9,14 @@ export const RESCUE_THANKS_POKE_CAP = RESCUE_LIMITS.thanksPokeCap;
  * floor for them (`/pmd/rescues`). The seed and floor are the fallen run's, so
  * the rescuer replays the same dungeon.
  */
+/**
+ * A job's status as the caller sees it. Several rescuers can hold one SOS at
+ * once, each with their own claim: a rescuer's row is `claimed` while their
+ * claim is live and `rescued` once they have completed it; on the board it is
+ * `open` while the SOS can be claimed, including after the first rescue until
+ * `closesAt`. The poster's row is `open` until the first rescue, then
+ * `rescued`; later completions never change it.
+ */
 export const RescueJobStatusSchema = z.enum(['open', 'claimed', 'rescued', 'expired', 'cancelled']);
 
 export const RescueJobSchema = z.object({
@@ -51,6 +59,40 @@ export const RescueJobSchema = z.object({
      * and only a friend may claim it. Absent from older servers, meaning false.
      */
     friendsOnly: z.boolean().optional(),
+    /**
+     * Shared SOS: a first rescue has already taken the stranded player's
+     * offered reward, so a later completion wins none. Filled on the board
+     * (GET /pmd/rescues) and on the caller's rows in GET /pmd/rescues/mine.
+     * Absent from older servers, meaning false.
+     */
+    rewardClaimed: z.boolean().optional(),
+    /**
+     * Shared SOS: whether this completion won the reward. True for exactly one
+     * completion of an SOS (decided in one transaction); a losing completion
+     * still succeeds, with false and a null `rewardItemId`. Filled on the
+     * POST /pmd/rescues/:id/complete answer and on a rescuer's own rows in
+     * GET /pmd/rescues/mine. Absent means won: an older server lets only one
+     * rescuer complete.
+     */
+    rewardWon: z.boolean().optional(),
+    /**
+     * Shared SOS: when the first rescue happened; null or absent until then.
+     * Filled on board rows, on the caller's rows in GET /pmd/rescues/mine and
+     * on the POST /pmd/rescues/:id/complete answer; absent from older servers.
+     */
+    rescuedAt: z.string().nullable().optional(),
+    /**
+     * Shared SOS: when the SOS leaves the board, server-supplied so clients
+     * need not know the window. Filled on board rows and on the
+     * caller's rows in GET /pmd/rescues/mine; absent from older servers.
+     */
+    closesAt: z.string().nullable().optional(),
+    /**
+     * Shared SOS: how many rescuers hold a live claim on it. Filled only on
+     * the poster's own row in GET /pmd/rescues/mine (`postedByMe: true`);
+     * omitted from all other responses and by older servers.
+     */
+    rescuersOnTheWay: z.number().int().nonnegative().optional(),
     createdAt: z.string(),
 });
 export type RescueJob = z.infer<typeof RescueJobSchema>;

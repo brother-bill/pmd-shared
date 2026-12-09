@@ -112,6 +112,34 @@ async function runTests(): Promise<void> {
             assert.equal(RescueJobsListResponseSchema.safeParse({ jobs: [{ ...job, postedByMe }] }).success, false);
         }
     });
+    await it('parses a shared SOS from an old server (no shared fields) and a new one (every field)', () => {
+        const sharedFields = ['rewardClaimed', 'rewardWon', 'rescuedAt', 'closesAt', 'rescuersOnTheWay'];
+        const old = RescueJobSchema.parse({ ...job, status: 'rescued', rewardItemId: 'oran_berry' });
+        for (const field of sharedFields) assert.equal(Object.hasOwn(old, field), false, field);
+        assert.deepEqual(RescueJobsListResponseSchema.parse({ jobs: [job] }), { jobs: [job] });
+
+        const posterRow = {
+            ...job, status: 'rescued', postedByMe: true, claimedByName: 'Brave Charizard #4821',
+            rewardClaimed: true, rewardWon: true, rescuedAt: '2026-10-14T13:00:00Z',
+            closesAt: '2026-10-15T13:00:00Z', rescuersOnTheWay: 2,
+        };
+        assert.deepEqual(RescueJobSchema.parse(posterRow), posterRow);
+        const losingCompletion = {
+            ...job, status: 'rescued', postedByMe: false, rewardItemId: null,
+            rewardClaimed: true, rewardWon: false, rescuedAt: '2026-10-14T13:00:00Z', closesAt: null,
+        };
+        assert.deepEqual(RescueJobSchema.parse(losingCompletion), losingCompletion);
+        const boardRow = { ...job, rewardClaimed: false, rescuedAt: null, closesAt: '2026-10-15T12:00:00Z' };
+        assert.deepEqual(RescueJobsListResponseSchema.parse({ jobs: [boardRow] }), { jobs: [boardRow] });
+
+        for (const [field, bad] of [
+            ['rewardClaimed', null], ['rewardClaimed', 'true'], ['rewardWon', null], ['rewardWon', 1],
+            ['rescuedAt', 42], ['closesAt', true], ['rescuersOnTheWay', -1], ['rescuersOnTheWay', 1.5],
+            ['rescuersOnTheWay', null], ['rescuersOnTheWay', '2'],
+        ] as const) {
+            assert.equal(RescueJobSchema.safeParse({ ...job, [field]: bad }).success, false, `${field}: ${String(bad)}`);
+        }
+    });
     await it('round-trips item and Poke gifts in sends, thanks and pending responses', () => {
         for (const gift of [
             { kind: 'item', itemId: 'oran_berry' },

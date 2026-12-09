@@ -32,16 +32,28 @@ export const pmdListOpenRescues = defineRoute({
     security: session,
     summary: 'Open rescue jobs posted by other players',
     description: doc`
-        The SOS board: open rescue jobs, newest first, at most 50. The
-        caller's own SOS never appears on it (someone else has to do the
-        rescuing; claiming one's own is refused too), nor an SOS the caller is
-        barred from as its last claimer, nor a \`friendsOnly\` SOS whose
-        poster is not the caller's friend. Lapsed jobs and claims
-        are settled before the read: a job past its 48-hour lifetime is
-        expired; a claim whose rescuer has not set out reopens 20 minutes
-        after it was taken, and a started one at the claim's 6-hour cap. \`claimedByName\` is null and
-        \`postedByMe\` and \`releasableAt\` absent on every row; no row
-        carries an account id or name.
+        The SOS board: the SOSes the caller can claim, at most 50. Those
+        whose reward is still available come first, then those a first
+        rescue has already taken it from (\`rewardClaimed\`), each newest
+        first. Claims are per rescuer and several rescuers can hold one SOS
+        at once, so an SOS others have claimed is still listed, and \`status\`
+        is \`open\` on every row: an SOS stays on the board while it can be
+        claimed, including after its first rescue, until \`closesAt\`.
+
+        The caller's own SOS never appears on it (someone else has to do the
+        rescuing; claiming one's own is refused too), nor an SOS the caller
+        holds a live claim on or has rescued (those are on
+        \`GET /pmd/rescues/mine\`), nor one they dropped and are barred from,
+        nor a \`friendsOnly\` SOS whose poster is not the caller's friend.
+        Lapsed jobs and claims are settled before the read: a job past its
+        48-hour lifetime is expired; a claim whose rescuer has not set out
+        lapses 20 minutes after it was taken, and a started one at the
+        claim's 6-hour cap.
+
+        Every row carries \`rewardClaimed\`, \`rescuedAt\` and
+        \`closesAt\`. \`claimedByName\` is null and \`postedByMe\`,
+        \`releasableAt\`, \`rewardWon\` and \`rescuersOnTheWay\` absent on
+        every row; no row carries an account id or name.
     `,
     responses: {
         200: { description: 'The open jobs', body: RescueJobsListResponseSchema },
@@ -57,18 +69,31 @@ export const pmdListMyRescues = defineRoute({
     security: session,
     summary: 'Rescue jobs I posted or claimed',
     description: doc`
-        The rescue jobs the caller posted or holds the claim on, in any
-        status, newest first, at most the newest 50 (the cap trims only
+        The rescue jobs the caller posted, holds a live claim on or has
+        rescued, newest first, at most the newest 50 (the cap trims only
         finished history: a live job is at most 48 hours old). Lapsed jobs
-        and claims among them are settled before the read. The only route
-        that fills \`claimedByName\` (the claimer's pseudonym, never an
-        account name), \`postedByMe\` (true for the caller's own SOS, false
-        for a rescue they claimed) and \`releasableAt\` (on the caller's own
-        SOS only: when they may release its claimer, see
-        \`POST /pmd/rescues/{id}/release\`). \`startedAt\` is when the
-        claimer set out, null until then; \`claimExpiresAt\` is the claim's
-        current deadline (the start-by time before set-out, the 6-hour cap
-        after).
+        and claims among them are settled before the read. Each row is the
+        caller's own view of the job, and \`postedByMe\` says which: true for
+        the caller's own SOS, false for a rescue they claimed.
+
+        On a rescue the caller claimed, \`status\` is \`claimed\` while
+        their claim is live and \`rescued\` once they have completed it.
+        Claims are per rescuer, so \`startedAt\` and \`claimExpiresAt\` are
+        the caller's own: when they set out (null until then), and their
+        claim's current deadline (the start-by time before set-out, the
+        6-hour cap after). Once completed, \`rewardWon\` says whether their
+        completion won the reward (absent from an older server, meaning won).
+
+        On the caller's own SOS, \`status\` stays \`open\` until the first
+        rescue, then \`rescued\`; later completions never change it.
+        \`rescuersOnTheWay\` counts the live claims on it (only this row
+        carries it), and \`claimedByName\` is the pseudonym (never an account
+        name) of the rescuer who won the reward, the one a thank-you goes
+        to, null until the first rescue. \`releasableAt\` is null: no single
+        claimer holds a shared SOS (see \`POST /pmd/rescues/{id}/release\`).
+
+        Every row carries \`rewardClaimed\`, \`rescuedAt\` and
+        \`closesAt\`.
     `,
     responses: {
         200: { description: 'The caller\'s jobs', body: RescueJobsListResponseSchema },
@@ -120,26 +145,29 @@ export const pmdClaimRescue = defineRoute({
     security: session,
     summary: 'Claim an open rescue job',
     description: doc`
-        Takes the claim on an open SOS. The rescuer must set out
-        (\`POST /pmd/rescues/{id}/start\`) within 20 minutes or the claim
-        reopens; once started it lasts until the 6-hour cap.
-        \`claimExpiresAt\` is the current deadline.
-        Settled under the job's row lock, so of two rescuers claiming at once
-        exactly one holds it. A lapsed job or claim is settled first (expired,
-        or reopened), and that is kept even when the claim is refused.
+        Takes the caller's own claim on an open SOS. Claims are per rescuer:
+        several rescuers can hold one SOS at once, a claim keeps no one else
+        off it, and an SOS stays claimable after its first rescue until
+        \`closesAt\` (\`rewardClaimed\` says the reward is gone). The
+        rescuer must set out (\`POST /pmd/rescues/{id}/start\`) within 20
+        minutes or their claim lapses; once started it lasts until the
+        6-hour cap. \`claimExpiresAt\` is the caller's current deadline.
+        Settled under the job's row lock. A lapsed job or claim is settled
+        first, and that is kept even when the claim is refused.
 
-        Idempotent for the holder: a replay answers the claim they already
-        hold. Refused with 400 when the job is not open (for anyone but its
-        holder), is the caller's own SOS, or (\`claim-barred\`) the caller is
-        this SOS's barred last claimer; and with 403 when its dungeon is
-        beyond the caller's synced unlocks (the save's highest unlocked
-        dungeon). A \`friendsOnly\` SOS whose poster is not the caller's
-        friend answers 404, as a missing job does.
+        Idempotent per rescuer: a replay answers the claim the caller already
+        holds. Refused with 400 when the SOS can no longer be claimed
+        (expired, cancelled, or past \`closesAt\`), the caller has already
+        rescued it, it is the caller's own SOS, or (\`claim-barred\`) the
+        caller dropped it and is barred from it; and with 403 when its
+        dungeon is beyond the caller's synced unlocks (the save's highest
+        unlocked dungeon). A \`friendsOnly\` SOS whose poster is not the
+        caller's friend answers 404, as a missing job does.
     `,
     params: jobParams,
     responses: {
-        201: { description: 'The job, claimed by the caller', body: RescueJobSchema },
-        400: { description: '`id` is not an integer, the job is not open, it is the caller\'s own, or `claim-barred`: the caller is its last claimer', body: PmdErrorResponse },
+        201: { description: 'The job as the caller sees it: `claimed`, by their own claim', body: RescueJobSchema },
+        400: { description: '`id` is not an integer, the SOS can no longer be claimed, the caller has rescued it, it is the caller\'s own, or `claim-barred`: the caller dropped it', body: PmdErrorResponse },
         ...signedIn,
         403: { description: 'The job\'s dungeon is beyond the caller\'s synced unlocks', body: PmdErrorResponse },
         404: { description: 'No rescue job has this id, or it is friends-only and its poster is not the caller\'s friend', body: PmdErrorResponse },
@@ -155,23 +183,32 @@ export const pmdCompleteRescue = defineRoute({
     security: session,
     summary: 'Complete a rescue you claimed',
     description: doc`
-        Marks the job rescued. Only a claimed job whose live claim is the
-        caller's completes; the fresh completion, and never a replay, credits
-        the rescuer's vault (at most 5 rescue credits a day; past that
-        the rescue still completes and mints nothing). Idempotent for the
-        rescuer: a replay on a job they already rescued answers it.
+        Completes the caller's own live claim: their view of the job becomes
+        \`rescued\`. Several rescuers can complete one SOS, and one
+        transaction, under the job's row lock, decides the single reward
+        winner: the first completion wins the reward (\`rewardWon: true\`,
+        with the posting-time \`rewardItemId\` if there is one), stamps
+        \`rescuedAt\`, sets \`rewardClaimed\` and moves the poster's view to
+        \`rescued\`. A later completion still succeeds, with
+        \`rewardWon: false\` and \`rewardItemId\` null, and changes nothing
+        the poster sees. The post credit is the winner's alone: the winning
+        completion, and never a replay, credits the rescuer's vault (at most
+        5 rescue credits a day; past that the rescue still completes and
+        mints nothing), and so does the thank-you. Idempotent per rescuer: a
+        replay on a job they already rescued answers it, with the same
+        \`rewardWon\`.
 
         Refused with 400, keyed: \`rescue-withdrawn\` when the poster
-        cancelled the job; \`claim-expired\` when the job is not claimed, the
-        claim is another player's, or it has lapsed (an open, unclaimed job
-        is refused too: claim it first); \`rescue-too-soon\` when the claim is
-        under a minute old (the job stays claimed, so the same rescuer can
-        complete it later). A lapsed job or claim is settled first, and that
-        is kept even when the completion is refused.
+        cancelled the job; \`claim-expired\` when the caller holds no live
+        claim on it (never claimed, dropped, or lapsed: claim it first);
+        \`rescue-too-soon\` when the claim is under a minute old (the claim
+        stays, so the same rescuer can complete it later). A lapsed job or
+        claim is settled first, and that is kept even when the completion is
+        refused.
     `,
     params: jobParams,
     responses: {
-        201: { description: 'The job, rescued', body: RescueJobSchema },
+        201: { description: 'The job, rescued by the caller; `rewardWon` says whether this completion won the reward', body: RescueJobSchema },
         400: { description: '`id` is not an integer, or refused: `rescue-withdrawn`, `claim-expired` or `rescue-too-soon`', body: PmdErrorResponse },
         ...signedIn,
         404: jobNotFound,
@@ -188,8 +225,8 @@ export const pmdCancelRescue = defineRoute({
     summary: 'Cancel a rescue you posted (gave up waiting)',
     description: doc`
         The poster withdraws their SOS: an open or claimed job becomes
-        cancelled and drops its claim, under the same row lock completion
-        takes. A job in any other status is answered as it is, unchanged.
+        cancelled and drops every claim on it, under the same row lock
+        completion takes. A job in any other status is answered as it is, unchanged.
         Refused with 403 \`not-your-job\` for anyone but the poster.
     `,
     params: jobParams,
@@ -211,20 +248,21 @@ export const pmdStartRescue = defineRoute({
     security: session,
     summary: 'Set out on a rescue you claimed (entered its dungeon)',
     description: doc`
-        The claimer has entered the SOS dungeon. Stamps \`startedAt\` once,
-        which moves \`claimExpiresAt\` from the start-by time to the claim's
-        6-hour cap. Idempotent: a replay answers the job unchanged, keeping
-        the first \`startedAt\`.
+        The caller has entered the SOS dungeon on their own claim. Claims are
+        per rescuer, so this stamps the caller's \`startedAt\` once, which
+        moves their \`claimExpiresAt\` from the start-by time to the claim's
+        6-hour cap, and leaves other rescuers' claims alone. Idempotent: a
+        replay answers the job unchanged, keeping the first \`startedAt\`.
 
         Refused with 400, keyed: \`rescue-withdrawn\` when the poster
-        cancelled the job; \`claim-expired\` when the job is not the caller's
-        live claim (unclaimed, another player's, or lapsed). A lapsed job or
-        claim is settled first, and that is kept even when the start is
-        refused.
+        cancelled the job; \`claim-expired\` when the caller holds no live
+        claim on it (never claimed, dropped, lapsed, or already completed).
+        A lapsed job or claim is settled first, and that is kept even when
+        the start is refused.
     `,
     params: jobParams,
     responses: {
-        201: { description: 'The job, started by the caller', body: RescueJobSchema },
+        201: { description: 'The job as the caller sees it, their claim started', body: RescueJobSchema },
         400: { description: '`id` is not an integer, or refused: `rescue-withdrawn` or `claim-expired`', body: PmdErrorResponse },
         ...signedIn,
         404: jobNotFound,
@@ -240,19 +278,20 @@ export const pmdDropRescue = defineRoute({
     security: session,
     summary: 'Give up a rescue you claimed',
     description: doc`
-        The rescuer gives up: the claim is dropped and the job goes back on
-        the board as open, with no penalty. The caller
-        becomes the SOS's last claimer, barred from claiming it again
-        (\`claim-barred\`) and no longer shown it on the board.
+        The rescuer gives up their own claim, with no penalty. Claims are per
+        rescuer: other rescuers' claims are untouched, and the SOS stays on
+        the board for everyone else while it can be claimed. The caller is
+        barred from claiming it again (\`claim-barred\`) and no longer shown
+        it on the board.
 
-        Refused with 400 \`claim-expired\` when the job is not the caller's
-        live claim (unclaimed, another player's, lapsed or ended). A lapsed
-        job or claim is settled first, and that is kept even when the drop is
-        refused.
+        Refused with 400 \`claim-expired\` when the caller holds no live
+        claim on it (never claimed, lapsed, completed, or the job ended). A
+        lapsed job or claim is settled first, and that is kept even when the
+        drop is refused.
     `,
     params: jobParams,
     responses: {
-        201: { description: 'The job, open again', body: RescueJobSchema },
+        201: { description: 'The job, the caller\'s claim dropped (`open` while it can still be claimed)', body: RescueJobSchema },
         400: { description: '`id` is not an integer, or refused: `claim-expired`', body: PmdErrorResponse },
         ...signedIn,
         404: jobNotFound,
@@ -268,25 +307,25 @@ export const pmdReleaseRescue = defineRoute({
     security: session,
     summary: 'Release the player who claimed my SOS',
     description: doc`
-        The poster frees their SOS from its claimer, with no collapse
-        penalty: the claim is dropped and the job goes back on the board as
-        open. Allowed any time before the claimer sets out; after that, only
-        once 60 minutes have passed since \`startedAt\` (\`releasableAt\` on
-        \`GET /pmd/rescues/mine\`). A job that is not claimed is answered as
-        it is, unchanged.
+        Kept for older clients. Claims are per rescuer and several rescuers
+        can hold one SOS at once, so no single claimer holds it and there is
+        no one to release: the poster's call answers the job unchanged, as
+        the poster sees it. An older server, where one claimer held an
+        SOS, dropped that claim here, allowed before the claimer set out or
+        once 60 minutes had passed since \`startedAt\`.
 
-        Refused with 403 \`not-your-job\` for anyone but the poster, and 409
-        \`release-too-soon\` when the claimer set out under 60 minutes ago
-        (nothing changes).
+        Refused with 403 \`not-your-job\` for anyone but the poster. 409
+        \`release-too-soon\` comes only from an older server (the claimer set
+        out under 60 minutes ago; nothing changed).
     `,
     params: jobParams,
     responses: {
-        201: { description: 'The job, open again (or unchanged when it was not claimed)', body: RescueJobSchema },
+        201: { description: 'The job, unchanged: no single claimer holds it', body: RescueJobSchema },
         400: badId,
         ...signedIn,
         403: { description: '`not-your-job`: only the poster can release a claimer', body: PmdErrorResponse },
         404: jobNotFound,
-        409: { description: '`release-too-soon`: the claimer set out under 60 minutes ago; nothing changed', body: PmdErrorResponse },
+        409: { description: '`release-too-soon`, from an older server only: its claimer set out under 60 minutes ago; nothing changed', body: PmdErrorResponse },
         ...throttled('rescue-write'),
     },
 });
@@ -297,10 +336,11 @@ export const pmdListPendingRescueThanks = defineRoute({
     path: '/pmd/rescues/thanks/pending',
     tags: ['PmdRescue'],
     security: session,
-    summary: 'Uncollected thank-yous for rescues I completed, oldest first',
+    summary: 'Uncollected thank-yous for rescues I won, oldest first',
     description: doc`
-        The thank-yous sent for rescues the caller actually completed and has
-        not collected yet, oldest first, at most 100. The sender appears only
+        The thank-yous sent for rescues the caller won (the completion that
+        won the reward: a thank-you goes to the winner only, never to a
+        later rescuer) and has not collected yet, oldest first, at most 100. The sender appears only
         as a pseudonym (\`fromName\`). A row the server cannot read is left
         out rather than hiding the rest of the queue. Collect each with
         \`POST /pmd/rescues/thanks/{id}/collect\`.
@@ -317,12 +357,13 @@ export const pmdCollectRescueThanks = defineRoute({
     path: '/pmd/rescues/thanks/{id}/collect',
     tags: ['PmdRescue'],
     security: session,
-    summary: 'Collect a thank-you sent for a rescue I completed (idempotent)',
+    summary: 'Collect a thank-you sent for a rescue I won (idempotent)',
     description: doc`
         Marks a thank-you collected and answers it. The server keeps the
         ledger only: the gift is the client's to deliver, and nothing is
-        written to a vault or wallet. Anyone but the job's rescuer gets 404,
-        whether or not the thank-you exists, so a stranger learns neither the
+        written to a vault or wallet. Anyone but the rescuer it was sent to
+        (the one whose completion won the reward) gets 404, whether or not
+        the thank-you exists, so a stranger learns neither the
         gift nor whether it exists. A replay returns the same thank-you
         without collecting it twice.
     `,
@@ -333,7 +374,7 @@ export const pmdCollectRescueThanks = defineRoute({
         201: { description: 'The thank-you, collected', body: RescueThanksSchema },
         400: badId,
         ...signedIn,
-        404: { description: 'No such thank-you for a rescue the caller completed', body: PmdErrorResponse },
+        404: { description: 'No such thank-you for a rescue the caller won', body: PmdErrorResponse },
     },
 });
 
@@ -370,15 +411,17 @@ export const pmdSendRescueThanks = defineRoute({
     security: session,
     summary: 'Thank the player who rescued my team with one item or Poké gift',
     description: doc`
-        Sends the one thank-you a rescued job may carry, to the job's
-        rescuer (never anyone the request names). The server keeps the
+        Sends the one thank-you a rescued job may carry, to the rescuer whose
+        completion won the reward (never anyone the request names, and never
+        a later rescuer: several may complete a shared SOS, but the
+        thank-you, like the post credit, is the winner's alone). The server keeps the
         ledger only: it cannot verify the sender owned the gift, writes
         nothing to a vault or wallet, and leaves the debit to the client.
         The rescuer sees the sender only as a pseudonym.
 
         Checked under the job's row lock, in this order: only the poster may
-        send (403 \`not-your-job\`); the job must have been rescued (400
-        \`not-rescued\`); it must not already carry a thank-you (409
+        send (403 \`not-your-job\`); the job must have been rescued at least
+        once (400 \`not-rescued\`); it must not already carry a thank-you (409
         \`already-thanked\`); and the gift must be an item from the rescue
         gift catalog or a whole Poké amount from 1 to
         \`RESCUE_THANKS_POKE_CAP\` (1000) (400 \`bad-gift\`). Two sends, the
