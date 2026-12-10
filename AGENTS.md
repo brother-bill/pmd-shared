@@ -231,6 +231,10 @@ their active time on it (whole suite 3–10 min and ~7.8 GiB each run). So a
 branch runs the checks below **scoped to what it changed**, and widens one
 only where the list says. The bump gate is the safety net; it holds a red
 pointer off `main`, so a miss costs a held bump, never a broken deploy.
+**Amended 2026-12-08, once #5968 and #5966 land**: a library-only bump runs
+the library's own checks plus its consumers' typecheck; each app runs its own
+lint and unit tests when it ships. Libraries stay unversioned. Why, and the
+conditions: [`workflow/test-once-decisions.md`](../../guidelines/workflow/test-once-decisions.md).
 
 1. **Lint**: `pnpm exec eslint <changed files>` in their package, plus the
    app's own text checks when it has them (pmd-online: `pnpm run

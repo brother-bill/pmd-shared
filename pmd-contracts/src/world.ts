@@ -200,9 +200,10 @@ export const WORLD_PRESENCE_KEYS = [
     // 'Mega-Y', owner 2026-12-04): as public as the coat.
     'tm',
     'pt',
-    // The opt-in Helper badge (0/1, #5812, owner 2026-12-06): a player who
-    // offers to help newer players says so on their card and in the roster.
-    // Self-declared, like the Discord role it mirrors: a 1 grants nothing.
+    // The Helper badge (0/1, #5812): a player who helps newer players, shown
+    // on their card and in the roster. Owner-granted (owner 2026-12-08): the
+    // ticket's `helper` claim says so, and a relay that reads it writes it
+    // over this key, as `alias` overwrites `name`. A 1 grants nothing.
     'helper',
 ] as const;
 export type WorldPresenceKey = (typeof WORLD_PRESENCE_KEYS)[number];
@@ -793,10 +794,12 @@ export const WorldServerMsgFrameSchema = z.object({
  * entries, `drop` removes peers who left the world. `room: null` is a peer in
  * no room — away in a dungeon when it has `away`, at home when it has not.
  * `pt` is the party tag from the peer's world presence, absent when solo.
- * `helper: 1` is the peer's opt-in Helper badge (presence `helper`, #5812),
- * copied the same way and absent when they have not opted in, so the roster
- * can mark helpers in every room, not only the one we stand in. An older
- * client's `z.object` strips it, so it needs no version bump.
+ * `helper: 1` is the peer's owner-granted Helper badge (presence `helper`,
+ * #5812; owner 2026-12-08), copied the same way and absent when the owner has
+ * not granted it, so the roster can mark helpers in every room, not only the
+ * one we stand in. Relay-stamped once the relay reads the ticket's `helper`
+ * claim: then it is the claim, never what the client sent. An older client's
+ * `z.object` strips it, so it needs no version bump.
  * `alias` is the ticket's: the chosen name or the pseudonym (§9); an account
  * id never appears here.
  */
@@ -1104,6 +1107,13 @@ export const WorldTicketClaimsSchema = z
         // (#4189). Optional, so a ticket from an api-time that does not mint
         // it, and a relay that does not read it, are unaffected.
         ca: z.number().int().nonnegative().optional(),
+        // The owner-granted Helper flag (owner 2026-12-08). api-time adds
+        // `helper: 1` only for an account the owner granted Helper, and the
+        // relay writes it over presence `helper`, the way `alias` overwrites
+        // `name`, so a client cannot claim the badge itself. Optional, so a
+        // ticket from an api-time that does not mint it, and a relay that
+        // does not read it, are unaffected.
+        helper: z.literal(1).optional(),
     })
     .refine(claims => claims.exp > claims.iat, { error: 'exp must be after iat' });
 export type WorldTicketClaims = z.infer<typeof WorldTicketClaimsSchema>;

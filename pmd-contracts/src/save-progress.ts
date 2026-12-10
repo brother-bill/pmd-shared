@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { SAVE_ERRORS, SaveResponseSchema } from './save-schema';
 
 /**
  * "Real progress" in one save slot (the follow-up to #5525): the one answer
@@ -32,6 +31,10 @@ import { SAVE_ERRORS, SaveResponseSchema } from './save-schema';
  * type counts as nothing, so a malformed or pre-schema save never throws the
  * write it rides on. `null`/`undefined` (a slot never stored, or a reset) has
  * no progress.
+ *
+ * This file imports nothing but zod, so the lineage stamp (`save-signature.ts`)
+ * can build on the summary while the save blob holds the stamp; the 409 body
+ * built on it, `SaveFreshOverProgressResponseSchema`, is in save-schema.ts.
  */
 
 /** What a brand-new game holds once its tutorial is settled. */
@@ -105,26 +108,3 @@ export function summaryHasRealProgress(summary: SaveProgressSummary): boolean {
 export function hasRealSaveProgress(save: unknown): boolean {
     return summaryHasRealProgress(saveProgressSummary(save));
 }
-
-/**
- * The body of a 409 `save.freshOverProgress` (`PUT /pmd/save`): the push
- * carried a save with no real progress, and the slot it would replace has
- * some, so nothing was written. Beside `code` and `message` it carries the
- * stored slot's `SaveResponse` (as `save.superseded` does), so the client can
- * ask the player "Which save do you want?" without another round trip, and
- * both summaries for that prompt.
- *
- * The answers: keep the stored save (adopt `blob` at `slotRevision`), or start
- * over on purpose, which is `POST /pmd/save/reset` for that slot (the old save
- * goes to the row's history) followed by the push. `?fork=true` does not get
- * past this refusal: it answers the stale-save question, not this one.
- */
-export const SaveFreshOverProgressResponseSchema = SaveResponseSchema.extend({
-    code: z.literal(SAVE_ERRORS.freshOverProgress),
-    message: z.string(),
-    /** The stored slot's progress, the save the push would have replaced. */
-    storedProgress: SaveProgressSummarySchema,
-    /** The pushed save's progress. */
-    incomingProgress: SaveProgressSummarySchema,
-});
-export type SaveFreshOverProgressResponse = z.infer<typeof SaveFreshOverProgressResponseSchema>;

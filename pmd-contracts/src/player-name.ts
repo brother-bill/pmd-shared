@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { filterChatText } from './chat-filter';
-import { PlayerCardSchema } from './home';
+import { MyPlayerCardSchema } from './home';
 
 /**
  * A player-chosen display name (owner, 2026-12-06): `PUT /pmd/players/me/name`.
@@ -106,8 +106,8 @@ export type SetPlayerNameRequest = z.infer<typeof SetPlayerNameRequestSchema>;
 
 /** The answer: the caller's card as others now see it, and the state of their name. */
 export const PlayerNameResponseSchema = z.object({
-    /** `GET /pmd/players/me`'s card, its `alias` the chosen name or the pseudonym. */
-    card: PlayerCardSchema,
+    /** `GET /pmd/players/me`'s card (`MyPlayerCardSchema`), its `alias` the chosen name or the pseudonym. */
+    card: MyPlayerCardSchema,
     /** The chosen name as stored, normalised; null when the pseudonym is shown. */
     name: z.string().nullable(),
     /** The account's pseudonym, what `null` goes back to. */

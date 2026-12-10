@@ -11,6 +11,7 @@ export {
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
     ResetSaveSlotRequestSchema,
+    ExportSaveRequestSchema,
     SAVE_ERRORS,
     SAVE_LIMITS,
     SAVE_SYNC_ERRORS,
@@ -19,12 +20,19 @@ export {
     serializedSaveBytes,
     SaveRevisionSchema,
     SaveAccountIdSchema,
+    SaveFreshOverProgressResponseSchema,
+    SaveClampSchema,
+    SaveAdjustedSchema,
 } from './save-schema';
 export type {
+    ExportSaveRequest,
     PmdSaveBlob,
     PmdStoryRecord,
     PutSaveRequest,
     ResetSaveSlotRequest,
+    SaveAdjusted,
+    SaveClamp,
+    SaveFreshOverProgressResponse,
     SaveResponse,
 } from './save-schema';
 
@@ -49,21 +57,60 @@ export {
     PMD_SAVE_FILE_FORMAT,
     PMD_SAVE_FILE_FORMAT_VERSION,
     PmdSaveFileSchema,
+    PmdSignedSaveFileSchema,
     readSaveImport,
 } from './save-file';
-export type { PmdSaveFile, SaveImportRead } from './save-file';
+export type { PmdSaveFile, PmdSignedSaveFile, SaveImportEnvelope, SaveImportRead } from './save-file';
+
+// Signed save files (parent #5690): the export's signature and the lineage stamp a save carries.
+export {
+    SAVE_SIGNATURE_LIMITS,
+    SaveBaseFiguresSchema,
+    SaveFileSignedSchema,
+    SaveStampSchema,
+    saveBaseFigures,
+    saveBlobHash,
+    saveFileSigningBytes,
+    saveStampSigningBytes,
+    verifySaveFile,
+    verifySaveStamp,
+} from './save-signature';
+export type {
+    SaveBaseFigures,
+    SaveFileSigned,
+    SaveSignatureCheck,
+    SaveSigningKeyring,
+    SaveStamp,
+    SaveStampExpectation,
+    SignableSaveFile,
+} from './save-signature';
 
 // Real progress in a save slot (follow-up to #5525): what a fresh game may not replace.
 export {
     SAVE_STARTING_GRANT,
     SAVE_TUTORIAL_STORY_BEATS,
-    SaveFreshOverProgressResponseSchema,
     SaveProgressSummarySchema,
     hasRealSaveProgress,
     saveProgressSummary,
     summaryHasRealProgress,
 } from './save-progress';
-export type { SaveFreshOverProgressResponse, SaveProgressSummary } from './save-progress';
+export type { SaveProgressSummary } from './save-progress';
+
+// Save plausibility (parent #5690): what looks off about an unsigned save against its verified base. Flags only.
+export {
+    SAVE_PLAUSIBILITY_CODES,
+    SAVE_PLAUSIBILITY_RATES,
+    SAVE_PLAUSIBILITY_VITAMIN_CAP,
+    SavePlausibilityCodeSchema,
+    SavePlausibilityFlagSchema,
+    checkSavePlausibility,
+} from './save-plausibility';
+export type {
+    SavePlausibilityBase,
+    SavePlausibilityCode,
+    SavePlausibilityFlag,
+    SavePlausibilityInput,
+} from './save-plausibility';
 
 // Player gifts (parent #2662): the mailbox an admin's gift waits in.
 export {
@@ -451,8 +498,13 @@ export {
     HomeSurfaceSchema,
     HomeVisibilitySchema,
     MyHomeResponseSchema,
+    MyPlayerCardSchema,
+    PLAYER_BADGES,
+    PLAYER_BADGES_MAX,
+    PlayerBadgeIdSchema,
     PlayerCardSchema,
     PmdHomeSchema,
+    isPlayerBadge,
     PutHomeRequestSchema,
     VisitHomeResponseSchema,
 } from './home';
@@ -460,6 +512,8 @@ export type {
     HomeDirectoryEntry,
     HomeVisibility,
     MyHomeResponse,
+    MyPlayerCard,
+    PlayerBadge,
     PlayerCard,
     PmdHome,
     VisitHomeResponse,
@@ -911,7 +965,38 @@ export type { WorldHealth, WorldVersion } from './world-http';
 export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-filter';
 
 // The world ticket api-time issues; its claims are WorldTicketClaimsSchema above.
-export { WorldTicketResponseSchema } from './world-ticket';
+export { WorldTicketRequestSchema, WorldTicketResponseSchema } from './world-ticket';
+export type { WorldTicketRequest } from './world-ticket';
+
+// The player's online standing (anti-cheat): consent to the online-play
+// notice, admin notices, bans, and the refusals the world ticket answers.
+export {
+    INFRACTION_LEVELS,
+    InfractionLevelSchema,
+    ONLINE_CONSENT_VERSION,
+    ONLINE_STANDING_ERRORS,
+    OnlineBanSchema,
+    OnlineConsentRequestSchema,
+    OnlineConsentSchema,
+    OnlineConsentVersionSchema,
+    OnlineStandingSchema,
+    PLAYER_NOTICE_LIMITS,
+    PlayerNoticeChangeSchema,
+    PlayerNoticeSchema,
+    hasCurrentOnlineConsent,
+    noticeMustAcknowledge,
+    orderPlayerNotices,
+} from './online-standing';
+export type {
+    InfractionLevel,
+    OnlineBan,
+    OnlineConsent,
+    OnlineConsentRequest,
+    OnlineStanding,
+    OnlineStandingError,
+    PlayerNotice,
+    PlayerNoticeChange,
+} from './online-standing';
 
 // A world stranger's player card, through the relay's card token (#4541).
 export {
@@ -920,12 +1005,14 @@ export {
     WorldPlayerCardRequestSchema,
     WorldPlayerCardResponseSchema,
     WorldPlayerRelationSchema,
+    WorldPlayerWalkerSchema,
 } from './world-card';
 export type {
     PlayerProfileStats,
     WorldPlayerCardRequest,
     WorldPlayerCardResponse,
     WorldPlayerRelation,
+    WorldPlayerWalker,
 } from './world-card';
 
 // Reporting a world stranger to the operator, through the relay's card token (#5820).

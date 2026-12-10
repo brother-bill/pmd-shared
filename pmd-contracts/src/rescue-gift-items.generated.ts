@@ -1,15 +1,15 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 9e8aa3c3c102b64c0abba2e8d1b4a83513410328
+// Canonical PMD origin/main commit: a577d5d807c1e2e88da1dd915ade303485087c9f
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); only the currency pseudo-item is excluded.
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 9e2184c6840fa955f31af8d2031d4532dea34ea904014961cbccb174f84caec6
-// src/app/shared/config/deposit-box.config.ts: 6ef3611b4a3fc197e2235b401602e0ddbf3b7c381178c7d540d9cee62e911e65
-// src/app/shared/config/dungeon-registry.ts: dfa536c202bb9b95e70e90024e51e93e8fcf316dfb679fc12b200b16e7e6619c
+// src/app/shared/config/balance.config.ts: 734b2a767c14dd54b43aa7d5146601fdc517b9cde24e9ef422f61c1602c71fb1
+// src/app/shared/config/deposit-box.config.ts: ff5db4b3a221f40a5bc2e3830bbf53fa967431f8feae40b19c9a9e2bfe9a0174
+// src/app/shared/config/dungeon-registry.ts: af5eae2b8718ff0a6b8c50d24fcb6aa08f5c2f345100a724d5142bc957dbc9f3
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
 // src/app/shared/config/furniture-registry.ts: b31ebd5b51be166b7f21b49e1d43e249057c29f166567709d4101a98dca4bbde
-// src/app/shared/config/item-registry.ts: a4dffd24fb019cf3beb58082748421ebe8add8f1c1750036f6ad8a0e5d47589d
+// src/app/shared/config/item-registry.ts: 5cd03484ebe1e9df12ec1e7f7e3fcf1611b03ab1e0db0aeb5f94d86d00617d21
 // src/app/shared/config/music-registry.ts: f091edcac67ca3e4086e033b92ce54ba9302d5b0996b2fa7d409fcd3f825018f
 // src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
 // src/app/shared/config/trap-table.ts: c4cf987c1b6be12d8f6693d73da6ba468f647fd4fe855ea6a8279725b28d06d2
@@ -334,6 +334,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'glass_lamp',
     'glue',
     'gold_nugget',
+    'golden_apple',
     'golden_seed',
     'golden_thorn',
     'grass_gummi',
@@ -369,6 +370,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'hot_spring',
     'houndoominite',
     'house_normal',
+    'huge_apple',
     'ice_gummi',
     'invisify_orb',
     'iron',
@@ -523,6 +525,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'spooky_ghost_lamp',
     'spooky_gravestone',
     'spooky_pumpkin',
+    'stamina_band',
     'statue_chatot',
     'statue_chikorita',
     'statue_cyndaquil',

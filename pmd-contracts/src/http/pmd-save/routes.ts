@@ -1,9 +1,19 @@
 /**
  * PMD save sync and the unlock audit ledger (api-time `PmdController`):
- * `GET`/`PUT /pmd/save`, `POST /pmd/save/reset` and `POST /pmd/unlocks`.
+ * `GET`/`PUT /pmd/save`, `POST /pmd/save/reset`, `POST /pmd/save/export` and
+ * `POST /pmd/unlocks`.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
-import { PutSaveRequestSchema, RecordUnlocksRequestSchema, RecordUnlocksResponseSchema, ResetSaveSlotRequestSchema, SAVE_SLOT_IDS, SaveResponseSchema } from '../../core';
+import {
+    ExportSaveRequestSchema,
+    PmdSignedSaveFileSchema,
+    PutSaveRequestSchema,
+    RecordUnlocksRequestSchema,
+    RecordUnlocksResponseSchema,
+    ResetSaveSlotRequestSchema,
+    SAVE_SLOT_IDS,
+    SaveResponseSchema,
+} from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, session, signedIn, throttled } from '../pmd-common/schemas';
 
@@ -65,6 +75,15 @@ export const pmdPutSave = defineRoute({
 
         A body over \`SAVE_LIMITS.maxBodyBytes\` (3 MiB) is refused 413
         \`save.tooLarge\` before it is parsed.
+
+        Impossible values in a valid save (more of something than the game
+        can give) are clamped (\`clampImpossibleSave\`), not refused: the
+        clamped save is stored, and the answer carries \`adjusted.clamps\`
+        (each value's path, what was pushed and what was stored) and the
+        stored \`blob\`. When \`adjusted\` is present the client MUST adopt
+        that \`blob\` in place of its local save, or its next push carries
+        the same values again. A save that is not valid at all is still
+        refused 400.
     `,
     query: z.object({
         fork: z.enum(['true', '1']).optional().meta({ description: doc`
@@ -74,7 +93,11 @@ export const pmdPutSave = defineRoute({
     }),
     body: PutSaveRequestSchema,
     responses: {
-        200: { description: 'Stored. `awayInBrobot` and `awayInMinecraft` name roster entries the server dropped', body: SaveResponseSchema },
+        200: { description: doc`
+            Stored. \`awayInBrobot\` and \`awayInMinecraft\` name roster
+            entries the server dropped; \`adjusted\` names values it clamped,
+            and then \`blob\` is the save as stored, which the client adopts
+        `, body: SaveResponseSchema },
         400: { description: 'Not a valid save, or `savedAt` is unreadable (`save.sync.unreadable-saved-at`)', body: PmdErrorResponse },
         ...signedIn,
         409: { description: doc`
@@ -127,6 +150,43 @@ export const pmdResetSaveSlot = defineRoute({
     },
 });
 
+export const pmdExportSave = defineRoute({
+    operationId: 'pmdExportSave',
+    method: 'post',
+    path: '/pmd/save/export',
+    tags: ['PmdSave'],
+    security: session,
+    summary: 'Sign one save slot into a pmd-online-save file',
+    description: doc`
+        The stored save of \`slot\`, as a \`pmd-online-save\` file the
+        server has signed (parent #5690): the envelope, plus \`signed\` (the
+        account, slot, revision, \`savedAt\` and hash of the save),
+        \`keyId\` and \`signature\`, an Ed25519 signature over
+        \`saveFileSigningBytes\`. The save is the slot exactly as stored,
+        its parked slots left out, with its \`verifiedBase\` set to an
+        \`export\` stamp of that very state. A signature, not encryption:
+        anyone can read the file, and \`verifySaveFile\` says whether it is
+        still what was signed. Nothing is written.
+
+        Refused with 409 \`save.accountMismatch\`, before anything is read,
+        when \`expectedAccountId\` is not the session's account. Refused
+        with 404 when the slot was never stored (or was reset): there is no
+        save to sign. Refused with 503 \`save.export.unavailable\` when
+        this server holds no signing key; the client may still write an
+        unsigned file from its own copy.
+    `,
+    body: ExportSaveRequestSchema,
+    responses: {
+        200: { description: 'The signed file', body: PmdSignedSaveFileSchema },
+        400: { description: 'Not a valid export: a missing field, or `slot` not a save slot', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: 'The slot holds no save: never stored, or reset', body: PmdErrorResponse },
+        409: { description: 'Nothing read: `save.accountMismatch`', body: PmdErrorResponse },
+        ...throttled('save-export'),
+        503: { description: 'No signing key on this server: `save.export.unavailable`', body: PmdErrorResponse },
+    },
+});
+
 export const pmdRecordUnlocks = defineRoute({
     operationId: 'pmdRecordUnlocks',
     method: 'post',
@@ -151,4 +211,4 @@ export const pmdRecordUnlocks = defineRoute({
     },
 });
 
-export const pmdSaveRoutes = [pmdGetSave, pmdPutSave, pmdResetSaveSlot, pmdRecordUnlocks] as const;
+export const pmdSaveRoutes = [pmdGetSave, pmdPutSave, pmdResetSaveSlot, pmdExportSave, pmdRecordUnlocks] as const;

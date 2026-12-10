@@ -7,6 +7,8 @@ import {
     serializedSaveBytes,
 } from './save-schema';
 import type { PmdSaveBlob } from './save-schema';
+import { SAVE_SIGNATURE_LIMITS, SaveFileSignedSchema } from './save-signature';
+import type { SaveFileSigned } from './save-signature';
 
 /**
  * The `pmd-online-save` file (ticket #5526): a save as a file a player keeps,
@@ -25,6 +27,12 @@ import type { PmdSaveBlob } from './save-schema';
  *   newer save is told apart from a broken one before the save is read.
  * - `exportedAt`, `teamName`: what a confirm names, read without the save.
  * - `save`: the blob, held to `PmdSaveBlobSchema`.
+ * - `signed`, `keyId`, `signature` (parent #5690, optional): the server's
+ *   signature over the file, when the server exported it
+ *   (`POST /pmd/save/export`); see `save-signature.ts` and `verifySaveFile`.
+ *   A file without them is unsigned, as every file from before #5690 is.
+ *   Adding them did not bump `formatVersion`: a reader that does not know
+ *   them drops them and still reads the save.
  *
  * Browser-safe: no Node API, as pmd-online and client-time both bundle it.
  */
@@ -49,17 +57,58 @@ export const PmdSaveFileSchema = z.object({
     exportedAt: z.string().max(SAVE_LIMITS.stampMax),
     teamName: z.string().max(SAVE_LIMITS.teamNameMax),
     [SAVE_KEY]: PmdSaveBlobSchema,
+    /** What the signature covers beside `format` and `formatVersion` (`saveFileSigningBytes`). */
+    signed: SaveFileSignedSchema.optional(),
+    /** The keyring entry that signed the file. */
+    keyId: z.string().min(1).max(SAVE_SIGNATURE_LIMITS.keyIdMax).optional(),
+    /** Ed25519 signature over `saveFileSigningBytes`, base64. */
+    signature: z.string().max(SAVE_SIGNATURE_LIMITS.signatureMax).optional(),
 });
 
 export type PmdSaveFile = z.infer<typeof PmdSaveFileSchema>;
 
 /**
+ * The file `POST /pmd/save/export` answers: the envelope with its signature
+ * fields present, and its save's `verifiedBase` an `export` stamp of exactly
+ * that save.
+ */
+export const PmdSignedSaveFileSchema = PmdSaveFileSchema.extend({
+    signed: SaveFileSignedSchema,
+    keyId: z.string().min(1).max(SAVE_SIGNATURE_LIMITS.keyIdMax),
+    signature: z.string().max(SAVE_SIGNATURE_LIMITS.signatureMax),
+});
+
+export type PmdSignedSaveFile = z.infer<typeof PmdSignedSaveFileSchema>;
+
+/**
+ * What a save file said about itself beside the save, as `readSaveImport`
+ * read it: what `verifySaveFile` needs with the blob put back
+ * (`{ format: PMD_SAVE_FILE_FORMAT, ...envelope, save: blob }`), and when the
+ * file was written. The signature fields are present only when the file has
+ * them.
+ */
+export interface SaveImportEnvelope {
+    readonly formatVersion: number;
+    readonly exportedAt: string;
+    readonly signed?: SaveFileSigned;
+    readonly keyId?: string;
+    readonly signature?: string;
+}
+
+/**
  * An import, read: the save to import and whether it came as a raw blob or
- * inside a save file, or every reason it cannot be imported, each led by the
- * path it is about (`save.roster[3].species: …`).
+ * inside a save file (and then the file's `envelope`), or every reason it
+ * cannot be imported, each led by the path it is about
+ * (`save.roster[3].species: …`).
  */
 export type SaveImportRead =
-    | { readonly ok: true; readonly blob: PmdSaveBlob; readonly source: 'blob' | 'file' }
+    | {
+          readonly ok: true;
+          readonly blob: PmdSaveBlob;
+          readonly source: 'blob' | 'file';
+          /** A file's envelope; absent when `source` is `blob`. */
+          readonly envelope?: SaveImportEnvelope;
+      }
     | { readonly ok: false; readonly issues: string[] };
 
 /**
@@ -69,8 +118,10 @@ export type SaveImportRead =
  *
  * The save must pass `PmdSaveBlobSchema` and serialize to at most
  * `SAVE_LIMITS.maxBodyBytes`, the body ceiling the save route takes. Which
- * slot the save is (`slot`) is kept; the parked slots (`slots`) are dropped,
- * as api-time alone writes them and ignores a sent copy.
+ * slot the save is (`slot`) is kept, and so is its lineage stamp
+ * (`verifiedBase`); the parked slots (`slots`) are dropped, as api-time alone
+ * writes them and ignores a sent copy. A file's signature is read, not
+ * checked: that is `verifySaveFile`'s, against the reader's keyring.
  *
  * A value is read as a save file when it has `format` or `save` at its top
  * level, and as a raw blob otherwise. Issue paths are relative to what was
@@ -111,7 +162,15 @@ function readFile(file: Record<string, unknown>): SaveImportRead {
     if (!parsed.success) issues.push(...parsed.error.issues.map(describe));
     if (isRecord(save)) issues.push(...sizeIssues(save, SAVE_KEY));
     if (!parsed.success || issues.length > 0) return { ok: false, issues };
-    return accept(parsed.data[SAVE_KEY], 'file', SAVE_KEY);
+    const { exportedAt, signed, keyId, signature } = parsed.data;
+    const envelope: SaveImportEnvelope = {
+        formatVersion: parsed.data.formatVersion,
+        exportedAt,
+        ...(signed !== undefined && { signed }),
+        ...(keyId !== undefined && { keyId }),
+        ...(signature !== undefined && { signature }),
+    };
+    return accept(parsed.data[SAVE_KEY], 'file', SAVE_KEY, envelope);
 }
 
 function readBlob(blob: Record<string, unknown>): SaveImportRead {
@@ -129,10 +188,11 @@ function readBlob(blob: Record<string, unknown>): SaveImportRead {
  * The save, its parked slots taken off, checked against the body ceiling once
  * more as it will be sent (the schema's defaults filled in, unknown keys gone).
  */
-function accept(parsed: PmdSaveBlob, source: 'blob' | 'file', at: string): SaveImportRead {
+function accept(parsed: PmdSaveBlob, source: 'blob' | 'file', at: string, envelope?: SaveImportEnvelope): SaveImportRead {
     const { slots: _parked, ...blob } = parsed;
     const over = overCeiling(blob, at);
-    return over ? refuse(over) : { ok: true, blob, source };
+    if (over) return refuse(over);
+    return envelope === undefined ? { ok: true, blob, source } : { ok: true, blob, source, envelope };
 }
 
 /**

@@ -9,6 +9,7 @@ import {
     HomeDirectoryPageSchema,
     MyDeedsResponseSchema,
     MyHomeResponseSchema,
+    MyPlayerCardSchema,
     PLAYER_NAME_LIMITS,
     PLAYER_NAME_PROBLEMS,
     PLAYER_REPORT_LIMITS,
@@ -189,10 +190,17 @@ export const pmdGetMyPlayerCard = defineRoute({
         (there is no card table): team name, party leader and rank tier, plus
         the account's pseudonym (\`alias\`, \`aliasAvatar\`), which is how the
         client learns its own. A player who has never synced gets an empty
-        team name, no leader and tier 1.
+        team name, no leader and tier 1. The card carries \`badges\`, the
+        badge ids the account holds (absent means none); a client shows only
+        the ids in \`PLAYER_BADGES\` and ignores the rest, so a badge added
+        later never fails an older client. The body is the card plus
+        \`helper\`, true when this account is a Helper, granted by the owner
+        or held through the Discord Helper role (absent from an api-time that
+        predates it, which reads as false). Nobody else's card carries
+        \`helper\`.
     `,
     responses: {
-        200: { description: 'My card', body: PlayerCardSchema },
+        200: { description: 'My card, with my Helper flag', body: MyPlayerCardSchema },
         ...signedIn,
         ...throttled('home-read'),
     },

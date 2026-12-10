@@ -327,6 +327,7 @@ void describe('save revisions', () => {
             tooLarge: 'save.tooLarge',
             accountMismatch: 'save.accountMismatch',
             freshOverProgress: 'save.freshOverProgress',
+            exportUnavailable: 'save.export.unavailable',
         });
     });
 });
