@@ -88,9 +88,13 @@ export const RescueJobSchema = z.object({
      */
     closesAt: z.string().nullable().optional(),
     /**
-     * Shared SOS: how many rescuers hold a live claim on it. Filled only on
-     * the poster's own row in GET /pmd/rescues/mine (`postedByMe: true`);
-     * omitted from all other responses and by older servers.
+     * Shared SOS: how many rescuers hold a live claim on it (taken, not
+     * lapsed, dropped or completed). A count only: never their names,
+     * pseudonyms or ids. Filled on every board row (GET /pmd/rescues), where
+     * it counts other rescuers (the board never lists an SOS the caller holds
+     * a live claim on or has rescued), and on the poster's own row in
+     * GET /pmd/rescues/mine (`postedByMe: true`). Absent from older servers,
+     * meaning 0.
      */
     rescuersOnTheWay: z.number().int().nonnegative().optional(),
     createdAt: z.string(),
