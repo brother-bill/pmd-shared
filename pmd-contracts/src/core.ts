@@ -1025,6 +1025,19 @@ export {
 } from './player-report';
 export type { PlayerReportReason, PlayerReportRequest } from './player-report';
 
+// The in-game bug report (#6342): a player's report, filed by api-time as a fleet ticket.
+export {
+    BUG_REPORT_ERROR_CODES,
+    BUG_REPORT_KINDS,
+    BUG_REPORT_LIMITS,
+    BugReportDiagnosticsSchema,
+    BugReportKindSchema,
+    BugReportRequestSchema,
+    BugReportResponseSchema,
+    scrubReportText,
+} from './bug-report';
+export type { BugReportDiagnostics, BugReportKind, BugReportRequest, BugReportResponse } from './bug-report';
+
 // PMD's public population: the anonymous presence heartbeat and install
 // writes, and `GET /pmd/population`'s counts (api-time's population module).
 export {
