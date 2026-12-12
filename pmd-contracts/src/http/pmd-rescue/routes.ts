@@ -50,10 +50,15 @@ export const pmdListOpenRescues = defineRoute({
         lapses 20 minutes after it was taken, and a started one at the
         claim's 6-hour cap.
 
-        Every row carries \`rewardClaimed\`, \`rescuedAt\` and
-        \`closesAt\`. \`claimedByName\` is null and \`postedByMe\`,
-        \`releasableAt\`, \`rewardWon\` and \`rescuersOnTheWay\` absent on
-        every row; no row carries an account id or name.
+        Every row carries \`rewardClaimed\`, \`rescuedAt\`, \`closesAt\`
+        and \`rescuersOnTheWay\`: the number of live claims on that SOS
+        (taken, not lapsed, dropped or completed). Since the board never
+        lists an SOS the caller holds a live claim on or has rescued, it
+        always counts other rescuers. It is a count only, never their names,
+        pseudonyms or ids; an older server omits it, meaning 0.
+        \`claimedByName\` is null and \`postedByMe\`, \`releasableAt\` and
+        \`rewardWon\` absent on every row; no row carries an account id or
+        name.
     `,
     responses: {
         200: { description: 'The open jobs', body: RescueJobsListResponseSchema },
@@ -86,10 +91,10 @@ export const pmdListMyRescues = defineRoute({
 
         On the caller's own SOS, \`status\` stays \`open\` until the first
         rescue, then \`rescued\`; later completions never change it.
-        \`rescuersOnTheWay\` counts the live claims on it (only this row
-        carries it), and \`claimedByName\` is the pseudonym (never an account
-        name) of the rescuer who won the reward, the one a thank-you goes
-        to, null until the first rescue. \`releasableAt\` is null: no single
+        \`rescuersOnTheWay\` counts the live claims on it, and
+        \`claimedByName\` is the pseudonym (never an account name) of the
+        rescuer who won the reward, the one a thank-you goes to, null until
+        the first rescue. \`releasableAt\` is null: no single
         claimer holds a shared SOS (see \`POST /pmd/rescues/{id}/release\`).
 
         Every row carries \`rewardClaimed\`, \`rescuedAt\` and
