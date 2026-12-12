@@ -134,6 +134,12 @@ async function runTests(): Promise<void> {
         assert.deepEqual(RescueJobSchema.parse(pairCapped), pairCapped);
         const boardRow = { ...job, rewardClaimed: false, rescuedAt: null, closesAt: '2026-10-15T12:00:00Z' };
         assert.deepEqual(RescueJobsListResponseSchema.parse({ jobs: [boardRow] }), { jobs: [boardRow] });
+        // A board row counts other rescuers' live claims, and nothing names them.
+        const boardRowWithRescuers = { ...job, rewardClaimed: false, rescuersOnTheWay: 3 };
+        assert.equal(Object.hasOwn(boardRowWithRescuers, 'postedByMe'), false);
+        assert.deepEqual(RescueJobSchema.parse(boardRowWithRescuers), boardRowWithRescuers);
+        assert.deepEqual(RescueJobsListResponseSchema.parse({ jobs: [boardRowWithRescuers] }),
+            { jobs: [boardRowWithRescuers] });
 
         for (const [field, bad] of [
             ['rewardClaimed', null], ['rewardClaimed', 'true'], ['rewardWon', null], ['rewardWon', 1], ['rpWon', null], ['rpWon', 'false'],
