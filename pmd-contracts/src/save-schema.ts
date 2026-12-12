@@ -4,6 +4,7 @@ import { ArrivedAsSchema, REGISTER_CONFIG } from './register';
 import { RescueThanksJournalSchema } from './rescue';
 import { SaveProgressSummarySchema } from './save-progress';
 import { SaveStampSchema } from './save-signature';
+import { SuspendedRunRecordSchema, SuspendedRunStateSchema } from './run-loadout';
 import { SAVE_SLOT_IDS, SaveSlotIdSchema } from './save-slots';
 
 /**
@@ -585,6 +586,17 @@ export const PutSaveRequestSchema = PmdSaveBlobSchema.extend({
      * client from before the field keeps syncing.
      */
     expectedAccountId: SaveAccountIdSchema.optional(),
+    /**
+     * Rest and leave only (#6247): the run this save suspends
+     * (`SuspendedRunStateSchema`). Request metadata like the two above, never
+     * part of the blob. Stored, once the save itself is, per account and the
+     * blob's slot, replacing any earlier one of that slot, and served back as
+     * `SaveResponse.suspendedRun` on every GET of the slot until
+     * `DELETE /pmd/save/suspended-run` clears it (the run ended or was
+     * abandoned) or the slot is reset. A refused save stores none. Absent, the
+     * stored record is left as it is: an ordinary save never clears it.
+     */
+    suspendedRun: SuspendedRunStateSchema.optional(),
 });
 export type PutSaveRequest = z.infer<typeof PutSaveRequestSchema>;
 
@@ -795,6 +807,18 @@ export const SaveResponseSchema = z.object({
      * Absent when the push was stored as sent, and always absent on GET.
      */
     adjusted: SaveAdjustedSchema.optional(),
+    /**
+     * The run this slot has suspended with Rest and leave (#6247,
+     * `SuspendedRunRecordSchema`). A GET always says: the record, or null
+     * when the server holds none. A PUT that carried `suspendedRun` answers
+     * the record it stored, and a reset answers null (the reset cleared it).
+     * Every other answer leaves it out, which says nothing either way, so a
+     * push stays one statement. A client reads it on load (the GET) BEFORE
+     * any cloud-sync prompt can replace its local save, and offers to resume
+     * it. Absent from a GET of an api-time from before the field: a client
+     * then keeps relying on its local quicksave alone.
+     */
+    suspendedRun: SuspendedRunRecordSchema.nullable().optional(),
 });
 
 export type SaveResponse = z.infer<typeof SaveResponseSchema>;
