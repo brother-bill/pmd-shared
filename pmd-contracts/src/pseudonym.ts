@@ -24,10 +24,10 @@
  *
  * **Derived on read, stored nowhere.** There is no column and no migration:
  * the same user id and the same secret give the same name on every request,
- * for the lifetime of the deployment's secret. If player-chosen usernames
- * arrive later (a SEPARATE ticket — the owner asked for them to stay one),
- * this is the default a new account starts from, and the stored column would
- * override it at the point the DTO is built, not here.
+ * for the lifetime of the deployment's secret. A player may choose a name to
+ * show instead (`player-name.ts`, owner 2026-12-06); this is the default an
+ * account starts from and goes back to, and api-time's stored choice
+ * overrides it where the DTO is built, not here.
  *
  * ⚠️ Rotating `PMD_PSEUDONYM_SECRET` renames every player at once. It is a
  * deployment-lifetime constant, not a rotatable credential: nothing is
