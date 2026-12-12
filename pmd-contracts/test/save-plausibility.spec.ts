@@ -199,8 +199,8 @@ void describe('checkSavePlausibility', () => {
                     entry.id === 'wurmple' ? entry : { ...entry, level: 100, xp: pmdXpForLevel(100) },
                 ),
             });
-            only(check(maxed(progressed(10)), baseOf(baseBlob(), true)), 'xp-rate');
-            only(check(maxed(progressed(10)), baseOf(baseBlob(), false)), 'xp-rate');
+            only(check(maxed(progressed(1)), baseOf(baseBlob(), true)), 'xp-rate');
+            only(check(maxed(progressed(1)), baseOf(baseBlob(), false)), 'xp-rate');
             // A day later, two level-100s are within what play gives.
             assert.deepEqual(check(maxed(progressed(24 * 60)), baseOf(baseBlob(), true), new Date(BASE_AT + 48 * 3_600_000)), []);
         });

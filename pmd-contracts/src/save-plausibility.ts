@@ -135,17 +135,22 @@ export interface SavePlausibilityInput {
 // ── the numbers, and where each comes from ─────────────────────────────────
 
 /**
- * WHY THESE ARE COPIES: the balance numbers live in apps/pmd-online's
- * `src/app/shared/config/balance.config.ts`, which this library cannot import
- * (no cross-app imports, and the server must not carry the client's 8k-line
- * tuning file). Each is copied with the `BALANCE` key it came from, read on
- * 2026-12-08 at pmd-online `cc2a039cb`. They size flags, not refusals, so a
+ * WHY THESE ARE COPIES: the numbers live in apps/pmd-online (mostly
+ * `src/app/shared/config/balance.config.ts`), which this library cannot
+ * import (no cross-app imports, and the server must not carry the client's
+ * 8k-line tuning file). Each is copied with the name it has there, read on
+ * 2026-12-12 at pmd-online `611178ea3`. They size flags, not refusals, so a
  * drift makes a flag noisier or quieter, never refuses a save; re-read them
- * when the economy is retuned.
+ * when the economy or the EXP curve is retuned.
  */
-const BALANCE_COPY = {
+const GAME_COPY = {
     /** `BALANCE.clearMoneyPerDL`: victory money per dungeon level, paid on every clear. */
     clearMoneyPerDL: 25,
+    /**
+     * `BALANCE.bossStoryRewardBase`, `…Exponent`, `…RoundTo`: a boss's story
+     * reward, `base · DL^exponent` rounded, paid once per save per boss.
+     */
+    bossStoryReward: { base: 100, exponent: 0.9, roundTo: 10 },
     /** `BALANCE.moneyPilePerDL`: a Poké pile's centre, per dungeon level. */
     moneyPilePerDL: 6,
     /** `BALANCE.moneyPileDepthBonus`: extra pile value per floor below B1F. */
@@ -156,7 +161,11 @@ const BALANCE_COPY = {
     moneyPileChance: 0.22,
     /** `BALANCE.floorItemDensityByDL`, its last row: the most items a floor spawns (DL ≤ 100). */
     maxFloorItemDensity: 5,
-    /** `BALANCE.floorItemDensityByDL`, its last row's `maxDL`: the deepest dungeon level paid for. */
+    /**
+     * The deepest dungeon level: `floorItemDensityByDL`'s last `maxDL`, and
+     * `MAX_LEVEL`, which caps the Pit's (`pitDungeonLevel`), every regular
+     * floor's enemies (`enemyLevelForFloor`) and every boss (`bossLevel`).
+     */
     maxDungeonLevel: 100,
     /**
      * The deepest floor the pile depth bonus is quoted for (the
@@ -165,30 +174,63 @@ const BALANCE_COPY = {
      */
     deepestFloor: 98,
     /**
-     * Floors an hour: the `dungeonMoneyWarnThreshold` comment's mid-game run,
-     * "a DL 12 dungeon of eight floors … a run of 20 minutes".
+     * The game's documented pace: the `dungeonMoneyWarnThreshold` comment's
+     * mid-game run, "a DL 12 dungeon of eight floors … a run of 20 minutes",
+     * so 24 floors an hour and a clear every eight floors.
      */
-    floorsPerHour: 24,
-    /** The same comment's run length, in floors: one clear per this many floors. */
+    documentedFloorsPerHour: 24,
     floorsPerRun: 8,
     /** `BOARD.maxAcceptedMissions` (balance.config.ts): notices a team carries at once. */
     maxAcceptedMissions: 8,
-    /** `BALANCE.goldenSeedLevels`: levels a Golden Seed gives at once, the fastest source of levels. */
+    /** `BALANCE.goldenSeedLevels`: levels a Golden Seed gives at once. */
     goldenSeedLevels: 5,
     /**
      * `BALANCE.kecleonStats`: Kecleon's stat block, "330 HP and 255 in every
      * combat stat" (the EoS stats FAQ it cites). The strongest stat block the
-     * game has.
+     * game has; it has no speed figure.
      */
     kecleonStats: { maxHp: 330, combat: 255 },
+    /**
+     * The most enemies one regular floor can put in front of the team:
+     * `maxEnemiesPerFloor` on arrival (`arrivalEnemyCount` caps at it), one
+     * reinforcement every `reinforcementIntervalTurns` until the wind at
+     * `floorTurnLimit`, one Monster House's `monsterHouseWaveSize`, and a
+     * Summon Trap's `trapSummonMax` for each of its `trapSummonUses`.
+     */
+    killsPerFloor: { arrival: 4, reinforcementIntervalTurns: 55, floorTurnLimit: 1000, monsterHouseWave: 5, summonMax: 3, summonUses: 2 },
+    /**
+     * The most EoS base EXP any species pays (`EOS_BASE_EXP`, xp-engine's
+     * eos-exp.generated.ts: Mewtwo's 350; `DERIVED_BASE_EXP` tops out at 144).
+     */
+    maxBaseExp: 350,
+    /**
+     * The largest share of an EoS award a run pays: `openingExpPace.scale`
+     * (1, the opening's full pace; the main quest's `eosExpLadderScale` is 0.4).
+     */
+    maxExpLadderScale: 1,
+    /**
+     * EoS's total EXP at each level 1–100 (`EOS_EXP_CURVE`, eos-exp.generated.ts),
+     * which `eosExpToGame` converts an award through.
+     */
+    eosExpCurve: [
+        0, 8, 22, 38, 83, 182, 283, 530, 1066, 1604, 2447, 4517, 6591, 10276, 13964, 18099, 22239, 26837, 31438, 36042,
+        40681, 46055, 51434, 56818, 63675, 71983, 81006, 90807, 101344, 112613, 124618, 137358, 152312, 168000, 184422,
+        201580, 219471, 238097, 257457, 277552, 298382, 319946, 342244, 366012, 391248, 417953, 446128, 475771, 506883,
+        539464, 573514, 609033, 645765, 682503, 719189, 755875, 792568, 829268, 865976, 902718, 939492, 976274, 1013064,
+        1049861, 1086665, 1123477, 1160296, 1197122, 1233955, 1270796, 1307645, 1344500, 1381363, 1418233, 1455111,
+        1491995, 1528888, 1565788, 1602694, 1639609, 1676531, 1713459, 1750395, 1787339, 1824291, 1861249, 1898214,
+        1935188, 1972168, 2009155, 2046151, 2083153, 2120163, 2157180, 2194205, 2231236, 2268275, 2305322, 2342376,
+        2379480,
+    ] as readonly number[],
 } as const;
 
 /**
- * How much headroom the money rate keeps over the dungeon figure it is built
- * from: loot sold to the counters and to Kecleon is real income no balance
- * number bounds, and a player can be faster than the 20-minute run.
+ * How many times the game's documented pace (`documentedFloorsPerHour`) a
+ * player may honestly play at. The game states a typical pace, not a fastest
+ * one, so this multiple is the one number here that is not the game's.
  */
-const MONEY_HEADROOM = 2;
+const PACE_MULTIPLE = 2;
+const FLOORS_PER_HOUR = GAME_COPY.documentedFloorsPerHour * PACE_MULTIPLE;
 
 /** The best notice the board can post: 5★ base × the top jitter × the deepest target floor's bonus. */
 function maxNoticeMoney(): number {
@@ -200,14 +242,25 @@ function maxNoticeMoney(): number {
     return Math.ceil(raw / tuning.moneyRoundTo) * tuning.moneyRoundTo;
 }
 
-/** Dungeon money an hour at the deepest dungeon level, every pile at its top roll. */
+/** pmd-online's `bossStoryRewardMoney` at the deepest dungeon level. */
+function maxBossStoryReward(): number {
+    const { base, exponent, roundTo } = GAME_COPY.bossStoryReward;
+    return Math.round((base * GAME_COPY.maxDungeonLevel ** exponent) / roundTo) * roundTo;
+}
+
+/**
+ * Dungeon money an hour: `FLOORS_PER_HOUR` floors at the deepest dungeon
+ * level, the densest floors, every pile at its top roll and the deepest
+ * floor's bonus, and a clear (with its boss's story reward) every
+ * `floorsPerRun` floors.
+ */
 function dungeonMoneyPerHour(): number {
-    const b = BALANCE_COPY;
-    const pile = b.moneyPilePerDL * b.maxDungeonLevel
-        * (1 + b.moneyPileDepthBonus * (b.deepestFloor - 1))
-        * (1 + b.moneyPileVariance);
-    const piles = b.floorsPerHour * b.maxFloorItemDensity * b.moneyPileChance * pile;
-    const clears = (b.floorsPerHour / b.floorsPerRun) * b.clearMoneyPerDL * b.maxDungeonLevel;
+    const g = GAME_COPY;
+    const pile = g.moneyPilePerDL * g.maxDungeonLevel
+        * (1 + g.moneyPileDepthBonus * (g.deepestFloor - 1))
+        * (1 + g.moneyPileVariance);
+    const piles = FLOORS_PER_HOUR * g.maxFloorItemDensity * g.moneyPileChance * pile;
+    const clears = (FLOORS_PER_HOUR / g.floorsPerRun) * (g.clearMoneyPerDL * g.maxDungeonLevel + maxBossStoryReward());
     return Math.ceil(piles + clears);
 }
 
@@ -215,6 +268,52 @@ function dungeonMoneyPerHour(): number {
 const TEAM_SIZE = 3;
 /** pmd-online's `MAX_LEVEL`, and the save schema's `level` bound. */
 const MAX_LEVEL = 100;
+
+/** `GAME_COPY.killsPerFloor`, added up. */
+function maxKillsPerFloor(): number {
+    const k = GAME_COPY.killsPerFloor;
+    const reinforcements = Math.floor((k.floorTurnLimit - 1) / k.reinforcementIntervalTurns);
+    return k.arrival + reinforcements + k.monsterHouseWave + k.summonMax * k.summonUses;
+}
+
+/** EoS's `GetExp` (xp-engine's `eosKillExp`): a kill of this base EXP at this level, in EoS's units. */
+function eosKillExp(baseExp: number, level: number): number {
+    return baseExp + Math.floor((baseExp * (level - 1)) / 10);
+}
+
+/** xp-engine's `eosTotal`: EoS's total EXP at a level, extended past 100 by its last step. */
+function eosTotal(level: number): number {
+    const curve = GAME_COPY.eosExpCurve;
+    if (level <= 1) return 0;
+    if (level <= MAX_LEVEL) return curve[level - 1];
+    return curve[MAX_LEVEL - 1] + (level - MAX_LEVEL) * (curve[MAX_LEVEL - 1] - curve[MAX_LEVEL - 2]);
+}
+
+/** xp-engine's `eosExpToGame`: an EoS award to a receiver holding `receiverXp`, in this game's EXP. */
+function eosExpToGame(receiverXp: number, eosExp: number): number {
+    let level = 1;
+    while (pmdXpForLevel(level + 1) <= receiverXp) level++;
+    const from = pmdXpForLevel(level);
+    const share = (receiverXp - from) / (pmdXpForLevel(level + 1) - from);
+    const position = eosTotal(level) + share * (eosTotal(level + 1) - eosTotal(level)) + eosExp;
+    let to = 1;
+    while (eosTotal(to + 1) <= position) to++;
+    const into = (position - eosTotal(to)) / (eosTotal(to + 1) - eosTotal(to));
+    const reached = pmdXpForLevel(to) + into * (pmdXpForLevel(to + 1) - pmdXpForLevel(to));
+    return Math.max(1, Math.round(reached - receiverXp));
+}
+
+/**
+ * The most game EXP one kill can pay one team member: the largest EoS award
+ * (`maxBaseExp` at the deepest level, at `maxExpLadderScale`), converted for
+ * whichever receiver level it is worth the most raw EXP to.
+ */
+function maxKillXp(): number {
+    const award = eosKillExp(GAME_COPY.maxBaseExp, GAME_COPY.maxDungeonLevel) * GAME_COPY.maxExpLadderScale;
+    let most = 0;
+    for (let level = 1; level < MAX_LEVEL; level++) most = Math.max(most, eosExpToGame(pmdXpForLevel(level), award));
+    return most;
+}
 
 /** EXP for the top `levels` levels of the curve: where a level costs the most. */
 function topOfCurveXp(levels: number): number {
@@ -225,15 +324,15 @@ function topOfCurveXp(levels: number): number {
  * How fast money, the Persian Bank and the roster's total EXP can honestly
  * grow, per hour of REAL time between the base and the file, plus a `burst`
  * one sitting can land at once whatever the time. A file whose growth passes
- * `burst + perHour × hours` is flagged.
+ * `burst + perHour × hours` is flagged. The game has no clock of its own to
+ * bound play by, so every rate is per floor, at `FLOORS_PER_HOUR`.
  *
- * - **Money** (`profile.money`). `perHour`: the deepest dungeon level's
- *   money (`dungeonMoneyPerHour`: 24 floors an hour, the densest floors,
- *   every pile at its top roll and the deepest floor's bonus, a clear every
- *   eight floors; ~36k) × `MONEY_HEADROOM`. `burst`: a full board turned in at
- *   once, `maxAcceptedMissions` of the best notice (`BOARD_REWARD_TUNING`,
- *   board-rewards.ts). What the bank lost in the meantime is added to the
- *   allowance (a withdrawal is a move, not income).
+ * - **Money** (`profile.money`). `perHour`: `dungeonMoneyPerHour`. `burst`:
+ *   a full board turned in at once, `maxAcceptedMissions` of the best notice
+ *   (`BOARD_REWARD_TUNING`, board-rewards.ts). What the bank lost in the
+ *   meantime is added to the allowance (a withdrawal is a move, not income).
+ *   Loot sold to the counters is income no game number bounds, and the
+ *   honest explanation of a `money-rate` flag the flag's note names.
  * - **Bank** (`profile.bankMoney`). The bank pays no interest (pmd-online's
  *   Persian Bank dialog: "no interest"); it grows by a deposit of earned Poké
  *   or by a withdrawal from the Post's vault, which lands there. So
@@ -242,29 +341,28 @@ function topOfCurveXp(levels: number): number {
  *   coin flip). What the wallet lost is added to the allowance (a deposit).
  *   A market sale withdrawn from the vault is not bounded by anything here,
  *   and is the honest explanation of a large `bank-rate` flag.
- * - **Total EXP** (every roster entry's `xp`). `perHour`: every member of
- *   the team climbing two Golden Seeds' worth of levels an hour
- *   (`goldenSeedLevels` × 2) at the top of the curve, where a level costs
- *   the most. `burst`: one Golden Seed each, at the top of the curve.
+ * - **Total EXP** (every roster entry's `xp`). `perHour`: every team member
+ *   paid for every kill (`TEAM_SIZE`), `maxKillsPerFloor` kills a floor, each
+ *   worth `maxKillXp`. `burst`: one Golden Seed each, at the top of the curve.
  *   Pokémon new since the base are left out (their EXP is the recruit's, and
  *   other checks read it).
  */
 export const SAVE_PLAUSIBILITY_RATES = {
     money: {
-        perHour: dungeonMoneyPerHour() * MONEY_HEADROOM,
-        burst: BALANCE_COPY.maxAcceptedMissions * maxNoticeMoney(),
+        perHour: dungeonMoneyPerHour(),
+        burst: GAME_COPY.maxAcceptedMissions * maxNoticeMoney(),
     },
     bank: {
-        perHour: dungeonMoneyPerHour() * MONEY_HEADROOM,
+        perHour: dungeonMoneyPerHour(),
         burst:
-            BALANCE_COPY.maxAcceptedMissions * maxNoticeMoney()
+            GAME_COPY.maxAcceptedMissions * maxNoticeMoney()
             + MARKET_CONFIG.raidPostCreditPoke
             + MARKET_CONFIG.rescuePostCreditPoke
             + MARKET_CONFIG.coinFlipPostCreditPoke,
     },
     xp: {
-        perHour: TEAM_SIZE * topOfCurveXp(BALANCE_COPY.goldenSeedLevels * 2),
-        burst: TEAM_SIZE * topOfCurveXp(BALANCE_COPY.goldenSeedLevels),
+        perHour: FLOORS_PER_HOUR * TEAM_SIZE * maxKillsPerFloor() * maxKillXp(),
+        burst: TEAM_SIZE * topOfCurveXp(GAME_COPY.goldenSeedLevels),
     },
 } as const;
 
@@ -275,16 +373,18 @@ export const SAVE_PLAUSIBILITY_RATES = {
  * vitamin's +1 (a Life Seed's +5 HP, `BALANCE.lifeSeedMaxHp`) with no
  * ceiling. So this is the ceiling of the stat block itself: a boost alone
  * past the strongest stats in the game (`BALANCE.kecleonStats`: 255 in every
- * combat stat, 330 HP) is not one a player drank. A negative boost is flagged
- * too: nothing in the game lowers a stat for good.
+ * combat stat, 330 HP) is not one a player drank (owner, 2026-12-12). Speed:
+ * no item raises it for good and Kecleon's block has no speed figure, so it
+ * takes the combat stats' 255. A negative boost is flagged too: nothing in
+ * the game lowers a stat for good.
  */
 export const SAVE_PLAUSIBILITY_VITAMIN_CAP = {
-    atk: BALANCE_COPY.kecleonStats.combat,
-    def: BALANCE_COPY.kecleonStats.combat,
-    spAtk: BALANCE_COPY.kecleonStats.combat,
-    spDef: BALANCE_COPY.kecleonStats.combat,
-    speed: BALANCE_COPY.kecleonStats.combat,
-    maxHp: BALANCE_COPY.kecleonStats.maxHp,
+    atk: GAME_COPY.kecleonStats.combat,
+    def: GAME_COPY.kecleonStats.combat,
+    spAtk: GAME_COPY.kecleonStats.combat,
+    spDef: GAME_COPY.kecleonStats.combat,
+    speed: GAME_COPY.kecleonStats.combat,
+    maxHp: GAME_COPY.kecleonStats.maxHp,
 } as const;
 
 /**
@@ -447,7 +547,7 @@ function rateFlags(file: PmdSaveBlob, base: SavePlausibilityBase): SavePlausibil
     if (money > moneyLimit) {
         flags.push({
             code: 'money-rate', field: 'profile.money', base: was.money, file: money, limit: Math.floor(moneyLimit),
-            note: `Poké on hand grew faster than play could earn in ${describeHours(hours)}.`,
+            note: `Poké on hand grew faster than play could earn in ${describeHours(hours)}; loot sold to the counters explains it honestly.`,
         });
     }
     const bankLimit = was.bankMoney + rates.bank.burst + rates.bank.perHour * hours + Math.max(0, was.money - money);
