@@ -40,6 +40,13 @@ const moves = [
     'splintered_stormshards',
 ];
 const item = (n: number) => `item_with_a_long_identifier_${n}`;
+/**
+ * Move ranks (pmd-online doc 87 §5): every damaging move gen 9 has, 471 of
+ * them (`@pkmn/dex`, 2026-12-12), each at the cap. Their ids carry no
+ * separators and the longest is 15 characters, so every key here is that long.
+ */
+const DAMAGING_MOVES_GEN9 = 471;
+const moveRankId = (n: number) => `damaging${n.toString().padStart(7, '0')}`;
 
 function rosterEntry(n: number) {
     return {
@@ -179,6 +186,7 @@ function worstCaseBlob() {
                 ),
                 ...record(64, i => `setting.${i}`, 'x'.repeat(32)),
             },
+            moveRanks: record(DAMAGING_MOVES_GEN9, moveRankId, SAVE_LIMITS.moveRankPointsMax),
             updatedAt: stamp,
         },
         roster: Array.from({ length: REGISTER_CONFIG.rosterCap }, (_, i) => rosterEntry(i)),

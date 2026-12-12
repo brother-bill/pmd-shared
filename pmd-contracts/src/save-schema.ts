@@ -73,6 +73,8 @@ export const SAVE_LIMITS = {
     recordEntriesMax: 4096,
     /** A string setting's value. */
     settingValueMax: 4096,
+    /** A move's rank points: rank 5's threshold, the most a move can bank (doc 87 §3). */
+    moveRankPointsMax: 250,
     /** Bag stacks (the client's largest bag is 56 slots). */
     bagMax: 256,
     /** Kangaskhan storage rows, one per item id. */
@@ -208,6 +210,17 @@ export const PmdProfileSchema = z.object({
     settings: boundedRecord(
         z.union([z.string().max(SAVE_LIMITS.settingValueMax), z.number(), z.boolean()]),
     ).optional(),
+    /**
+     * Move ranks (pmd-online doc 87 §5): rank points per move id, the team's
+     * own and used by every Pokémon on it that knows the move; absent = no
+     * points. Only points are stored and the client computes the rank from
+     * its thresholds, so re-tuning them needs no migration. Capped at rank 5's
+     * threshold, `SAVE_LIMITS.moveRankPointsMax`, where the client stops
+     * counting (a threshold raised past it raises this too). Declared so a
+     * cloud round trip cannot strip it (`z.object` drops an undeclared key);
+     * optional, so this is not a schema-version bump.
+     */
+    moveRanks: boundedRecord(z.number().int().min(0).max(SAVE_LIMITS.moveRankPointsMax)).optional(),
     updatedAt: StampSchema,
 });
 
