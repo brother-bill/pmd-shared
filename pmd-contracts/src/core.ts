@@ -52,6 +52,24 @@ export {
 } from './save-slots';
 export type { SaveSlotId } from './save-slots';
 
+// What a dungeon run carries (#6247): the loadout on the run grant, and the
+// Rest and leave record kept per save slot.
+export {
+    RUN_LOADOUT_LIMITS,
+    RunItemRowSchema,
+    RunLoadoutSchema,
+    SuspendedRunStateSchema,
+    SuspendedRunRecordSchema,
+    ClearSuspendedRunResponseSchema,
+} from './run-loadout';
+export type {
+    RunItemRow,
+    RunLoadout,
+    SuspendedRunState,
+    SuspendedRunRecord,
+    ClearSuspendedRunResponse,
+} from './run-loadout';
+
 // The pmd-online-save file (#5526): pmd-online writes it, client-time's admin import reads it.
 export {
     PMD_SAVE_FILE_FORMAT,
