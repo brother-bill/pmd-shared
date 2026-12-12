@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { acquisitionDungeon } from './acquisition-catalog.generated';
+import { ACQUISITION_CATALOG } from './acquisition-catalog.generated';
 import { BOARD_REWARD_TUNING } from './board-rewards';
 import { isGiftItem, isGiftMove } from './gift-catalog.generated';
 import { giftLearnset } from './gift-learnsets.generated';
@@ -57,7 +57,7 @@ import { UNLOCK_LEDGER_CONFIG } from './unlock-ledger';
  * - `vitamin-over-cap`: a `statBoosts` value past `SAVE_PLAUSIBILITY_VITAMIN_CAP`.
  * - `move-not-learnable`, `unknown-move`: against the gift learnsets.
  * - `unknown-species`, `unknown-item`.
- * - `wild-not-obtainable`: a wild recruit no unlocked dungeon spawns.
+ * - `wild-not-obtainable`: a wild recruit no dungeon's pool spawns.
  * - `shiny-origin`, `legendary-origin`, `raid-not-scheduled`: a coat or a
  *   species its origin cannot produce.
  * - `saved-in-future`, `cleared-after-save`, `recruited-after-save`.
@@ -227,9 +227,13 @@ const GAME_COPY = {
 /**
  * How many times the game's documented pace (`documentedFloorsPerHour`) a
  * player may honestly play at. The game states a typical pace, not a fastest
- * one, so this multiple is the one number here that is not the game's.
+ * one, so this is the owner's (2026-12-12): a floor can clear in 30 seconds
+ * or less (spawn by the stairs, or find them in the next room), so 30 s a
+ * floor sustained is the honest ceiling, 120 floors an hour, 5× the
+ * documented pace; rounded loose to 6× (25 s a floor, 144 an hour), as the
+ * rate flags are only meant to catch absurd saves.
  */
-const PACE_MULTIPLE = 2;
+const PACE_MULTIPLE = 6;
 const FLOORS_PER_HOUR = GAME_COPY.documentedFloorsPerHour * PACE_MULTIPLE;
 
 /** The best notice the board can post: 5★ base × the top jitter × the deepest target floor's bonus. */
@@ -373,17 +377,17 @@ export const SAVE_PLAUSIBILITY_RATES = {
  * vitamin's +1 (a Life Seed's +5 HP, `BALANCE.lifeSeedMaxHp`) with no
  * ceiling. So this is the ceiling of the stat block itself: a boost alone
  * past the strongest stats in the game (`BALANCE.kecleonStats`: 255 in every
- * combat stat, 330 HP) is not one a player drank (owner, 2026-12-12). Speed:
- * no item raises it for good and Kecleon's block has no speed figure, so it
- * takes the combat stats' 255. A negative boost is flagged too: nothing in
- * the game lowers a stat for good.
+ * combat stat, 330 HP) is not one a player drank (owner, 2026-12-12). Speed
+ * is capped at 0: nothing in the game raises Speed permanently (owner,
+ * 2026-12-12; no `permanent-stat` item names it). A negative boost is
+ * flagged too: nothing in the game lowers a stat for good.
  */
 export const SAVE_PLAUSIBILITY_VITAMIN_CAP = {
     atk: GAME_COPY.kecleonStats.combat,
     def: GAME_COPY.kecleonStats.combat,
     spAtk: GAME_COPY.kecleonStats.combat,
     spDef: GAME_COPY.kecleonStats.combat,
-    speed: GAME_COPY.kecleonStats.combat,
+    speed: 0,
     maxHp: GAME_COPY.kecleonStats.maxHp,
 } as const;
 
@@ -619,7 +623,7 @@ function describeHours(hours: number): string {
 
 function rosterFlags(file: PmdSaveBlob): SavePlausibilityFlag[] {
     const flags: SavePlausibilityFlag[] = [];
-    const pools = wildPoolsOf(file);
+    const pools = wildPools();
     file.roster.forEach((entry, index) => {
         const at = `roster.${index}`;
         const who = `${entry.species} (${entry.id})`;
@@ -668,10 +672,10 @@ function rosterFlags(file: PmdSaveBlob): SavePlausibilityFlag[] {
             }
         });
 
-        if (entry.origin === 'wild' && pools && !wildObtainable(entry.species, pools)) {
+        if (entry.origin === 'wild' && !wildObtainable(entry.species, pools)) {
             flags.push({
                 code: 'wild-not-obtainable', field: `${at}.species`, base: null, file: entry.species,
-                note: `${who} is a wild recruit, and no dungeon this save has unlocked spawns its line.`,
+                note: `${who} is a wild recruit, and no dungeon spawns its line.`,
             });
         }
         if (entry.shiny === true && entry.origin && NO_SHINY_ORIGINS.has(entry.origin)) {
@@ -703,22 +707,23 @@ function levelForXp(xp: number): number {
     return level;
 }
 
+let wildPoolSpecies: ReadonlySet<string> | undefined;
+
 /**
- * Every species the save's unlocked dungeons spawn, or null when the save
- * does not say which dungeons are unlocked (a pre-web save, no
- * `unlockedIds`: the wild check is skipped rather than guessed). Cleared
- * dungeons count as unlocked.
+ * Every species any dungeon's wild pool spawns (`ACQUISITION_CATALOG`), built
+ * on first use. Every dungeon, not only the ones this save has unlocked: a
+ * party guest may recruit in a host's dungeon the guest has not unlocked
+ * (owner, 2026-12-12).
  */
-function wildPoolsOf(file: PmdSaveBlob): ReadonlySet<string> | null {
-    const unlocked = file.progress.unlockedIds;
-    if (!unlocked) return null;
-    const species = new Set<string>();
-    for (const id of new Set([...unlocked, ...file.progress.clearedIds])) {
-        const dungeon = acquisitionDungeon(id);
-        if (!dungeon) continue;
-        for (const entry of dungeon.pool) species.add(entry.species);
+function wildPools(): ReadonlySet<string> {
+    if (!wildPoolSpecies) {
+        const species = new Set<string>();
+        for (const dungeon of Object.values(ACQUISITION_CATALOG.dungeons)) {
+            for (const entry of dungeon.pool) species.add(entry.species);
+        }
+        wildPoolSpecies = species;
     }
-    return species;
+    return wildPoolSpecies;
 }
 
 /** A wild recruit's species, or anything it evolved from, is in one of the pools. */
