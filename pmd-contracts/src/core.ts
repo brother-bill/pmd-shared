@@ -1077,6 +1077,20 @@ export {
 } from './player-report';
 export type { PlayerReportReason, PlayerReportRequest } from './player-report';
 
+// A player-chosen display name in place of the pseudonym (owner, 2026-12-06).
+export {
+    BIDI_CONTROLS,
+    PLAYER_NAME_ERROR_CODES,
+    PLAYER_NAME_LIMITS,
+    PLAYER_NAME_PROBLEMS,
+    PlayerNameProblemSchema,
+    PlayerNameResponseSchema,
+    SetPlayerNameRequestSchema,
+    checkPlayerName,
+    normalizePlayerName,
+} from './player-name';
+export type { PlayerNameCheck, PlayerNameProblem, PlayerNameResponse, SetPlayerNameRequest } from './player-name';
+
 // The in-game bug report (#6342): a player's report, filed by api-time as a fleet ticket.
 export {
     BUG_REPORT_ERROR_CODES,
