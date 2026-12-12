@@ -113,7 +113,7 @@ async function runTests(): Promise<void> {
         }
     });
     await it('parses a shared SOS from an old server (no shared fields) and a new one (every field)', () => {
-        const sharedFields = ['rewardClaimed', 'rewardWon', 'rescuedAt', 'closesAt', 'rescuersOnTheWay'];
+        const sharedFields = ['rewardClaimed', 'rewardWon', 'rpWon', 'rescuedAt', 'closesAt', 'rescuersOnTheWay'];
         const old = RescueJobSchema.parse({ ...job, status: 'rescued', rewardItemId: 'oran_berry' });
         for (const field of sharedFields) assert.equal(Object.hasOwn(old, field), false, field);
         assert.deepEqual(RescueJobsListResponseSchema.parse({ jobs: [job] }), { jobs: [job] });
@@ -129,11 +129,14 @@ async function runTests(): Promise<void> {
             rewardClaimed: true, rewardWon: false, rescuedAt: '2026-10-14T13:00:00Z', closesAt: null,
         };
         assert.deepEqual(RescueJobSchema.parse(losingCompletion), losingCompletion);
+        // #6390: a completion past the pair caps earns no rescue points.
+        const pairCapped = { ...losingCompletion, rewardWon: true, rpWon: false };
+        assert.deepEqual(RescueJobSchema.parse(pairCapped), pairCapped);
         const boardRow = { ...job, rewardClaimed: false, rescuedAt: null, closesAt: '2026-10-15T12:00:00Z' };
         assert.deepEqual(RescueJobsListResponseSchema.parse({ jobs: [boardRow] }), { jobs: [boardRow] });
 
         for (const [field, bad] of [
-            ['rewardClaimed', null], ['rewardClaimed', 'true'], ['rewardWon', null], ['rewardWon', 1],
+            ['rewardClaimed', null], ['rewardClaimed', 'true'], ['rewardWon', null], ['rewardWon', 1], ['rpWon', null], ['rpWon', 'false'],
             ['rescuedAt', 42], ['closesAt', true], ['rescuersOnTheWay', -1], ['rescuersOnTheWay', 1.5],
             ['rescuersOnTheWay', null], ['rescuersOnTheWay', '2'],
         ] as const) {
