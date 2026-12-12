@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, it } from 'node:test';
+import {
+    DEFAULT_BOARD_DUNGEONS,
+    SEEDED_GENERATOR_PINS,
+    SEEDED_RUN_FLOORS,
+    SEEDED_SEGMENT_COUNT,
+    SEEDED_SEGMENT_FLOORS,
+    SEEDED_WEEKLY_SCHEDULE,
+    SPECIES_CATALOG,
+    TRADE_RULES,
+    addRaidWeeks,
+    gameDayKey,
+    gameWeekKey,
+    parseDayKey,
+    raidWeekMonday,
+    seededGeneratorVersionFor,
+    seededPresetForWeekKey,
+    seededRunFor,
+    seededSegmentAt,
+    seededWeekFor,
+} from '../src';
+import type { SeededRun, SeededWeek } from '../src';
+
+/**
+ * Seeded runs, phase 1 (pmd-online doc 87 §4.1 and §4.2, ticket SR-1).
+ *
+ * The goldens are the cross-side contract: the client and api-time must
+ * build the same run from the same key, so a change that moves any of them
+ * moves a run players were already told about. `UPDATE_GOLDENS=1` rewrites
+ * the file from today's generator; do that only for a change that is meant
+ * to play from the next game day (doc 87 §4.3).
+ */
+const GOLDEN_PATH = resolve(__dirname, '../../test/goldens/seeded-runs.json');
+/** Launch day, a New Year's Day, and the spring-forward Sunday (a 23-hour game day). */
+const GOLDEN_DAYS = ['2026-12-12', '2027-01-01', '2027-03-14'] as const;
+/** Launch week, and the 53rd week of 2026 (the year boundary). */
+const GOLDEN_WEEKS = ['2026-W50', '2026-W53'] as const;
+
+interface Goldens {
+    daily: Record<string, SeededRun>;
+    weekly: Record<string, SeededWeek>;
+}
+
+function build(): Goldens {
+    const goldens: Goldens = { daily: {}, weekly: {} };
+    for (const day of GOLDEN_DAYS) {
+        const run = seededRunFor(day);
+        assert.ok(run, day);
+        goldens.daily[day] = run;
+    }
+    for (const week of GOLDEN_WEEKS) {
+        const run = seededWeekFor(week);
+        assert.ok(run, week);
+        goldens.weekly[week] = run;
+    }
+    return goldens;
+}
+
+/** The run's segments as `dungeonId` per segment, for compact literals. */
+const order = (run: SeededRun) => run.segments.map(segment => segment.dungeonId);
+
+const indexOf = new Map(DEFAULT_BOARD_DUNGEONS.map(dungeon => [dungeon.id, dungeon.index]));
+
+void describe('seeded-gen goldens', () => {
+    void it('pins three days and two weeks (UPDATE_GOLDENS=1 rewrites them)', () => {
+        const runs = build();
+        if (process.env['UPDATE_GOLDENS'] === '1') {
+            writeFileSync(GOLDEN_PATH, `${JSON.stringify(runs, null, 4)}\n`);
+        }
+        const golden = JSON.parse(readFileSync(GOLDEN_PATH, 'utf8')) as Goldens;
+        assert.deepEqual(runs, golden);
+    });
+
+    void it('pins each seed as a literal too, so a golden rewritten in passing still shows', () => {
+        assert.deepEqual(
+            Object.fromEntries(GOLDEN_DAYS.map(day => [day, seededRunFor(day)?.seed])),
+            { '2026-12-12': 2397962979, '2027-01-01': 1087824844, '2027-03-14': 2191796172 },
+        );
+        assert.deepEqual(
+            Object.fromEntries(GOLDEN_WEEKS.map(week => [week, seededWeekFor(week)?.seed])),
+            { '2026-W50': 4118749608, '2026-W53': 4169082465 },
+        );
+        assert.deepEqual(
+            GOLDEN_WEEKS.map(week => seededWeekFor(week)?.preset.id),
+            ['guild-apprentices', 'rough-scales'],
+        );
+    });
+
+    void it('is the same run every call, from the key alone', () => {
+        for (const day of GOLDEN_DAYS) assert.deepEqual(seededRunFor(day), seededRunFor(day));
+        for (const week of GOLDEN_WEEKS) assert.deepEqual(seededWeekFor(week), seededWeekFor(week));
+        // The keys a client gets from the game day and week reach the same run.
+        const instant = new Date('2026-12-12T07:00:00.000Z'); // 02:00 New York, the day's first instant
+        assert.deepEqual(seededRunFor(gameDayKey(instant)), seededRunFor('2026-12-12'));
+        assert.deepEqual(seededWeekFor(gameWeekKey(instant)), seededWeekFor('2026-W50'));
+        // One millisecond earlier is still the day before.
+        assert.equal(seededRunFor(gameDayKey(new Date(instant.getTime() - 1)))?.key, '2026-12-11');
+    });
+
+    void it('reads no clock and no locale', () => {
+        const source = readFileSync(resolve(__dirname, '../../src/seeded-gen.ts'), 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/\/\/.*$/gm, '');
+        assert.doesNotMatch(source, /\bDate\b|\bIntl\b|toLocale|performance\.now|Math\.random/);
+    });
+});
+
+void describe('seededRunFor', () => {
+    void it('refuses a key that is not a real date', () => {
+        for (const key of ['', '2026-02-30', '2026-13-01', '2026-1-01', 'today', '2026-W50']) {
+            assert.equal(seededRunFor(key), null, key);
+        }
+    });
+
+    void it('is a daily run: 99 floors, contents rerolled, a uint32 seed', () => {
+        const run = seededRunFor('2026-12-12');
+        assert.ok(run);
+        assert.equal(run.mode, 'daily');
+        assert.equal(run.key, '2026-12-12');
+        assert.equal(run.floors, SEEDED_RUN_FLOORS);
+        assert.equal(run.contents, 'rerolled');
+        assert.equal(run.seed >>> 0, run.seed);
+    });
+
+    void it('gives every day its own seed and its own segments', () => {
+        const seeds = new Set<number>();
+        const orders = new Set<string>();
+        for (let i = 0; i < 60; i++) {
+            const day = new Date(Date.UTC(2026, 11, 12 + i)).toISOString().slice(0, 10);
+            const run = seededRunFor(day);
+            assert.ok(run, day);
+            seeds.add(run.seed);
+            orders.add(order(run).join(','));
+        }
+        assert.equal(seeds.size, 60);
+        assert.equal(orders.size, 60);
+    });
+});
+
+void describe('the segments (the Pit shape, order drawn)', () => {
+    const runs: SeededRun[] = [];
+    for (let i = 0; i < 120; i++) {
+        const day = new Date(Date.UTC(2026, 11, 12 + i)).toISOString().slice(0, 10);
+        const run = seededRunFor(day);
+        assert.ok(run);
+        runs.push(run);
+    }
+    for (const week of GOLDEN_WEEKS) {
+        const run = seededWeekFor(week);
+        assert.ok(run);
+        runs.push(run);
+    }
+
+    void it('cover floors 1 to 99 in 5-floor stretches, the last one short', () => {
+        assert.equal(SEEDED_SEGMENT_FLOORS, 5);
+        assert.equal(SEEDED_SEGMENT_COUNT, 20);
+        for (const run of runs) {
+            assert.equal(run.segments.length, SEEDED_SEGMENT_COUNT);
+            let next = 1;
+            for (const segment of run.segments) {
+                assert.equal(segment.fromFloor, next, run.key);
+                assert.ok(segment.toFloor >= segment.fromFloor);
+                assert.ok(segment.toFloor - segment.fromFloor < SEEDED_SEGMENT_FLOORS);
+                next = segment.toFloor + 1;
+            }
+            assert.equal(next - 1, SEEDED_RUN_FLOORS, run.key);
+            assert.deepEqual(run.segments.at(-1), { ...run.segments.at(-1)!, fromFloor: 96, toFloor: 99 });
+        }
+    });
+
+    void it('climb the registry: every segment from its own band, so none repeats', () => {
+        const n = DEFAULT_BOARD_DUNGEONS.length;
+        for (const run of runs) {
+            run.segments.forEach((segment, k) => {
+                const index = indexOf.get(segment.dungeonId);
+                assert.ok(index !== undefined, `${run.key}: ${segment.dungeonId} is a registry dungeon`);
+                // DEFAULT_BOARD_DUNGEONS is in index order from 1, so position = index - 1.
+                assert.ok(index - 1 >= Math.floor((k * n) / SEEDED_SEGMENT_COUNT), `${run.key} segment ${k}`);
+                assert.ok(index - 1 < Math.floor(((k + 1) * n) / SEEDED_SEGMENT_COUNT), `${run.key} segment ${k}`);
+            });
+            assert.equal(new Set(order(run)).size, SEEDED_SEGMENT_COUNT, run.key);
+        }
+    });
+
+    void it('reach every dungeon of a band over a season, not one favorite', () => {
+        const seen = new Set(runs.flatMap(order));
+        assert.equal(seen.size, DEFAULT_BOARD_DUNGEONS.length);
+    });
+
+    void it('name the dungeon of any floor (seededSegmentAt)', () => {
+        const run = seededRunFor('2026-12-12');
+        assert.ok(run);
+        assert.equal(seededSegmentAt(run, 1), run.segments[0].dungeonId);
+        assert.equal(seededSegmentAt(run, 5), run.segments[0].dungeonId);
+        assert.equal(seededSegmentAt(run, 6), run.segments[1].dungeonId);
+        assert.equal(seededSegmentAt(run, 99), run.segments[19].dungeonId);
+        for (const floor of [0, -1, 100, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(seededSegmentAt(run, floor), null, String(floor));
+    });
+});
+
+void describe('the generator pin (doc 87 §4.3)', () => {
+    void it('is a table of real days in order, versions only rising', () => {
+        assert.ok(SEEDED_GENERATOR_PINS.length >= 1);
+        SEEDED_GENERATOR_PINS.forEach((pin, i) => {
+            assert.ok(parseDayKey(pin.fromDay), pin.fromDay);
+            assert.ok(Number.isInteger(pin.version) && pin.version >= 1);
+            if (i > 0) {
+                assert.ok(pin.fromDay > SEEDED_GENERATOR_PINS[i - 1].fromDay, pin.fromDay);
+                assert.ok(pin.version > SEEDED_GENERATOR_PINS[i - 1].version, pin.fromDay);
+            }
+        });
+    });
+
+    void it('keeps its first row: seeded runs launched on generator 15', () => {
+        assert.deepEqual(SEEDED_GENERATOR_PINS[0], { fromDay: '2026-12-12', version: 15 });
+        assert.equal(seededGeneratorVersionFor('2026-12-12'), 15);
+        // A day before seeded runs existed takes the first pin.
+        assert.equal(seededGeneratorVersionFor('2026-01-01'), 15);
+        assert.equal(seededGeneratorVersionFor('2026-02-30'), null);
+    });
+
+    void it('is carried by every run, the weekly pinned to its Monday', () => {
+        for (const day of GOLDEN_DAYS) {
+            assert.equal(seededRunFor(day)?.generatorVersion, seededGeneratorVersionFor(day), day);
+        }
+        for (const week of GOLDEN_WEEKS) {
+            const monday = raidWeekMonday(week);
+            assert.ok(monday);
+            assert.equal(seededWeekFor(week)?.generatorVersion, seededGeneratorVersionFor(monday), week);
+        }
+    });
+});
+
+void describe('raidWeekMonday', () => {
+    void it('is the game day each ISO week opens on', () => {
+        assert.equal(raidWeekMonday('2026-W50'), '2026-12-07');
+        assert.equal(raidWeekMonday('2026-W01'), '2025-12-29');
+        assert.equal(raidWeekMonday('2026-W53'), '2026-12-28');
+        assert.equal(raidWeekMonday('2027-W01'), '2027-01-04');
+        assert.equal(raidWeekMonday('2025-W53'), null);
+        assert.equal(raidWeekMonday('2026-W54'), null);
+        assert.equal(raidWeekMonday('2026-12-07'), null);
+    });
+
+    void it('agrees with gameWeekKey on the Monday it names', () => {
+        for (let week = '2026-W40'; week <= '2027-W10'; ) {
+            const monday = raidWeekMonday(week);
+            assert.ok(monday, week);
+            assert.equal(new Date(`${monday}T00:00:00.000Z`).getUTCDay(), 1, week);
+            // Noon New York on that Monday is inside its game day.
+            assert.equal(gameWeekKey(new Date(`${monday}T17:00:00.000Z`)), week);
+            const next = addRaidWeeks(week, 1);
+            assert.ok(next);
+            week = next;
+        }
+    });
+});
+
+void describe('seededWeekFor and the weekly schedule (doc 87 Q5)', () => {
+    void it('refuses a malformed week or one its year lacks', () => {
+        for (const key of ['', '2026-W00', '2026-W54', '2025-W53', '2026-12-12', '2026W50']) {
+            assert.equal(seededWeekFor(key), null, key);
+            assert.equal(seededPresetForWeekKey(key), null, key);
+        }
+    });
+
+    void it('is a weekly run: contents pinned, the preset attached', () => {
+        const week = seededWeekFor('2026-W50');
+        assert.ok(week);
+        assert.equal(week.mode, 'weekly');
+        assert.equal(week.contents, 'pinned');
+        assert.equal(week.floors, SEEDED_RUN_FLOORS);
+        assert.equal(week.preset, seededPresetForWeekKey('2026-W50'));
+    });
+
+    void it('keeps its first eight rows in order (append only)', () => {
+        assert.deepEqual(SEEDED_WEEKLY_SCHEDULE.slice(0, 8).map(preset => preset.id), [
+            'kanto-starters',
+            'johto-starters',
+            'hoenn-starters',
+            'sinnoh-starters',
+            'guild-apprentices',
+            'fighting-spirit',
+            'after-dark',
+            'rough-scales',
+        ]);
+    });
+
+    void it('rotates one row a week and never repeats a preset two weeks running', () => {
+        const n = SEEDED_WEEKLY_SCHEDULE.length;
+        let week = '2026-W50';
+        const ids: string[] = [];
+        for (let i = 0; i < 3 * n; i++) {
+            const preset = seededPresetForWeekKey(week);
+            assert.ok(preset, week);
+            ids.push(preset.id);
+            const next = addRaidWeeks(week, 1);
+            assert.ok(next);
+            week = next;
+        }
+        for (let i = 1; i < ids.length; i++) assert.notEqual(ids[i], ids[i - 1], `week ${i}`);
+        assert.equal(new Set(ids).size, n);
+    });
+
+    void it('authors every row like a dojo bout, against the shared catalogs', () => {
+        const species = new Map(SPECIES_CATALOG.map(entry => [entry.name, entry]));
+        const ids = new Set<string>();
+        for (const preset of SEEDED_WEEKLY_SCHEDULE) {
+            assert.match(preset.id, /^[a-z]+(-[a-z]+)*$/, preset.id);
+            assert.ok(!ids.has(preset.id), `${preset.id} is unique`);
+            ids.add(preset.id);
+
+            assert.equal(preset.team.length, 3, `${preset.id}: leader and two partners`);
+            for (const member of preset.team) {
+                const where = `${preset.id}: ${member.species}`;
+                const entry = species.get(member.species);
+                assert.ok(entry, `${where} is in SPECIES_CATALOG`);
+                assert.equal(entry.dexNo, member.dexNo, where);
+                assert.equal(entry.battleOnly, false, where);
+                assert.ok(Number.isInteger(member.level) && member.level >= 1 && member.level <= 100, where);
+                assert.ok(member.moves.length >= 1 && member.moves.length <= 4, where);
+                assert.equal(new Set(member.moves).size, member.moves.length, `${where}: no move twice`);
+                if (member.heldItem !== null) {
+                    assert.ok(Object.hasOwn(TRADE_RULES, member.heldItem), `${where}: ${member.heldItem} is a registry item`);
+                    assert.equal(TRADE_RULES[member.heldItem].category, 'held', `${where} holds ${member.heldItem}`);
+                }
+            }
+
+            const bagIds = preset.bag.map(stack => stack.itemId);
+            assert.equal(new Set(bagIds).size, bagIds.length, `${preset.id}: one stack per item`);
+            for (const stack of preset.bag) {
+                assert.ok(Object.hasOwn(TRADE_RULES, stack.itemId), `${preset.id}: ${stack.itemId} is a registry item`);
+                assert.ok(Number.isInteger(stack.qty) && stack.qty >= 1, `${preset.id}: ${stack.itemId}`);
+            }
+            // A one-way descent: an Escape Orb would only end the attempt.
+            assert.ok(!bagIds.includes('escape_orb'), preset.id);
+        }
+    });
+});

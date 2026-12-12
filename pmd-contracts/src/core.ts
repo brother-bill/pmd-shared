@@ -420,8 +420,36 @@ export {
     RaidOverrideWeekSchema,
     addRaidWeeks,
     resolveRaidWeek,
+    raidWeekMonday,
 } from './raid-gen';
 export type { RaidWeek, RaidResponse, RaidOverrideWeek } from './raid-gen';
+
+// Seeded runs, phase 1 (pmd-online doc 87 §4.1 and §4.2): the Daily
+// Descent's and the Weekly Trial's seed, segments, generator pin and the
+// weekly preset table. Pure, keyed by the game day and week.
+export {
+    SEEDED_GENERATOR_PINS,
+    SEEDED_RUN_FLOORS,
+    SEEDED_SEGMENT_COUNT,
+    SEEDED_SEGMENT_FLOORS,
+    SEEDED_WEEKLY_SCHEDULE,
+    seededGeneratorVersionFor,
+    seededPresetForWeekKey,
+    seededRunFor,
+    seededSegmentAt,
+    seededWeekFor,
+} from './seeded-gen';
+export type {
+    SeededContents,
+    SeededGeneratorPin,
+    SeededKitItem,
+    SeededPresetMember,
+    SeededRun,
+    SeededRunMode,
+    SeededSegment,
+    SeededWeek,
+    SeededWeeklyPreset,
+} from './seeded-gen';
 
 export {
     ArrivedAsSchema,
