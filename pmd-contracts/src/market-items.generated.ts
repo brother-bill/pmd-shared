@@ -14,7 +14,7 @@
 // The derivation rule, stated once so a reader can check the output:
 //   refBuy        = ItemDef.buyPrice
 //   refSell       = ItemDef.sellPrice
-//   vaultEligible = !megaStone && !evolutionItem && id !== 'poke_money'
+//   vaultEligible = !megaStone && !evolutionItem && id !== 'poke_money' && refSell > 0 && !retired
 //   band          = refBuy < 100 ? common : < 500 ? uncommon : < 2000 ? rare : unique
 //
 // Crafting materials, tools and crafted-only furniture have no row at all
@@ -759,7 +759,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "tm_grass_knot": { id: "tm_grass_knot", category: "tm", refBuy: 1500, refSell: 450, vaultEligible: true, band: "rare" },
     "tm_gyro_ball": { id: "tm_gyro_ball", category: "tm", refBuy: 1500, refSell: 450, vaultEligible: true, band: "rare" },
     "tm_hail": { id: "tm_hail", category: "tm", refBuy: 1200, refSell: 350, vaultEligible: true, band: "rare" },
-    "tm_heat_wave": { id: "tm_heat_wave", category: "tm", refBuy: 1500, refSell: 450, vaultEligible: true, band: "rare" },
+    "tm_heat_wave": { id: "tm_heat_wave", category: "tm", refBuy: 1500, refSell: 450, vaultEligible: false, band: "rare" },
     "tm_hidden_power": { id: "tm_hidden_power", category: "tm", refBuy: 1500, refSell: 450, vaultEligible: true, band: "rare" },
     "tm_hone_claws": { id: "tm_hone_claws", category: "tm", refBuy: 1200, refSell: 350, vaultEligible: true, band: "rare" },
     "tm_hyper_beam": { id: "tm_hyper_beam", category: "tm", refBuy: 2500, refSell: 750, vaultEligible: true, band: "unique" },
