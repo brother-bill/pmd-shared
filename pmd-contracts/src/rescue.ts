@@ -76,6 +76,17 @@ export const RescueJobSchema = z.object({
      */
     rewardWon: z.boolean().optional(),
     /**
+     * Whether this completion earned the rescue points (#6390). False when
+     * the server withheld them: the poster and the rescuer, in either
+     * direction, already completed each other's SOSes up to the pair's cap
+     * for the day or the week. The completion still succeeded and the poster
+     * is rescued; the rescuer is paid no rank points, and the server mints
+     * no Post credit for it. Filled on the POST /pmd/rescues/:id/complete
+     * answer only (a replay answers the same). Absent means earned: an older
+     * server caps nothing.
+     */
+    rpWon: z.boolean().optional(),
+    /**
      * Shared SOS: when the first rescue happened; null or absent until then.
      * Filled on board rows, on the caller's rows in GET /pmd/rescues/mine and
      * on the POST /pmd/rescues/:id/complete answer; absent from older servers.
@@ -88,9 +99,13 @@ export const RescueJobSchema = z.object({
      */
     closesAt: z.string().nullable().optional(),
     /**
-     * Shared SOS: how many rescuers hold a live claim on it. Filled only on
-     * the poster's own row in GET /pmd/rescues/mine (`postedByMe: true`);
-     * omitted from all other responses and by older servers.
+     * Shared SOS: how many rescuers hold a live claim on it (taken, not
+     * lapsed, dropped or completed). A count only: never their names,
+     * pseudonyms or ids. Filled on every board row (GET /pmd/rescues), where
+     * it counts other rescuers (the board never lists an SOS the caller holds
+     * a live claim on or has rescued), and on the poster's own row in
+     * GET /pmd/rescues/mine (`postedByMe: true`). Absent from older servers,
+     * meaning 0.
      */
     rescuersOnTheWay: z.number().int().nonnegative().optional(),
     createdAt: z.string(),

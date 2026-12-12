@@ -52,6 +52,24 @@ export {
 } from './save-slots';
 export type { SaveSlotId } from './save-slots';
 
+// What a dungeon run carries (#6247): the loadout on the run grant, and the
+// Rest and leave record kept per save slot.
+export {
+    RUN_LOADOUT_LIMITS,
+    RunItemRowSchema,
+    RunLoadoutSchema,
+    SuspendedRunStateSchema,
+    SuspendedRunRecordSchema,
+    ClearSuspendedRunResponseSchema,
+} from './run-loadout';
+export type {
+    RunItemRow,
+    RunLoadout,
+    SuspendedRunState,
+    SuspendedRunRecord,
+    ClearSuspendedRunResponse,
+} from './run-loadout';
+
 // The pmd-online-save file (#5526): pmd-online writes it, client-time's admin import reads it.
 export {
     PMD_SAVE_FILE_FORMAT,
@@ -402,8 +420,36 @@ export {
     RaidOverrideWeekSchema,
     addRaidWeeks,
     resolveRaidWeek,
+    raidWeekMonday,
 } from './raid-gen';
 export type { RaidWeek, RaidResponse, RaidOverrideWeek } from './raid-gen';
+
+// Seeded runs, phase 1 (pmd-online doc 87 §4.1 and §4.2): the Daily
+// Descent's and the Weekly Trial's seed, segments, generator pin and the
+// weekly preset table. Pure, keyed by the game day and week.
+export {
+    SEEDED_GENERATOR_PINS,
+    SEEDED_RUN_FLOORS,
+    SEEDED_SEGMENT_COUNT,
+    SEEDED_SEGMENT_FLOORS,
+    SEEDED_WEEKLY_SCHEDULE,
+    seededGeneratorVersionFor,
+    seededPresetForWeekKey,
+    seededRunFor,
+    seededSegmentAt,
+    seededWeekFor,
+} from './seeded-gen';
+export type {
+    SeededContents,
+    SeededGeneratorPin,
+    SeededKitItem,
+    SeededPresetMember,
+    SeededRun,
+    SeededRunMode,
+    SeededSegment,
+    SeededWeek,
+    SeededWeeklyPreset,
+} from './seeded-gen';
 
 export {
     ArrivedAsSchema,
@@ -865,6 +911,8 @@ export {
     WORLD_PRESENCE_VALUE_SCHEMAS,
     WORLD_PROTOCOL_VERSION,
     WORLD_PUBLIC_ROOMS,
+    WORLD_RECENT_CHAT_MAX,
+    WORLD_RECENT_CHAT_MAX_AGE_MS,
     WORLD_REPORT_WINDOW_MS,
     WORLD_RESTART_NOTICE_MAX_MS,
     WORLD_SOCKET_MAX_PAYLOAD_BYTES,
@@ -899,6 +947,8 @@ export {
     WorldPeerIdSchema,
     WorldPeersFrameSchema,
     WorldPopulationSchema,
+    WorldRecentFrameSchema,
+    WorldRecentLineSchema,
     WorldRefuseFrameSchema,
     WorldRefuseReasonSchema,
     WorldRelayKindSchema,
@@ -937,6 +987,8 @@ export type {
     WorldPhase,
     WorldPopulation,
     WorldPresenceKey,
+    WorldRecentFrame,
+    WorldRecentLine,
     WorldRefuseReason,
     WorldRelayKind,
     WorldRoomKey,
@@ -1038,6 +1090,19 @@ export {
     normalizePlayerName,
 } from './player-name';
 export type { PlayerNameCheck, PlayerNameProblem, PlayerNameResponse, SetPlayerNameRequest } from './player-name';
+
+// The in-game bug report (#6342): a player's report, filed by api-time as a fleet ticket.
+export {
+    BUG_REPORT_ERROR_CODES,
+    BUG_REPORT_KINDS,
+    BUG_REPORT_LIMITS,
+    BugReportDiagnosticsSchema,
+    BugReportKindSchema,
+    BugReportRequestSchema,
+    BugReportResponseSchema,
+    scrubReportText,
+} from './bug-report';
+export type { BugReportDiagnostics, BugReportKind, BugReportRequest, BugReportResponse } from './bug-report';
 
 // PMD's public population: the anonymous presence heartbeat and install
 // writes, and `GET /pmd/population`'s counts (api-time's population module).

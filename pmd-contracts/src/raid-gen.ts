@@ -207,6 +207,19 @@ export function addRaidWeeks(weekKey: string, n: number): string | null {
 }
 
 /**
+ * The calendar date (`YYYY-MM-DD`) of the Monday that starts `weekKey`: the
+ * game day the game week opens on. Null when `weekKey` is malformed or names
+ * a week its year lacks (`2025-W53`), as `addRaidWeeks` refuses it.
+ */
+export function raidWeekMonday(weekKey: string): string | null {
+    const parsed = parseRaidWeekKey(weekKey);
+    if (!parsed) return null;
+    const monday = isoWeekOneMonday(parsed.year) + (parsed.week - 1) * 7 * MS_PER_DAY;
+    if (monday >= isoWeekOneMonday(parsed.year + 1)) return null;
+    return new Date(monday).toISOString().slice(0, 10);
+}
+
+/**
  * The raid for `weekKey`: its stored override when there is one, else the
  * rotation's (`raidForWeekKey`). Null when `weekKey` is malformed, override
  * or not.
