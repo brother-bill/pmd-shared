@@ -1,10 +1,11 @@
 /**
  * PMD save sync and the unlock audit ledger (api-time `PmdController`):
- * `GET`/`PUT /pmd/save`, `POST /pmd/save/reset`, `POST /pmd/save/export` and
- * `POST /pmd/unlocks`.
+ * `GET`/`PUT /pmd/save`, `POST /pmd/save/reset`, `POST /pmd/save/export`,
+ * `DELETE /pmd/save/suspended-run` and `POST /pmd/unlocks`.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
 import {
+    ClearSuspendedRunResponseSchema,
     ExportSaveRequestSchema,
     PmdSignedSaveFileSchema,
     PutSaveRequestSchema,
@@ -187,6 +188,32 @@ export const pmdExportSave = defineRoute({
     },
 });
 
+export const pmdClearSuspendedRun = defineRoute({
+    operationId: 'pmdClearSuspendedRun',
+    method: 'delete',
+    path: '/pmd/save/suspended-run',
+    tags: ['PmdSave'],
+    security: session,
+    summary: 'Forget the run a save slot suspended with Rest and leave',
+    description: doc`
+        The suspended run of \`slot\` (#6247), which a Rest and leave save
+        stored (\`PutSaveRequest.suspendedRun\`) and every \`SaveResponse\`
+        of the slot has served since, is deleted: the client calls this when
+        that run ends (cleared, failed or walked out of) or the player
+        abandons it. Idempotent: \`cleared\` is false when the slot held
+        none. Nothing else is touched, the save included.
+    `,
+    query: z.object({
+        slot: slot.optional().meta({ description: 'The save slot; absent is 1.' }),
+    }),
+    responses: {
+        200: { description: 'Whether a suspended run was there to clear', body: ClearSuspendedRunResponseSchema },
+        400: { description: '`slot` is not a save slot', body: PmdErrorResponse },
+        ...signedIn,
+        ...throttled('save-write'),
+    },
+});
+
 export const pmdRecordUnlocks = defineRoute({
     operationId: 'pmdRecordUnlocks',
     method: 'post',
@@ -211,4 +238,11 @@ export const pmdRecordUnlocks = defineRoute({
     },
 });
 
-export const pmdSaveRoutes = [pmdGetSave, pmdPutSave, pmdResetSaveSlot, pmdExportSave, pmdRecordUnlocks] as const;
+export const pmdSaveRoutes = [
+    pmdGetSave,
+    pmdPutSave,
+    pmdResetSaveSlot,
+    pmdExportSave,
+    pmdClearSuspendedRun,
+    pmdRecordUnlocks,
+] as const;

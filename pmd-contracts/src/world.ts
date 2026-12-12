@@ -862,6 +862,58 @@ export const WorldNoticeFrameSchema = z.object({
 export type WorldNoticeFrame = z.infer<typeof WorldNoticeFrameSchema>;
 
 /**
+ * How many of a room's latest chat lines the relay keeps for whoever comes
+ * in next (owner 2026-12-10, Discord sync, epic #84): enough to pick up the
+ * thread after a join or a dropped connection, not a history.
+ */
+export const WORLD_RECENT_CHAT_MAX = 20;
+
+/**
+ * A kept line older than this is not replayed: ten minutes, the same window
+ * a `report` can still match a line in (`WORLD_REPORT_WINDOW_MS`), so every
+ * replayed free-text line can be reported.
+ */
+export const WORLD_RECENT_CHAT_MAX_AGE_MS = WORLD_REPORT_WINDOW_MS;
+
+/**
+ * One replayed line: the `chat` payload `d` exactly as the room heard it
+ * (free text already through the relay's word filter), its sender's peer id
+ * and pseudonym (the sender may have left, so the roster may no longer name
+ * them), and how long ago the relay relayed it, in milliseconds. Relative,
+ * as `notice.ms` is: the player's clock is not the pod's.
+ */
+export const WorldRecentLineSchema = z.object({
+    from: WorldPeerIdSchema,
+    alias: z.string().min(1).max(64),
+    d: WorldPayloadSchema,
+    ago: z.number().int().nonnegative().max(WORLD_RECENT_CHAT_MAX_AGE_MS),
+});
+export type WorldRecentLine = z.infer<typeof WorldRecentLineSchema>;
+
+/**
+ * The room's recent chat, to a player entering it (a join, a resume after a
+ * dropped socket, a walk into another room), straight after that room's
+ * `peers` snapshot: at most `WORLD_RECENT_CHAT_MAX` lines, oldest first,
+ * none older than `WORLD_RECENT_CHAT_MAX_AGE_MS`. Only lines said to the
+ * whole room are kept: never a `to`-addressed message, an emote action or
+ * a targeted invite. Not sent when the room has nothing to replay.
+ *
+ * The client shows them as earlier lines (no bubble, no unread count), and
+ * a line it already holds (the sender's `seq` again, after a reconnect) is
+ * not shown twice.
+ *
+ * Memory only: a relay restart starts every room empty. A new `t`, so no
+ * version bump: a client older than this frame reads it as `null`
+ * (`parseWorldServerFrame`) and drops it.
+ */
+export const WorldRecentFrameSchema = z.object({
+    t: z.literal('recent'),
+    room: WorldRoomKeySchema,
+    lines: z.array(WorldRecentLineSchema).max(WORLD_RECENT_CHAT_MAX),
+});
+export type WorldRecentFrame = z.infer<typeof WorldRecentFrameSchema>;
+
+/**
  * Where the café is in its hand-over (#4189):
  *
  *  - `vacant` — no head chef, and nobody waiting;
@@ -947,6 +999,7 @@ export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldNoticeFrameSchema,
     WorldCafeServerFrameSchema,
     WorldCardServerFrameSchema,
+    WorldRecentFrameSchema,
 ]);
 export type WorldServerFrame = z.infer<typeof WorldServerFrameSchema>;
 
@@ -991,6 +1044,7 @@ export const WORLD_UNKNOWN_BYE_REASON = 'moved' satisfies WorldByeReason;
  *    entry. An unreadable id in `drop`/`leave` is skipped.
  *  - `tick.s`: an unreadable peer id or delta is skipped; the other peers'
  *    deltas apply.
+ *  - `recent.lines`: a line that does not parse is skipped; the rest show.
  *
  * Everything else is as strict as before: an unknown `t`, a `peers.room`
  * (the relay only ever answers the room the client asked for), `welcome`,
@@ -1023,6 +1077,11 @@ function lenientServerFrame(raw: unknown): unknown {
         case 'peers': {
             const { kept, gone } = splitEntries(raw['join'], WorldPeerEntrySchema);
             return { ...raw, join: kept, leave: withIds(raw['leave'], gone) };
+        }
+        case 'recent': {
+            const lines = raw['lines'];
+            if (!Array.isArray(lines)) return raw;
+            return { ...raw, lines: lines.filter(line => WorldRecentLineSchema.safeParse(line).success) };
         }
         case 'tick': {
             const s = raw['s'];

@@ -34,6 +34,7 @@ const NAMESPACES = {
     pmdPatchNotes: pmd.pmdPatchNotes,
     pmdPopulation: pmd.pmdPopulation,
     pmdRegister: pmd.pmdRegister,
+    pmdReports: pmd.pmdReports,
     pmdRescue: pmd.pmdRescue,
     pmdSave: pmd.pmdSave,
     pmdStory: pmd.pmdStory,
@@ -267,6 +268,31 @@ async function runTests(): Promise<void> {
             assert.match(pmdPutSave.description, /clampImpossibleSave/);
             assert.match(pmdPutSave.description, /adjusted\.clamps/);
             assert.match(pmdPutSave.responses[200].description, /adjusted/);
+        });
+    });
+
+    await describe('the bug report, POST /pmd/reports/bug', async () => {
+        const { pmdFileBugReport, pmdReportsRoutes } = pmd.pmdReports;
+        const { reportLimit, reportsClosed } = pmd.BUG_REPORT_ERROR_CODES;
+
+        await it('is a PMD route a guest may call, tagged PmdReports, answering the ticket id', () => {
+            assert.deepEqual(pmdReportsRoutes, [pmdFileBugReport]);
+            assert.ok(pmdRoutes.includes(pmdFileBugReport));
+            assert.equal(`${pmdFileBugReport.method} ${pmdFileBugReport.path}`, 'post /pmd/reports/bug');
+            assert.deepEqual(pmdFileBugReport.tags, ['PmdReports']);
+            assert.deepEqual(pmdFileBugReport.security, [{}, { cookieAuth: [] }]);
+            assert.equal(pmdFileBugReport.body, pmd.BugReportRequestSchema);
+            assert.equal(pmdFileBugReport.responses[201].body, pmd.BugReportResponseSchema);
+            assert.deepEqual(Object.keys(pmdFileBugReport.responses).sort(), ['201', '400', '429', '503']);
+        });
+
+        await it('names its refusals and the throttle, and states the limits', () => {
+            assert.ok(pmdFileBugReport.responses[429].description.includes(reportLimit));
+            assert.ok(pmdFileBugReport.responses[429].description.includes('bug-report'));
+            assert.ok(pmdFileBugReport.responses[503].description.includes(reportsClosed));
+            const { description } = pmdFileBugReport;
+            for (const limit of Object.values(pmd.BUG_REPORT_LIMITS)) assert.ok(description.includes(String(limit)), String(limit));
+            assert.match(description, /scrubReportText/);
         });
     });
 
