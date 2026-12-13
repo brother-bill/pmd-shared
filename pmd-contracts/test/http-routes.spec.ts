@@ -26,6 +26,7 @@ const NAMESPACES = {
     pmdDevTools: pmd.pmdDevTools,
     pmdFriends: pmd.pmdFriends,
     pmdGifts: pmd.pmdGifts,
+    pmdGuilds: pmd.pmdGuilds,
     pmdHome: pmd.pmdHome,
     pmdMarket: pmd.pmdMarket,
     pmdMinecraftRaid: pmd.pmdMinecraftRaid,
