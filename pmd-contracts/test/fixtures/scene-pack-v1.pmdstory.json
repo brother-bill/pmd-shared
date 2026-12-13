@@ -1,0 +1,555 @@
+{
+  "format": "pmd-online-scene-pack-file",
+  "version": 1,
+  "exportedAt": "2026-12-13T12:00:00.000Z",
+  "hash": "e85828809cc50f52416a3bb3838aca4e1cc9a7886d14439d9ce9d5e864bebcf7",
+  "pack": {
+    "format": "pmd-online-scene-pack",
+    "version": 1,
+    "id": "6f1c2b9e-3d4a-4c5b-9e8f-0a1b2c3d4e5f",
+    "title": {
+      "text": "The lantern at the crossroads"
+    },
+    "lang": "en",
+    "cast": [
+      {
+        "id": "keeper",
+        "species": "Ho-Oh",
+        "place": {
+          "at": "keeper"
+        },
+        "present": true
+      },
+      {
+        "id": "nib",
+        "species": "Pichu",
+        "name": {
+          "text": "Nib"
+        },
+        "shiny": true,
+        "place": {
+          "at": "keeper",
+          "step": {
+            "x": -2,
+            "y": 1
+          }
+        }
+      },
+      {
+        "id": "raikou",
+        "species": "Raikou",
+        "place": {
+          "at": "right"
+        }
+      },
+      {
+        "id": "buyer",
+        "species": "Gengar",
+        "place": {
+          "at": "back"
+        },
+        "silhouette": true
+      },
+      {
+        "id": "well",
+        "species": "Lanturn",
+        "offstage": true
+      }
+    ],
+    "premises": [
+      {
+        "id": "mt-blaze",
+        "prompt": {
+          "text": "In this telling, whose side did you take at Mt. Blaze?"
+        },
+        "options": [
+          {
+            "id": "zapdos",
+            "label": {
+              "text": "Zapdos"
+            }
+          },
+          {
+            "id": "moltres",
+            "label": {
+              "text": "Moltres"
+            }
+          }
+        ],
+        "default": "zapdos"
+      }
+    ],
+    "images": [
+      {
+        "id": "my-crossroads",
+        "hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+        "alt": {
+          "text": "A hand-drawn crossroads at dusk, one lantern lit."
+        },
+        "width": 640,
+        "height": 360
+      }
+    ],
+    "acts": [
+      {
+        "id": "one",
+        "title": {
+          "text": "Act one"
+        },
+        "scenes": [
+          {
+            "id": "arrival",
+            "title": {
+              "key": "story.act1.title"
+            },
+            "stage": {
+              "backdrop": "saltlight-dusk"
+            },
+            "light": "dusk",
+            "music": "rescue_team_dx/1-43-escape-through-the-snow",
+            "arrival": "calm",
+            "blocks": [
+              {
+                "kind": "line",
+                "who": "narrator",
+                "say": {
+                  "text": "The road splits three ways here."
+                }
+              },
+              {
+                "kind": "line",
+                "who": "hero",
+                "say": {
+                  "text": "{{team}} made it, {{partner}}!"
+                },
+                "emotion": "Happy"
+              },
+              {
+                "kind": "line",
+                "who": "partner",
+                "say": {
+                  "text": "…"
+                },
+                "thought": true
+              },
+              {
+                "kind": "line",
+                "who": "cast:keeper",
+                "say": {
+                  "text": "Bienvenue, {{player}}.",
+                  "lang": "fr"
+                },
+                "emotion": "Normal"
+              },
+              {
+                "kind": "line",
+                "who": {
+                  "voice": {
+                    "text": "A voice below"
+                  }
+                },
+                "say": {
+                  "text": "ここだよ",
+                  "lang": "ja"
+                },
+                "offstage": true
+              },
+              {
+                "kind": "direction",
+                "do": "enter",
+                "who": "nib"
+              },
+              {
+                "kind": "direction",
+                "do": "walk",
+                "who": "nib",
+                "to": {
+                  "at": "center",
+                  "step": {
+                    "x": 0,
+                    "y": 1
+                  }
+                }
+              },
+              {
+                "kind": "direction",
+                "do": "face",
+                "who": "nib",
+                "to": "hero"
+              },
+              {
+                "kind": "direction",
+                "do": "face",
+                "who": "hero",
+                "to": "up-left"
+              },
+              {
+                "kind": "direction",
+                "do": "emote",
+                "who": "nib",
+                "glyph": "!"
+              },
+              {
+                "kind": "direction",
+                "do": "anim",
+                "who": "nib",
+                "name": "Hop",
+                "fallback": "Nod"
+              },
+              {
+                "kind": "direction",
+                "do": "pan",
+                "who": "keeper"
+              },
+              {
+                "kind": "direction",
+                "do": "shake",
+                "strength": "light"
+              },
+              {
+                "kind": "direction",
+                "do": "flash",
+                "times": 2
+              },
+              {
+                "kind": "direction",
+                "do": "rings",
+                "look": "storm",
+                "on": "raikou"
+              },
+              {
+                "kind": "direction",
+                "do": "fire",
+                "state": "lit",
+                "at": {
+                  "at": "keeper",
+                  "step": {
+                    "x": 0,
+                    "y": 1
+                  }
+                }
+              },
+              {
+                "kind": "direction",
+                "do": "chains",
+                "who": "nib",
+                "from": "keeper",
+                "joint": "hands",
+                "state": "taut"
+              },
+              {
+                "kind": "direction",
+                "do": "chains",
+                "who": "all",
+                "state": "release",
+                "reach": false
+              },
+              {
+                "kind": "direction",
+                "do": "prop",
+                "prop": "stellarLamp",
+                "at": "hero",
+                "angle": -15
+              },
+              {
+                "kind": "direction",
+                "do": "prop",
+                "prop": "maskCornerstone",
+                "at": {
+                  "x": 160,
+                  "y": 120
+                }
+              },
+              {
+                "kind": "direction",
+                "do": "cameo",
+                "species": "Lugia",
+                "at": {
+                  "x": 236,
+                  "y": 84
+                },
+                "to": {
+                  "x": 214,
+                  "y": 80
+                },
+                "ms": 9000,
+                "scale": 0.8
+              },
+              {
+                "kind": "direction",
+                "do": "music",
+                "track": null
+              },
+              {
+                "kind": "direction",
+                "do": "sfx",
+                "sound": "EVT_Assembly_Bell"
+              },
+              {
+                "kind": "direction",
+                "do": "pause",
+                "ms": 1500
+              },
+              {
+                "kind": "direction",
+                "do": "prompt",
+                "say": {
+                  "text": "Show me."
+                },
+                "answer": {
+                  "text": "Go on"
+                }
+              },
+              {
+                "kind": "branch",
+                "when": {
+                  "premise": "mt-blaze",
+                  "is": "zapdos"
+                },
+                "then": [
+                  {
+                    "kind": "line",
+                    "who": "cast:keeper",
+                    "say": {
+                      "text": "You stood with the storm."
+                    }
+                  }
+                ],
+                "otherwise": [
+                  {
+                    "kind": "line",
+                    "who": "cast:keeper",
+                    "say": {
+                      "text": "You stood with the flame."
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "choice",
+                "id": "which-road",
+                "prompt": {
+                  "text": "Which road?"
+                },
+                "asker": "cast:nib",
+                "options": [
+                  {
+                    "id": "north",
+                    "label": {
+                      "text": "North"
+                    },
+                    "replies": [
+                      {
+                        "kind": "direction",
+                        "do": "set",
+                        "flag": "went-north"
+                      },
+                      {
+                        "kind": "goto",
+                        "act": "one",
+                        "scene": "memory"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "stay",
+                    "label": {
+                      "text": "Stay a while"
+                    },
+                    "replies": [
+                      {
+                        "kind": "line",
+                        "who": "cast:nib",
+                        "say": {
+                          "text": "Okay!"
+                        },
+                        "emotion": "Joyous"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "choice",
+                "id": "vow",
+                "prompt": {
+                  "text": "Will you remember?"
+                },
+                "local": true,
+                "skipWhen": {
+                  "all": [
+                    {
+                      "flag": "went-north"
+                    },
+                    {
+                      "not": {
+                        "choice": "which-road",
+                        "is": "stay"
+                      }
+                    }
+                  ]
+                },
+                "options": [
+                  {
+                    "id": "yes",
+                    "label": {
+                      "text": "Always"
+                    },
+                    "replies": []
+                  }
+                ]
+              },
+              {
+                "kind": "direction",
+                "do": "leave",
+                "who": "raikou"
+              },
+              {
+                "kind": "direction",
+                "do": "fire",
+                "state": "out"
+              }
+            ]
+          },
+          {
+            "id": "memory",
+            "title": {
+              "text": "A memory"
+            },
+            "stage": {
+              "image": "my-crossroads"
+            },
+            "wash": "graypatch",
+            "blocks": [
+              {
+                "kind": "direction",
+                "do": "black",
+                "on": true,
+                "memory": true
+              },
+              {
+                "kind": "direction",
+                "do": "silhouette",
+                "id": "you",
+                "shape": "hero",
+                "at": {
+                  "x": 178,
+                  "y": 112
+                },
+                "facing": "left",
+                "light": "lamp"
+              },
+              {
+                "kind": "direction",
+                "do": "shade",
+                "id": "you",
+                "hop": 2
+              },
+              {
+                "kind": "direction",
+                "do": "shade",
+                "id": "you",
+                "to": {
+                  "x": 150,
+                  "y": 110
+                },
+                "ms": 1200,
+                "out": true
+              },
+              {
+                "kind": "direction",
+                "do": "black",
+                "on": false
+              },
+              {
+                "kind": "direction",
+                "do": "black",
+                "on": true,
+                "painting": {
+                  "backdrop": "halfturn"
+                }
+              },
+              {
+                "kind": "direction",
+                "do": "black",
+                "on": true,
+                "painting": {
+                  "image": "my-crossroads"
+                }
+              },
+              {
+                "kind": "direction",
+                "do": "white",
+                "on": true
+              },
+              {
+                "kind": "direction",
+                "do": "white",
+                "on": false
+              },
+              {
+                "kind": "direction",
+                "do": "ascend",
+                "who": "hero"
+              },
+              {
+                "kind": "branch",
+                "when": {
+                  "seen": "arrival"
+                },
+                "then": [
+                  {
+                    "kind": "line",
+                    "who": "narrator",
+                    "say": {
+                      "text": "Y así terminó.",
+                      "lang": "es-419"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "branch",
+                "when": {
+                  "flag": "went-north"
+                },
+                "then": [
+                  {
+                    "kind": "end"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "two",
+        "title": {
+          "text": "Act two"
+        },
+        "scenes": [
+          {
+            "id": "blank",
+            "title": {
+              "text": "Nothing yet"
+            },
+            "stage": {
+              "blank": true
+            },
+            "light": "night",
+            "blocks": [
+              {
+                "kind": "end"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "start": {
+      "act": "one",
+      "scene": "arrival"
+    }
+  }
+}
