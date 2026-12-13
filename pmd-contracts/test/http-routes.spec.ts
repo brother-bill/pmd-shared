@@ -38,11 +38,24 @@ const NAMESPACES = {
     pmdReports: pmd.pmdReports,
     pmdRescue: pmd.pmdRescue,
     pmdSave: pmd.pmdSave,
+    pmdSeeds: pmd.pmdSeeds,
     pmdStory: pmd.pmdStory,
     pmdTransfer: pmd.pmdTransfer,
     pmdWares: pmd.pmdWares,
     pmdWiki: pmd.pmdWiki,
     pmdWorld: pmd.pmdWorld,
+};
+
+/**
+ * The refusals whose body is a keyed schema of their own rather than
+ * PmdErrorResponse, by operationId and status: the client branches on the
+ * body's `code` and reads its extra fields.
+ */
+const KEYED_REFUSALS: Readonly<Partial<Record<string, Readonly<Partial<Record<string, unknown>>>>>> = {
+    pmdGetLayoutSeed: {
+        410: pmd.LayoutSeedGeneratorRetiredResponseSchema,
+        503: pmd.LayoutSaltUnconfiguredResponseSchema,
+    },
 };
 
 const isRoute = (value: unknown): value is (typeof pmdRoutes)[number] =>
@@ -59,7 +72,7 @@ async function runTests(): Promise<void> {
             assert.equal(new Set(operationIds).size, operationIds.length, 'operationIds are unique');
         });
 
-        await it('each carry a description, a PMD tag and at least one 4xx, every refusal a PmdErrorResponse', () => {
+        await it('each carry a description, a PMD tag and at least one 4xx, every refusal a PmdErrorResponse or its keyed body', () => {
             for (const route of pmdRoutes) {
                 const name = route.operationId;
                 assert.ok(route.description !== undefined && route.description.trim().length > 0, `${name}: description`);
@@ -68,7 +81,8 @@ async function runTests(): Promise<void> {
                 const statuses = Object.keys(route.responses);
                 assert.ok(statuses.some(status => status.startsWith('4')), `${name}: no 4xx`);
                 for (const status of statuses.filter(status => /^[45]/.test(status))) {
-                    assert.equal(route.responses[status as keyof typeof route.responses]?.body, PmdErrorResponse, `${name} ${status}`);
+                    const expected = KEYED_REFUSALS[name]?.[status] ?? PmdErrorResponse;
+                    assert.equal(route.responses[status as keyof typeof route.responses]?.body, expected, `${name} ${status}`);
                 }
             }
         });
@@ -294,6 +308,39 @@ async function runTests(): Promise<void> {
             const { description } = pmdFileBugReport;
             for (const limit of Object.values(pmd.BUG_REPORT_LIMITS)) assert.ok(description.includes(String(limit)), String(limit));
             assert.match(description, /scrubReportText/);
+        });
+    });
+
+    await describe('the layout seed, GET /pmd/seeds/layout', async () => {
+        const { pmdGetLayoutSeed, pmdSeedsRoutes } = pmd.pmdSeeds;
+        const { generatorRetired, saltUnconfigured } = pmd.LAYOUT_SEED_ERRORS;
+
+        await it('is a public PMD route, tagged PmdSeeds, taking the layout-seed query and answering the layout seed', () => {
+            assert.deepEqual(pmdSeedsRoutes, [pmdGetLayoutSeed]);
+            assert.ok(pmdRoutes.includes(pmdGetLayoutSeed));
+            assert.equal(`${pmdGetLayoutSeed.method} ${pmdGetLayoutSeed.path}`, 'get /pmd/seeds/layout');
+            assert.deepEqual(pmdGetLayoutSeed.tags, ['PmdSeeds']);
+            assert.deepEqual(pmdGetLayoutSeed.security, []);
+            // The query schema's own fields, in an object that is not the component.
+            assert.notEqual(pmdGetLayoutSeed.query, pmd.LayoutSeedQuerySchema);
+            assert.deepEqual(Object.keys(pmdGetLayoutSeed.query.shape), Object.keys(pmd.LayoutSeedQuerySchema.shape));
+            for (const name of ['generator', 'seed'] as const) {
+                assert.equal(pmdGetLayoutSeed.query.shape[name], pmd.LayoutSeedQuerySchema.shape[name], name);
+            }
+            assert.deepEqual(pmdGetLayoutSeed.query.parse({ generator: '16', seed: '7' }), { generator: 16, seed: 7 });
+            assert.equal(pmdGetLayoutSeed.responses[200].body, pmd.LayoutSeedResponseSchema);
+            assert.deepEqual(Object.keys(pmdGetLayoutSeed.responses).sort(), ['200', '400', '410', '429', '503']);
+        });
+
+        await it('refuses with the keyed bodies at the statuses LAYOUT_SEED_ERROR_STATUS names, under the seed-layout throttle', () => {
+            const { responses } = pmdGetLayoutSeed;
+            assert.equal(responses[400].body, PmdErrorResponse);
+            assert.equal(responses[pmd.LAYOUT_SEED_ERROR_STATUS[generatorRetired]].body, pmd.LayoutSeedGeneratorRetiredResponseSchema);
+            assert.equal(responses[pmd.LAYOUT_SEED_ERROR_STATUS[saltUnconfigured]].body, pmd.LayoutSaltUnconfiguredResponseSchema);
+            assert.ok(responses[410].description.includes(generatorRetired));
+            assert.ok(responses[503].description.includes(saltUnconfigured));
+            assert.ok(responses[429].description.includes('seed-layout'));
+            for (const code of [generatorRetired, saltUnconfigured]) assert.ok(pmdGetLayoutSeed.description.includes(code), code);
         });
     });
 

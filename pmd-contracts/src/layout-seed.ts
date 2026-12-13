@@ -177,9 +177,13 @@ export function oldestLiveGeneratorVersion(dayKey: string): number | null {
  */
 export const LayoutSeedQuerySchema = z.object({
     /** The client's own `GENERATOR_VERSION`. */
-    generator: intParam(z.int().min(LAYOUT_SEED_MIN_GENERATOR).max(LAYOUT_SEED_MAX_GENERATOR)),
+    generator: intParam(z.int().min(LAYOUT_SEED_MIN_GENERATOR).max(LAYOUT_SEED_MAX_GENERATOR)).meta({
+        description: `The client's own generator version, ${LAYOUT_SEED_MIN_GENERATOR} to ${LAYOUT_SEED_MAX_GENERATOR}, in plain decimal.`,
+    }),
     /** The public seed, unsigned 32-bit. */
-    seed: intParam(z.int().min(0).max(LAYOUT_SEED_MAX)),
+    seed: intParam(z.int().min(0).max(LAYOUT_SEED_MAX)).meta({
+        description: `The public seed, 0 to ${LAYOUT_SEED_MAX}, in plain decimal.`,
+    }),
 });
 export type LayoutSeedQuery = z.infer<typeof LayoutSeedQuerySchema>;
 
