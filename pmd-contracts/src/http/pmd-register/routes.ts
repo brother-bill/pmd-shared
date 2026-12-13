@@ -230,7 +230,7 @@ export const pmdOpenAcquisitionRun = defineRoute({
     path: '/pmd/registry/acquisition/runs',
     tags: ['PmdRegister'],
     security: session,
-    summary: 'Open an acquisition run for a catalog dungeon',
+    summary: 'Open an acquisition run for a dungeon entry, with the bag it carries in',
     description: doc`
         Step 1 of wild-recruit acquisition (protocol v1): a run grant for one
         dungeon of the acquisition catalog, with the window
@@ -248,6 +248,15 @@ export const pmdOpenAcquisitionRun = defineRoute({
         (not exactly the server's catalog) or \`acquisition.dungeon-unknown\`;
         409 \`acquisition.run-day-cap\` past
         \`ACQUISITION_CONFIG.runGrantsPerDay\` run grants this game day.
+
+        The bag carried in (\`loadout\`) is stored on the run row for
+        \`ACQUISITION_CONFIG.retentionMs\` (14 days) past the window and
+        compared with the last accepted save of \`saveSlot\` (its bag plus
+        storage, within a tolerance) as a report-only signal: never a refusal.
+        An \`entryKind\` other than \`expedition\` (a Pit, raid, story or dojo
+        entry) opens a loadout-only run: any activity id, no catalog check,
+        no recruit slots, counted against
+        \`ACQUISITION_CONFIG.loadoutRunsPerDay\` instead.
     `,
     headers: idempotencyKeyHeader(),
     body: OpenAcquisitionRunRequestSchema,
@@ -294,7 +303,8 @@ export const pmdReserveAcquisitionSlot = defineRoute({
         (below the run's last slot floor), \`acquisition.pace\` (floor N
         sooner than \`(N − 1) × ACQUISITION_CONFIG.paceMsPerFloor\` after the
         run grant); 400 \`acquisition.species-not-in-pool\`; 409
-        \`acquisition.run-cap\` (\`slotsPerRun\`) and \`acquisition.day-cap\`
+        \`acquisition.run-cap\` (\`slotsPerRun\`, or any slot on a
+        loadout-only run, whose cap is 0) and \`acquisition.day-cap\`
         (\`slotsPerDay\`).
     `,
     params: z.object({

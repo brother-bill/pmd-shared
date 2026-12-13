@@ -1308,11 +1308,13 @@ export type {
 export {
     ACQUISITION_PROTOCOL_VERSION,
     ACQUISITION_SOURCES,
+    RUN_ENTRY_KINDS,
     ACQUISITION_CONFIG,
     ACQUISITION_LIMITS,
     ACQUISITION_ERRORS,
     ACQUISITION_ERROR_CODES,
     AcquisitionSourceSchema,
+    RunEntryKindSchema,
     AcquisitionRunKeySchema,
     AcquisitionSlotKeySchema,
     AcquisitionKeySchema,
@@ -1328,6 +1330,7 @@ export {
 } from './acquisition';
 export type {
     AcquisitionErrorCode,
+    RunEntryKind,
     OpenAcquisitionRunRequest,
     AcquisitionRunGrant,
     ReserveAcquisitionSlotRequest,

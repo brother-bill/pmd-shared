@@ -59,6 +59,7 @@ void describe('acquisition protocol constants', () => {
             slotsPerDay: 8,
             rareCoatsPerDay: 1,
             runGrantsPerDay: 60,
+            loadoutRunsPerDay: 60,
             paceMsPerFloor: 15_000,
             runWindowMs: 12 * 60 * 60 * 1_000,
             redeemWindowMs: 48 * 60 * 60 * 1_000,

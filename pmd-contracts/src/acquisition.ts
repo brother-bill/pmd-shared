@@ -45,6 +45,18 @@ export const ACQUISITION_PROTOCOL_VERSION = 1 as const;
 export const ACQUISITION_SOURCES = ['wild'] as const;
 export const AcquisitionSourceSchema = z.enum(ACQUISITION_SOURCES);
 
+/**
+ * Which way into a dungeon a run grant is for
+ * (`OpenAcquisitionRunRequest.entryKind`, job 9023). Only an `'expedition'`
+ * takes wild recruits (doc 28 §3.1.9 step 1); the other kinds ask for a run
+ * grant only to carry their loadout to the server, so a bag lost with the
+ * run can be restored and checked like an expedition's. pmd-online's
+ * `CapRunKind` minus the tutorial, whose bag is not the save's.
+ */
+export const RUN_ENTRY_KINDS = ['expedition', 'story', 'pit', 'raid', 'dojo'] as const;
+export const RunEntryKindSchema = z.enum(RUN_ENTRY_KINDS);
+export type RunEntryKind = z.infer<typeof RunEntryKindSchema>;
+
 const HOUR_MS = 60 * 60 * 1_000;
 
 /**
@@ -65,6 +77,12 @@ export const ACQUISITION_CONFIG = {
     rareCoatsPerDay: 1,
     /** Run grants per game day: bounds stored rows, not gameplay (C12). */
     runGrantsPerDay: 60,
+    /**
+     * Loadout-only run grants (an `entryKind` other than `'expedition'`) per
+     * game day, counted apart from `runGrantsPerDay` so a day of Pit or story
+     * runs never spends the player's expeditions. Bounds stored rows too.
+     */
+    loadoutRunsPerDay: 60,
     /** Floor N is reachable no sooner than `(N − 1) × paceMsPerFloor` after the run grant. */
     paceMsPerFloor: 15_000,
     /** Slots are granted only this long after the run grant's receipt. */
@@ -159,12 +177,31 @@ const FloorSchema = z.number().int().min(1).max(ACQUISITION_LIMITS.maxFloor);
 /**
  * `POST /pmd/registry/acquisition/runs`.
  *
- * `loadout` and `saveSlot` (#6247) are optional, so a client from before them
- * keeps working and the protocol version stays 1. Neither is part of the
- * idempotency hash: a retry is the same entry whatever bag it reports, and the
- * run keeps the loadout its first request stored. Neither can refuse the run
- * grant either: the loadout is compared with the last save of `saveSlot`
- * as a report-only signal, after the grant is written.
+ * `loadout` and `saveSlot` (#6247) and `entryKind` (job 9023) are optional, so
+ * a client from before them keeps working and the protocol version stays 1.
+ * None is part of the idempotency hash: a retry is the same entry whatever bag
+ * or kind it reports, and the run keeps what its first request stored. The
+ * loadout cannot refuse the run grant: the server keeps it on the run row for
+ * `ACQUISITION_CONFIG.retentionMs` (14 days) past the window and compares it
+ * with the last save of `saveSlot` as a report-only signal, after the grant
+ * is written (`RunLoadoutSchema` has both rules).
+ *
+ * `entryKind` absent is `'expedition'`, the only kind a client sent before
+ * it. Any other kind is a LOADOUT-ONLY run, which a Pit, raid, story or dojo
+ * entry opens to carry its bag:
+ *
+ * - its `dungeonId` is the activity's id (the Pit's, a raid's, a story
+ *   descent's dungeon) and need not be in the catalog, and its
+ *   `catalogVersion` is not checked: neither can cost the bag its record.
+ *   `acquisition.dungeon-unknown` and `acquisition.catalog-mismatch` are
+ *   expedition refusals only;
+ * - it counts against `ACQUISITION_CONFIG.loadoutRunsPerDay`, not
+ *   `runGrantsPerDay`, and past it is refused `acquisition.run-day-cap`;
+ * - it opens no recruit slots: its slot cap is 0, so a reserve on it is
+ *   refused `acquisition.run-cap`, and it never counts against `slotsPerDay`;
+ * - its grant's `floors` is the catalog depth when the dungeon is in the
+ *   catalog and `ACQUISITION_LIMITS.maxFloor` otherwise, as no floor of it is
+ *   a recruit floor.
  */
 export const OpenAcquisitionRunRequestSchema = z.object({
     protocolVersion: RequestProtocolVersionSchema,
@@ -176,6 +213,8 @@ export const OpenAcquisitionRunRequestSchema = z.object({
     loadout: RunLoadoutSchema.optional(),
     /** The save slot the run was entered from (`save-slots.ts`); absent is 1. */
     saveSlot: SaveSlotIdSchema.optional(),
+    /** Which way in (`RUN_ENTRY_KINDS`); absent is `'expedition'`. */
+    entryKind: RunEntryKindSchema.optional(),
 });
 export type OpenAcquisitionRunRequest = z.infer<typeof OpenAcquisitionRunRequestSchema>;
 

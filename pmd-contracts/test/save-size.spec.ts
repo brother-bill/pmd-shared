@@ -157,6 +157,55 @@ function fullTownRecords() {
     ];
 }
 
+/**
+ * The device's parked runs (`suspendedRuns`, job 9023): pmd-online keeps one
+ * per activity, so the worst honest case is one each of an expedition, the
+ * Pit, a raid and a story descent, each on a deep floor with a full 56-slot
+ * bag, a full party and a floor's worth of looted tiles. The shape is
+ * pmd-online's `PmdRunState`, opaque to the schema.
+ */
+function fullSuspendedRuns() {
+    const member = (n: number) => ({
+        rosterId: uuid(n),
+        hp: 999,
+        maxHp: 999,
+        level: 100,
+        xp: 9_999_999,
+        moves,
+        pp: [40, 40, 40, 40],
+        heldItem: 'choice_specs_of_the_wise',
+        statusEffects: ['burned', 'confused'],
+    });
+    const run = (dungeonId: string, extra: Record<string, unknown>) => ({
+        id: dungeonId,
+        dungeonId,
+        runSeed: 4_294_967_295,
+        floorNumber: 99,
+        belly: 199.5,
+        inventory: Array.from({ length: 56 }, (_, i) => ({ itemKey: item(i), count: 99, sticky: true })),
+        party: Array.from({ length: 4 }, (_, i) => member(i)),
+        turnCount: 99_999,
+        turnsOnFloor: 9_999,
+        shopHostile: false,
+        shopTheftValue: 99_999,
+        status: 'active',
+        lootedTiles: Array.from({ length: 96 }, (_, i) => `${100 + i},${200 + i}`),
+        trapUses: record(16, i => `${i},${i}`, 3),
+        money: 9_999_999,
+        restedBellyBonus: 50,
+        maxBellyRaise: 1000,
+        cafeMeal: { dish: 'd'.repeat(32), floorsLeft: 100 },
+        updatedAt: stamp,
+        ...extra,
+    });
+    return [
+        run('dungeon_with_a_long_id_0', {}),
+        run('the-pit', { mode: 'pit', pitParty: Array.from({ length: 4 }, (_, i) => member(10 + i)) }),
+        run('raid_with_a_long_id_0', { raidWeekKey: '2026-W50' }),
+        run('dungeon_with_a_long_id_1', { mode: 'story', storyDescentBeat: 'spine.act9.a-long-beat-name' }),
+    ];
+}
+
 /** The largest honest save one PUT carries. */
 function worstCaseBlob() {
     const dungeonIds = Array.from({ length: 128 }, (_, i) => `dungeon_with_a_long_id_${i}`);
@@ -224,6 +273,7 @@ function worstCaseBlob() {
         })),
         home: fullHome(),
         townRecords: fullTownRecords(),
+        suspendedRuns: fullSuspendedRuns(),
         savedAt: stamp,
         schemaVersion: SAVE_SCHEMA_VERSION,
         slot: 2,
@@ -262,6 +312,29 @@ void describe('save size (audit LIB-33)', () => {
         assert.ok(serializedSaveBytes(fullTownRecords()) * 2 <= SAVE_LIMITS.townRecordsBytes);
     });
 
+    void it('fits the parked runs under their cap many times over, and a full cap under the body ceiling', () => {
+        const runs = serializedSaveBytes(fullSuspendedRuns());
+        // One parked run is about 6 KB: the cap holds dozens.
+        assert.ok(runs * 8 <= SAVE_LIMITS.suspendedRunsBytes, `${runs} bytes`);
+        // Even a save whose parked runs fill the cap is a body api-time accepts.
+        const blob = worstCaseBlob();
+        const atCap = serializedSaveBytes(blob) - runs + SAVE_LIMITS.suspendedRunsBytes;
+        assert.ok(atCap <= SAVE_LIMITS.maxBodyBytes, `${atCap} bytes`);
+    });
+
+    void it('carries the parked runs as an optional, opaque top-level field', () => {
+        const blob = worstCaseBlob();
+        // Opaque: kept exactly as sent, unknown keys and all.
+        const runs = [{ ...fullSuspendedRuns()[0], fieldFromALaterClient: { x: 1 } }];
+        assert.deepEqual(PmdSaveBlobSchema.parse({ ...blob, suspendedRuns: runs }).suspendedRuns, runs);
+        // Absent is a save from before the field, or with none parked.
+        const { suspendedRuns: _runs, ...older } = blob;
+        const parsed = PmdSaveBlobSchema.parse(older);
+        assert.equal('suspendedRuns' in parsed, false);
+        // A PUT carries it like the rest of the save.
+        assert.equal(PutSaveRequestSchema.safeParse({ ...blob, basedOnRevision: 3 }).success, true);
+    });
+
     void it('stores two slots in at most two bodies: a parked slot is capped at the ceiling', () => {
         const blob = worstCaseBlob();
         const parked = { ...blob, slot: 1 };
@@ -289,6 +362,13 @@ void describe('save size (audit LIB-33)', () => {
         assert.equal(
             PmdSaveBlobSchema.safeParse({ ...blob, townRecords: pad(SAVE_LIMITS.townRecordsBytes) })
                 .success,
+            false,
+        );
+        assert.equal(
+            PmdSaveBlobSchema.safeParse({
+                ...blob,
+                suspendedRuns: pad(SAVE_LIMITS.suspendedRunsBytes),
+            }).success,
             false,
         );
         const mission = {

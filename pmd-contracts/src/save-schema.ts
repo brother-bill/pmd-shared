@@ -92,6 +92,13 @@ export const SAVE_LIMITS = {
     homeBytes: 512 * 1024,
     /** The opaque `townRecords` docs, serialized. */
     townRecordsBytes: 256 * 1024,
+    /**
+     * The opaque `suspendedRuns` (the device's parked runs), serialized. One
+     * parked run with a full bag, its party and its floor's looted tiles is
+     * about 6 KB, and a device holds one per activity, so this is room for
+     * forty: far past an honest player, and still a fixed share of the body.
+     */
+    suspendedRunsBytes: 256 * 1024,
 } as const;
 
 /**
@@ -473,6 +480,41 @@ export const PmdSaveBlobSchema = z.object({
         .refine(
             fitsIn(SAVE_LIMITS.townRecordsBytes),
             overLimit(`townRecords over ${SAVE_LIMITS.townRecordsBytes} bytes`),
+        )
+        .optional(),
+    /**
+     * The device's parked runs (Discord report 2026-12-09, user 696; owner
+     * direction for job 9023): pmd-online's `pmdRunState` rows that are
+     * plainly suspended (status `'active'`: the floor, belly, run bag and run
+     * money a resume needs), so a run parked on one device travels with the
+     * save instead of living on that device alone. Opaque and size-capped for
+     * the same reasons as `home`: the client owns the shape, and a new run
+     * field must not wait for an api-time deploy.
+     *
+     * - A TOP-LEVEL field on purpose. pmd-online validates its local database
+     *   in production and its town-records schema refuses unknown fields, so
+     *   runs carried inside `townRecords` would fail an older client's import.
+     *   `z.object` strips an unknown top-level key, so an older client (or an
+     *   older api-time) drops this field and keeps the rest of the save.
+     * - Never a run frozen awaiting rescue, and never the tutorial's recovery
+     *   row: those settle through the profile and storage, and a second copy
+     *   could settle twice (pmd-online `isKeepableSuspendedRun`).
+     * - The server never reads it. It is not the Rest and leave record
+     *   (`PutSaveRequest.suspendedRun`), which is request metadata the server
+     *   keeps per slot for support; this is part of the save, and a restore
+     *   of the save brings its runs back with it.
+     * - Over `SAVE_LIMITS.suspendedRunsBytes` the whole PUT is refused, so the
+     *   client sends what fits, leaving its oldest runs out, rather than lose
+     *   the save to its parked runs.
+     *
+     * Absent means none were sent (an older client, or none parked); it is
+     * part of the save's hash (`saveBlobHash`) like every other field.
+     */
+    suspendedRuns: z
+        .unknown()
+        .refine(
+            fitsIn(SAVE_LIMITS.suspendedRunsBytes),
+            overLimit(`suspendedRuns over ${SAVE_LIMITS.suspendedRunsBytes} bytes`),
         )
         .optional(),
     savedAt: StampSchema,
