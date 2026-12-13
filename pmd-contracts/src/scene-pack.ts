@@ -642,12 +642,13 @@ export function scenePackBytes(pack: unknown): number {
 // ── migration ──────────────────────────────────────────────────────────────
 
 /**
- * The steps from each version to the next: entry `i` takes a pack of
- * version `i + 1` to `i + 2`. Pure, data in and data out, each with a
- * committed fixture of the version before it read by today's reader (doc 90
- * §7 step 3). Version 1 is the first, so there are none yet.
+ * The steps from each version to the next, keyed by the version a step
+ * reads: `[1]` takes a version 1 pack to version 2. Pure, data in and data
+ * out, each with a committed fixture of the version before it read by
+ * today's reader (doc 90 §7 step 3). Version 1 is the first, so there are
+ * none yet. Partial, so a missing step types as undefined.
  */
-const SCENE_PACK_MIGRATIONS: readonly ((pack: Record<string, unknown>) => Record<string, unknown>)[] = [];
+const SCENE_PACK_MIGRATIONS: Readonly<Partial<Record<number, (pack: Record<string, unknown>) => Record<string, unknown>>>> = {};
 
 /** A pack moved up to `SCENE_PACK_VERSION`, still unchecked, or why it cannot be. */
 export type ScenePackMigration =
@@ -675,7 +676,7 @@ export function migrateScenePack(value: unknown): ScenePackMigration {
     }
     let pack = value;
     for (let from = version; from < SCENE_PACK_VERSION; from++) {
-        const step = SCENE_PACK_MIGRATIONS[from - 1];
+        const step = SCENE_PACK_MIGRATIONS[from];
         if (!step) return { ok: false, reason: 'invalid', issue: `version: no step moves a version ${from} pack forward` };
         pack = { ...step(pack), version: from + 1 };
     }

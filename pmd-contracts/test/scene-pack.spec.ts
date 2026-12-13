@@ -64,7 +64,6 @@ async function read(value: unknown): Promise<ScenePackRead> {
 async function refused(value: unknown, reason: string, ...patterns: RegExp[]): Promise<string[]> {
     const result = await read(value);
     assert.equal(result.ok, false, `expected a refusal, read ${JSON.stringify(result).slice(0, 200)}`);
-    if (result.ok) return [];
     assert.equal(result.reason, reason, result.issues.join('\n'));
     for (const pattern of patterns) {
         assert.ok(result.issues.some(issue => pattern.test(issue)), `no issue matches ${pattern}:\n${result.issues.join('\n')}`);
@@ -323,10 +322,8 @@ void describe('scene pack: limits', () => {
         assert.ok(scenePackBytes(big) > SCENE_PACK_LIMITS.packBytes);
         const checked = checkScenePack(big);
         assert.equal(checked.ok, false);
-        if (!checked.ok) {
-            assert.equal(checked.reason, 'tooLarge');
-            assert.match(checked.issues[0]!, /bytes of canonical JSON, over the 262144-byte limit/);
-        }
+        assert.equal(checked.reason, 'tooLarge');
+        assert.match(checked.issues[0]!, /bytes of canonical JSON, over the 262144-byte limit/);
     });
 
     void it('refuses JSON nested past SCENE_PACK_LIMITS.jsonDepth without overflowing the stack', async () => {
@@ -336,7 +333,7 @@ void describe('scene pack: limits', () => {
         for (let i = 0; i < depth; i++) deep = { kind: 'branch', when: { flag: 'f' }, then: [deep] };
         const checked = checkScenePack(pack([deep]));
         assert.equal(checked.ok, false);
-        if (!checked.ok) assert.match(checked.issues[0]!, /nested more than 64/);
+        assert.match(checked.issues[0]!, /nested more than 64/);
     });
 });
 
