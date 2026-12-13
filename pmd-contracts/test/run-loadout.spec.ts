@@ -6,8 +6,11 @@ import {
     ClearSuspendedRunResponseSchema,
     OpenAcquisitionRunRequestSchema,
     PutSaveRequestSchema,
+    RUN_ENTRY_KINDS,
     RUN_LOADOUT_LIMITS,
+    RunEntryKindSchema,
     RunLoadoutSchema,
+    SAVE_LIMITS,
     SaveResponseSchema,
     SuspendedRunRecordSchema,
     SuspendedRunStateSchema,
@@ -39,6 +42,25 @@ void describe('run loadout (#6247)', () => {
         assert.deepEqual(OpenAcquisitionRunRequestSchema.parse(withBag), withBag);
         assert.deepEqual(OpenAcquisitionRunRequestSchema.parse({ ...runRequest, loadout: [] }).loadout, []);
         assert.equal(OpenAcquisitionRunRequestSchema.safeParse({ ...runRequest, saveSlot: 3 }).success, false);
+    });
+
+    void it('says which way in it was, so a Pit, raid, story or dojo entry carries its bag too (job 9023)', () => {
+        assert.deepEqual(RUN_ENTRY_KINDS, ['expedition', 'story', 'pit', 'raid', 'dojo']);
+        for (const entryKind of RUN_ENTRY_KINDS) {
+            const request = { ...runRequest, dungeonId: 'the-pit', loadout: bag, entryKind };
+            assert.deepEqual(OpenAcquisitionRunRequestSchema.parse(request), request);
+        }
+        // Absent is an expedition: every client before the field sent only those.
+        assert.equal(OpenAcquisitionRunRequestSchema.parse(runRequest).entryKind, undefined);
+        // The tutorial's bag is not the save's, so it has no kind here.
+        for (const entryKind of ['tutorial', 'Expedition', '', 1, null]) {
+            assert.equal(RunEntryKindSchema.safeParse(entryKind).success, false, String(entryKind));
+            assert.equal(OpenAcquisitionRunRequestSchema.safeParse({ ...runRequest, entryKind }).success, false);
+        }
+    });
+
+    void it('caps a loadout at the saved bag\'s own row cap', () => {
+        assert.equal(RUN_LOADOUT_LIMITS.rows, SAVE_LIMITS.bagMax);
     });
 
     void it('is one row per slot: positive copies, a bounded id, a bounded row count', () => {

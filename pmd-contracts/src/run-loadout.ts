@@ -23,12 +23,15 @@ import { SaveSlotIdSchema } from './save-slots';
 /** Wire bounds for the shapes below. */
 export const RUN_LOADOUT_LIMITS = {
     /**
-     * Rows in one loadout or loot list: one per bag slot, and the client's
-     * largest bag is 56 slots (Guildmaster rank). Twice that, so a client that
-     * sends a few rows more than its bag holds is still heard; the server
-     * reads the overflow as a signal, not a parse failure.
+     * Rows in one loadout or loot list: one per bag slot. The saved bag's own
+     * cap (`SAVE_LIMITS.bagMax`, which `run-loadout.spec.ts` holds equal; not
+     * imported, as the save schema imports this file), so any bag a save may
+     * hold can be reported as a loadout. The client's largest bag is 56 slots
+     * (Guildmaster rank), and a client that sends more rows than its bag holds
+     * is still heard: the server reads the overflow as a signal, not a parse
+     * failure.
      */
-    rows: 128,
+    rows: 256,
     /** Item ids (`SAVE_LIMITS.nameMax`). */
     itemIdChars: 64,
     /**
@@ -67,6 +70,19 @@ export type RunItemRow = z.infer<typeof RunItemRowSchema>;
  * The bag a run carries in at its entry, one row per slot, in bag order.
  * About 1 to 2 KB for a full bag. An empty bag is `[]`, which is different
  * from no loadout at all (an older client).
+ *
+ * On the run grant (`OpenAcquisitionRunRequest.loadout`, any `entryKind`),
+ * the server:
+ *
+ * - stores it on the run row as the first request sent it, and purges it
+ *   with the row, `ACQUISITION_CONFIG.retentionMs` (14 days) after the run's
+ *   window closes. Support reads it there to restore a bag a lost run took;
+ * - compares it, after the grant is written, with the last save it accepted
+ *   for the run's slot: each item's copies in the loadout against that
+ *   save's bag plus storage, within a tolerance that is api-time's to tune
+ *   (a save lags the bag: a purchase or a gift since the last push is
+ *   honest). A loadout past it is a REPORT-ONLY anti-cheat signal for the
+ *   admins, never a refusal, a slower grant or a change to the run.
  */
 export const RunLoadoutSchema = z.array(RunItemRowSchema).max(RUN_LOADOUT_LIMITS.rows);
 export type RunLoadout = z.infer<typeof RunLoadoutSchema>;
