@@ -226,7 +226,14 @@ void describe('the generator pin (doc 87 §4.3)', () => {
         assert.deepEqual(SEEDED_GENERATOR_PINS[1], { fromDay: '2026-12-14', version: 16 });
         assert.equal(seededGeneratorVersionFor('2026-12-13'), 15);
         assert.equal(seededGeneratorVersionFor('2026-12-14'), 16);
-        assert.equal(seededGeneratorVersionFor('2027-03-14'), 16);
+        assert.equal(seededGeneratorVersionFor('2026-12-14'), 16);
+    });
+
+    void it('plays generator 17 (the layout salt) from 2026-12-15', () => {
+        assert.deepEqual(SEEDED_GENERATOR_PINS[2], { fromDay: '2026-12-15', version: 17 });
+        assert.equal(seededGeneratorVersionFor('2026-12-14'), 16);
+        assert.equal(seededGeneratorVersionFor('2026-12-15'), 17);
+        assert.equal(seededGeneratorVersionFor('2027-03-14'), 17);
     });
 
     void it('is carried by every run, the weekly pinned to its Monday', () => {

@@ -217,7 +217,7 @@
                     "dungeonId": "rock-path"
                 }
             ],
-            "generatorVersion": 16,
+            "generatorVersion": 17,
             "contents": "rerolled"
         },
         "2027-03-14": {
@@ -327,7 +327,7 @@
                     "dungeonId": "rock-path"
                 }
             ],
-            "generatorVersion": 16,
+            "generatorVersion": 17,
             "contents": "rerolled"
         }
     },
@@ -612,7 +612,7 @@
                     "dungeonId": "rock-path"
                 }
             ],
-            "generatorVersion": 16,
+            "generatorVersion": 17,
             "contents": "pinned",
             "preset": {
                 "id": "rough-scales",
