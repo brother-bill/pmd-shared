@@ -222,6 +222,13 @@ void describe('the generator pin (doc 87 §4.3)', () => {
         assert.equal(seededGeneratorVersionFor('2026-02-30'), null);
     });
 
+    void it('plays generator 16 from 2026-12-14, the day after its row landed', () => {
+        assert.deepEqual(SEEDED_GENERATOR_PINS[1], { fromDay: '2026-12-14', version: 16 });
+        assert.equal(seededGeneratorVersionFor('2026-12-13'), 15);
+        assert.equal(seededGeneratorVersionFor('2026-12-14'), 16);
+        assert.equal(seededGeneratorVersionFor('2027-03-14'), 16);
+    });
+
     void it('is carried by every run, the weekly pinned to its Monday', () => {
         for (const day of GOLDEN_DAYS) {
             assert.equal(seededRunFor(day)?.generatorVersion, seededGeneratorVersionFor(day), day);
