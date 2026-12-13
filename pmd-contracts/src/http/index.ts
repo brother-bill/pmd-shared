@@ -43,6 +43,7 @@ export * as pmdDaily from './pmd-daily/routes';
 export * as pmdDevTools from './pmd-dev-tools/routes';
 export * as pmdFriends from './pmd-friends/routes';
 export * as pmdGifts from './pmd-gifts/routes';
+export * as pmdGuilds from './pmd-guilds/routes';
 export * as pmdHome from './pmd-home/routes';
 export * as pmdMarket from './pmd-market/routes';
 export * as pmdMinecraftRaid from './pmd-minecraft-raid/routes';

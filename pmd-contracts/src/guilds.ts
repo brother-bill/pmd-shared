@@ -1,0 +1,384 @@
+import { z } from 'zod';
+import { filterChatText } from './chat-filter';
+import { PlayerBadgeIdSchema, PlayerCardSchema } from './home';
+import { pageOf } from './paging';
+
+/**
+ * Player guilds, phase 1: the Guild Roll (pmd-online doc 87 §6).
+ *
+ * There is no separate guild hall (owner, 2026-12-09): the Lampkeepers' hall
+ * is where every player guild is registered, and its roll lists them. A guild
+ * is a name, a tag, an emblem and a roster. api-time holds it (`/pmd/guilds/*`,
+ * `http/pmd-guilds/routes.ts`) and nothing else does: there is no shared
+ * storage, no guild bank, no guild chat. A guild's card shows only facts the
+ * server already holds: its roster, how many members hold each badge, the
+ * SOS rescues its members had confirmed and the raid claims they made.
+ *
+ * `z.object` strips unknown keys, as in `world.ts`: a newer server adding a
+ * field must not break an older client.
+ */
+
+/** Bounds on a guild, enforced by api-time. */
+export const GUILD_LIMITS = {
+    /** A name's length, in UTF-16 code units (`GuildNameSchema`). */
+    nameMinChars: 3,
+    nameMaxChars: 24,
+    /** A tag's length: letters or digits only (`GuildTagSchema`). */
+    tagMinChars: 2,
+    tagMaxChars: 4,
+    /** Members, the leader and officers included (409 `guild-full` past it). */
+    maxMembers: 30,
+    /** Officers, the leader not counted (409 `officer-limit` past it). */
+    maxOfficers: 4,
+    /** Guilds one account may belong to (409 `already-in-guild`). */
+    guildsPerAccount: 1,
+    /** Invites and applications one player may have pending at once (409 `request-limit`). */
+    maxPendingPerPlayer: 5,
+    /** Invites and applications one guild may have pending at once (409 `request-limit`). */
+    maxPendingPerGuild: 30,
+} as const;
+
+/** The waits and ages behind the guild rules, enforced by api-time. */
+export const GUILD_TIMERS = {
+    /** Hours a player who left or was removed waits before joining or founding another (409 `rejoin-wait`). */
+    rejoinWaitHours: 24,
+    /** Days between two renames of one guild: one a week (409 `rename-cooldown`). */
+    renameCooldownDays: 7,
+    /**
+     * Days a leader may be absent (no session) before api-time hands the guild
+     * on: to the officer longest in the role, else to the member longest in
+     * the guild. The old leader stays, as an officer when a seat is free,
+     * else as a member.
+     */
+    absentLeaderHandoverDays: 30,
+    /** Days an account must exist before it may found a guild (403 `account-too-young`). */
+    foundMinAccountAgeDays: 7,
+    /**
+     * Days an account counts as young on the roll: a young account sees the
+     * guilds open to new players first (`GuildSummarySchema.openToNewPlayers`).
+     */
+    youngAccountDays: 14,
+} as const;
+
+/** The roles in a guild, highest first. One leader; up to `GUILD_LIMITS.maxOfficers` officers. */
+export const GUILD_ROLES = ['leader', 'officer', 'member'] as const;
+export const GuildRoleSchema = z.enum(GUILD_ROLES);
+export type GuildRole = z.infer<typeof GuildRoleSchema>;
+
+/**
+ * The emblem is assembled from part ids, never an image: a guild uploads
+ * nothing, and the client draws every part from its own art. A shape (the
+ * outline), a symbol drawn on it, and two colors from the brand palette: the
+ * shape's fill (`primary`) and the symbol's (`secondary`).
+ *
+ * No part id may equal a market item id: @singularity/contracts' spec keeps
+ * item ids out of the published document, which regenerates with the item
+ * catalogue (hence `pennant`, not `banner`, and `beacon`, not `lamp`).
+ */
+export const GUILD_EMBLEM_SHAPES = ['shield', 'circle', 'diamond', 'hexagon', 'star', 'pennant', 'crest', 'lantern'] as const;
+export const GUILD_EMBLEM_SYMBOLS = [
+    'beacon',
+    'flame',
+    'leaf',
+    'drop',
+    'bolt',
+    'star',
+    'moon',
+    'sun',
+    'wing',
+    'paw',
+    'gem',
+    'compass',
+] as const;
+/** The brand palette's color ids, as the client names its own swatches. */
+export const GUILD_EMBLEM_COLORS = [
+    'gold',
+    'amber',
+    'ember',
+    'crimson',
+    'rose',
+    'violet',
+    'navy',
+    'sky',
+    'teal',
+    'meadow',
+    'slate',
+    'ivory',
+] as const;
+export const GuildEmblemShapeSchema = z.enum(GUILD_EMBLEM_SHAPES);
+export const GuildEmblemSymbolSchema = z.enum(GUILD_EMBLEM_SYMBOLS);
+export const GuildEmblemColorSchema = z.enum(GUILD_EMBLEM_COLORS);
+export type GuildEmblemShape = z.infer<typeof GuildEmblemShapeSchema>;
+export type GuildEmblemSymbol = z.infer<typeof GuildEmblemSymbolSchema>;
+export type GuildEmblemColor = z.infer<typeof GuildEmblemColorSchema>;
+
+/** A guild's emblem: part ids only. `primary` and `secondary` may be the same color. */
+export const GuildEmblemSchema = z.object({
+    shape: GuildEmblemShapeSchema,
+    symbol: GuildEmblemSymbolSchema,
+    primary: GuildEmblemColorSchema,
+    secondary: GuildEmblemColorSchema,
+});
+export type GuildEmblem = z.infer<typeof GuildEmblemSchema>;
+
+/** Letters, digits, spaces and `' - . &`, starting and ending with a letter or digit, no two spaces together. */
+const GUILD_NAME_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{N}'\-.&]| (?! ))*$/u;
+
+/** True when the chat filter leaves `text` as it is: no word in it is a filtered one. */
+function passesChatFilter(text: string): boolean {
+    return filterChatText(text) === text;
+}
+
+/**
+ * Is this a name a guild may take? Its length, its characters (`GuildNameSchema`)
+ * and the chat filter (`filterChatText`): a name the filter would change is
+ * refused, never stored filtered. Uniqueness is api-time's, by `guildNameKey`.
+ */
+export function isGuildNameAllowed(name: string): boolean {
+    return (
+        name.length >= GUILD_LIMITS.nameMinChars &&
+        name.length <= GUILD_LIMITS.nameMaxChars &&
+        GUILD_NAME_PATTERN.test(name) &&
+        /[\p{L}\p{N}]$/u.test(name) &&
+        passesChatFilter(name)
+    );
+}
+
+/**
+ * A guild's name: 3–24 characters, as `isGuildNameAllowed` reads it. The
+ * client trims what the player typed before sending it; the schema does not,
+ * so what is checked is what is stored.
+ */
+export const GuildNameSchema = z
+    .string()
+    .min(GUILD_LIMITS.nameMinChars)
+    .max(GUILD_LIMITS.nameMaxChars)
+    .refine(isGuildNameAllowed, { error: 'not an allowed guild name' });
+
+/**
+ * The key two names collide on: names are unique case-folded, so `Lamp Bearers`
+ * and `lamp bearers` are one name. NFKC first, so a full-width or ligature
+ * spelling folds onto the plain one.
+ */
+export function guildNameKey(name: string): string {
+    return name.normalize('NFKC').toLowerCase();
+}
+
+/** A guild's tag: 2–4 ASCII letters or digits, shown as written, and passing the chat filter. Not unique. */
+export const GuildTagSchema = z
+    .string()
+    .regex(new RegExp(`^[A-Za-z0-9]{${GUILD_LIMITS.tagMinChars},${GUILD_LIMITS.tagMaxChars}}$`))
+    .refine(passesChatFilter, { error: 'not an allowed guild tag' });
+
+/**
+ * The name an admin's reset gives a guild (`pmdAdminResetGuildName`): neutral,
+ * unique by its id, and one the leader may rename at once.
+ */
+export function guildPlaceholderName(guildId: number): string {
+    return `Guild ${guildId}`;
+}
+
+/** A guild's id: api-time's ids are Postgres `int4`. */
+export const GuildIdSchema = z.number().int().min(1).max(2_147_483_647);
+
+/**
+ * One guild on the roll, and what an invite or application names: enough to
+ * draw it and decide whether to apply.
+ *
+ * - `openToNewPlayers`: the leader welcomes players new to the game. A young
+ *   account (`GUILD_TIMERS.youngAccountDays`) sees these first on the roll.
+ */
+export const GuildSummarySchema = z.object({
+    id: GuildIdSchema,
+    name: z.string(),
+    tag: z.string(),
+    emblem: GuildEmblemSchema,
+    memberCount: z.number().int().min(1).max(GUILD_LIMITS.maxMembers),
+    openToNewPlayers: z.boolean(),
+    foundedAt: z.iso.datetime(),
+});
+export type GuildSummary = z.infer<typeof GuildSummarySchema>;
+
+/** `GET /pmd/guilds`: a page of the roll. */
+export const GuildRollPageSchema = pageOf(GuildSummarySchema);
+export type GuildRollPage = z.infer<typeof GuildRollPageSchema>;
+
+/** One member on a guild's card: their player card, role, and when they joined. */
+export const GuildMemberSchema = z.object({
+    player: PlayerCardSchema,
+    role: GuildRoleSchema,
+    joinedAt: z.iso.datetime(),
+});
+export type GuildMember = z.infer<typeof GuildMemberSchema>;
+
+/** How many of a guild's members hold one badge (`PlayerCardSchema.badges`). */
+export const GuildBadgeCountSchema = z.object({
+    badge: PlayerBadgeIdSchema,
+    count: z.number().int().min(1).max(GUILD_LIMITS.maxMembers),
+});
+export type GuildBadgeCount = z.infer<typeof GuildBadgeCountSchema>;
+
+/**
+ * What a guild's card says about it: server facts only, never anything a
+ * save claims.
+ *
+ * - `membersByBadge`: per badge, how many members hold it; a badge no member
+ *   holds is absent.
+ * - `confirmedRescues`: SOS rescues by current members that the rescued
+ *   player confirmed, counted while each was a member.
+ * - `raidClaims`: raid rewards current members claimed while members.
+ */
+export const GuildStatsSchema = z.object({
+    membersByBadge: z.array(GuildBadgeCountSchema),
+    confirmedRescues: z.number().int().min(0),
+    raidClaims: z.number().int().min(0),
+});
+export type GuildStats = z.infer<typeof GuildStatsSchema>;
+
+/** `GET /pmd/guilds/{id}`: a guild's card, its roster leader first, then officers, then members, each oldest first. */
+export const GuildCardSchema = GuildSummarySchema.extend({
+    members: z.array(GuildMemberSchema).min(1).max(GUILD_LIMITS.maxMembers),
+    stats: GuildStatsSchema,
+});
+export type GuildCard = z.infer<typeof GuildCardSchema>;
+
+/**
+ * Who asked whom: an `invite` is a guild's leader or officer asking a friend
+ * of theirs, an `application` a player asking a guild.
+ */
+export const GUILD_REQUEST_KINDS = ['invite', 'application'] as const;
+export const GuildRequestKindSchema = z.enum(GUILD_REQUEST_KINDS);
+export type GuildRequestKind = z.infer<typeof GuildRequestKindSchema>;
+
+/**
+ * A pending invite or application. `player` is the one invited or applying.
+ * An invite is answered by that player; an application by the guild's leader
+ * or an officer.
+ */
+export const GuildRequestSchema = z.object({
+    id: z.number().int().min(1),
+    kind: GuildRequestKindSchema,
+    guild: GuildSummarySchema,
+    player: PlayerCardSchema,
+    createdAt: z.iso.datetime(),
+});
+export type GuildRequest = z.infer<typeof GuildRequestSchema>;
+
+/**
+ * The caller's place in their guild.
+ *
+ * - `renameAvailableAt`: when the guild may next be renamed; null when it may
+ *   be now.
+ * - `applications`: the applications pending to the guild, for its leader and
+ *   officers to answer; always empty for a member.
+ */
+export const GuildMembershipSchema = z.object({
+    guild: GuildCardSchema,
+    role: GuildRoleSchema,
+    joinedAt: z.iso.datetime(),
+    renameAvailableAt: z.iso.datetime().nullable(),
+    applications: z.array(GuildRequestSchema).max(GUILD_LIMITS.maxPendingPerGuild),
+});
+export type GuildMembership = z.infer<typeof GuildMembershipSchema>;
+
+/**
+ * `GET /pmd/guilds/mine`: the caller's guild, if any, and what is pending
+ * for them.
+ *
+ * - `membership`: null when they belong to none.
+ * - `invites`: invites pending to them, oldest first.
+ * - `applications`: their own applications pending, oldest first.
+ * - `rejoinAvailableAt`: when they may join or found a guild again after
+ *   leaving or being removed (`GUILD_TIMERS.rejoinWaitHours`); null when
+ *   they may now.
+ */
+export const MyGuildResponseSchema = z.object({
+    membership: GuildMembershipSchema.nullable(),
+    invites: z.array(GuildRequestSchema).max(GUILD_LIMITS.maxPendingPerPlayer),
+    applications: z.array(GuildRequestSchema).max(GUILD_LIMITS.maxPendingPerPlayer),
+    rejoinAvailableAt: z.iso.datetime().nullable(),
+});
+export type MyGuildResponse = z.infer<typeof MyGuildResponseSchema>;
+
+/** `POST /pmd/guilds`: found a guild; the caller is its leader and only member. */
+export const FoundGuildRequestSchema = z.object({
+    name: GuildNameSchema,
+    tag: GuildTagSchema,
+    emblem: GuildEmblemSchema,
+    openToNewPlayers: z.boolean(),
+});
+export type FoundGuildRequest = z.infer<typeof FoundGuildRequestSchema>;
+
+/** `POST /pmd/guilds/mine/invites`: invite a friend (a mutual friend, `friends.ts`), by account id. */
+export const GuildInviteRequestSchema = z.object({
+    userId: z.number().int().min(1).max(2_147_483_647),
+});
+export type GuildInviteRequest = z.infer<typeof GuildInviteRequestSchema>;
+
+/**
+ * `POST /pmd/guilds/requests/{id}/decline`. `dontAskAgain`: no more of this
+ * kind between the two. A declined invite with it set stops that guild
+ * inviting the player; a declined application stops the player applying to
+ * that guild. Either is refused 409 `declined-for-good` after.
+ */
+export const GuildDeclineRequestSchema = z.object({
+    dontAskAgain: z.boolean().default(false),
+});
+export type GuildDeclineRequest = z.infer<typeof GuildDeclineRequestSchema>;
+
+/** `PUT /pmd/guilds/mine/name`: rename the caller's guild (its leader, once a week). */
+export const RenameGuildRequestSchema = z.object({
+    name: GuildNameSchema,
+});
+export type RenameGuildRequest = z.infer<typeof RenameGuildRequestSchema>;
+
+/** The refusals a guild route gets, each the error's `message`. */
+export const GUILD_ERROR_CODES = {
+    /** 404: no such guild, or it was disbanded. */
+    guildGone: 'guild-gone',
+    /** 404: the account named is not live, or is not in the caller's guild. */
+    playerGone: 'player-gone',
+    /** 404: no such invite or application, or it is no longer pending. */
+    requestGone: 'request-gone',
+    /** 404: the caller belongs to no guild. */
+    notInGuild: 'not-in-guild',
+    /** 400: the name is not allowed (`isGuildNameAllowed`): its length, its characters or the chat filter. */
+    nameNotAllowed: 'name-not-allowed',
+    /** 400: the tag is not 2–4 letters or digits, or the chat filter would change it. */
+    tagNotAllowed: 'tag-not-allowed',
+    /** 400: the request names the caller (inviting, removing, promoting or demoting themselves). */
+    selfTarget: 'self-target',
+    /** 403: the account is younger than `GUILD_TIMERS.foundMinAccountAgeDays`. */
+    accountTooYoung: 'account-too-young',
+    /** 403: the caller's role may not do this (an officer acts only on members; promote, demote and rename are the leader's). */
+    notPermitted: 'not-permitted',
+    /** 403: the invited player is not the inviter's mutual friend. */
+    notFriends: 'not-friends',
+    /** 403: the caller may not answer this request (an invite not to them, an application not to their guild). */
+    notRequestRecipient: 'not-request-recipient',
+    /** 409: the caller (or the player joining) already belongs to a guild. */
+    alreadyInGuild: 'already-in-guild',
+    /** 409: another guild has this name, case-folded (`guildNameKey`). */
+    nameTaken: 'name-taken',
+    /** 409: the guild has `GUILD_LIMITS.maxMembers` members. */
+    guildFull: 'guild-full',
+    /** 409: the guild has `GUILD_LIMITS.maxOfficers` officers. */
+    officerLimit: 'officer-limit',
+    /** 409: an invite or application between the two is already pending. */
+    requestPending: 'request-pending',
+    /** 409: the player or the guild has `maxPendingPerPlayer` or `maxPendingPerGuild` requests pending. */
+    requestLimit: 'request-limit',
+    /** 409: the other side declined with `dontAskAgain`. */
+    declinedForGood: 'declined-for-good',
+    /** 409: the player left or was removed less than `GUILD_TIMERS.rejoinWaitHours` ago. */
+    rejoinWait: 'rejoin-wait',
+    /** 409: the guild was renamed less than `GUILD_TIMERS.renameCooldownDays` ago. */
+    renameCooldown: 'rename-cooldown',
+    /** 409: the leader leaves while others remain: promote an officer to leader first. */
+    leaderMustHandOver: 'leader-must-hand-over',
+    /** 409: promoting a leader, or demoting a member: no higher or lower role. */
+    roleUnchanged: 'role-unchanged',
+    /** 429: over the guild routes' rate limit. */
+    rateLimited: 'rate-limited',
+} as const;
+export type GuildErrorCode = (typeof GUILD_ERROR_CODES)[keyof typeof GUILD_ERROR_CODES];

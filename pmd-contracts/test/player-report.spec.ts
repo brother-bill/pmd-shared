@@ -25,7 +25,7 @@ async function runTests(): Promise<void> {
             }
             const noted = { token: TOKEN, reason: 'other', note: 'kept following me around town' };
             assert.deepEqual(PlayerReportRequestSchema.parse(noted), noted);
-            assert.deepEqual(PLAYER_REPORT_REASONS, ['chat', 'name', 'harassment', 'cheating', 'other']);
+            assert.deepEqual(PLAYER_REPORT_REASONS, ['chat', 'name', 'harassment', 'cheating', 'guild', 'other']);
         });
 
         await it('refuses an unknown reason, a missing or doubled target, a bad user id and an over-long note or token', () => {

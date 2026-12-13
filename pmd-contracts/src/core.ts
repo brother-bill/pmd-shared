@@ -130,6 +130,29 @@ export type {
     SavePlausibilityInput,
 } from './save-plausibility';
 
+// Save scan rules: impossible values clamped before the schema parses, and the reasons a save deserves a look. Describes only.
+export {
+    SAVE_SCAN_LIMITS,
+    SAVE_SCAN_REASON_CODES,
+    SaveScanReasonCodeSchema,
+    SaveScanReasonSchema,
+    SaveScanResultSchema,
+    SaveScanSeveritySchema,
+    clampImpossibleSave,
+    saveItemQuantities,
+    scanSave,
+} from './save-scan';
+export type {
+    SaveClampResult,
+    SaveScanContext,
+    SaveScanPopulation,
+    SaveScanPrevious,
+    SaveScanReason,
+    SaveScanReasonCode,
+    SaveScanResult,
+    SaveScanSeverity,
+} from './save-scan';
+
 // Player gifts (parent #2662): the mailbox an admin's gift waits in.
 export {
     AcceptGiftRequestSchema,
@@ -1155,6 +1178,65 @@ export type {
     FriendRequestsResponse,
     FriendErrorCode,
 } from './friends';
+
+// Player guilds, phase 1: the Guild Roll (doc 87 §6).
+export {
+    FoundGuildRequestSchema,
+    GUILD_EMBLEM_COLORS,
+    GUILD_EMBLEM_SHAPES,
+    GUILD_EMBLEM_SYMBOLS,
+    GUILD_ERROR_CODES,
+    GUILD_LIMITS,
+    GUILD_REQUEST_KINDS,
+    GUILD_ROLES,
+    GUILD_TIMERS,
+    GuildBadgeCountSchema,
+    GuildCardSchema,
+    GuildDeclineRequestSchema,
+    GuildEmblemColorSchema,
+    GuildEmblemSchema,
+    GuildEmblemShapeSchema,
+    GuildEmblemSymbolSchema,
+    GuildIdSchema,
+    GuildInviteRequestSchema,
+    GuildMemberSchema,
+    GuildMembershipSchema,
+    GuildNameSchema,
+    GuildRequestKindSchema,
+    GuildRequestSchema,
+    GuildRoleSchema,
+    GuildRollPageSchema,
+    GuildStatsSchema,
+    GuildSummarySchema,
+    GuildTagSchema,
+    MyGuildResponseSchema,
+    RenameGuildRequestSchema,
+    guildNameKey,
+    guildPlaceholderName,
+    isGuildNameAllowed,
+} from './guilds';
+export type {
+    FoundGuildRequest,
+    GuildBadgeCount,
+    GuildCard,
+    GuildDeclineRequest,
+    GuildEmblem,
+    GuildEmblemColor,
+    GuildEmblemShape,
+    GuildEmblemSymbol,
+    GuildErrorCode,
+    GuildInviteRequest,
+    GuildMember,
+    GuildMembership,
+    GuildRequest,
+    GuildRequestKind,
+    GuildRole,
+    GuildRollPage,
+    GuildStats,
+    GuildSummary,
+    MyGuildResponse,
+    RenameGuildRequest,
+} from './guilds';
 export {
     FRIEND_PLOT_CONFIG,
     FRIEND_PLOT_ERROR_CODES,
