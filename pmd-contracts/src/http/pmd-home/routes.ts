@@ -10,10 +10,14 @@ import {
     MyDeedsResponseSchema,
     MyHomeResponseSchema,
     MyPlayerCardSchema,
+    PLAYER_NAME_LIMITS,
+    PLAYER_NAME_PROBLEMS,
     PLAYER_REPORT_LIMITS,
     PlayerCardSchema,
+    PlayerNameResponseSchema,
     PlayerReportRequestSchema,
     PutFriendPlotLayoutRequestSchema,
+    SetPlayerNameRequestSchema,
     SetPlotPermissionRequestSchema,
     VisitHomeResponseSchema,
     WORLD_CARD_TOKEN_TTL_S,
@@ -199,6 +203,47 @@ export const pmdGetMyPlayerCard = defineRoute({
         200: { description: 'My card, with my Helper flag', body: MyPlayerCardSchema },
         ...signedIn,
         ...throttled('home-read'),
+    },
+});
+
+export const pmdSetMyPlayerName = defineRoute({
+    operationId: 'pmdSetMyPlayerName',
+    method: 'put',
+    path: '/pmd/players/me/name',
+    tags: ['PmdHome'],
+    security: session,
+    summary: 'Choose the name other players see, or go back to my pseudonym',
+    description: doc`
+        Sets the name shown in place of the signed-in player's pseudonym:
+        their card's \`alias\` (every surface that shows a card), the Zosma
+        world ticket's \`alias\` and their wiki comment bylines. \`null\`
+        goes back to the pseudonym. The portrait stays the pseudonym's.
+
+        The name is checked by pmd-contracts' \`checkPlayerName\`, the same
+        function the client runs: trimmed and every whitespace run folded to
+        one space, then refused 400 \`name-invalid\` with a \`reason\`
+        (${PLAYER_NAME_PROBLEMS.map(problem => `\`${problem}\``).join(', ')}) when it is empty, longer than
+        ${String(PLAYER_NAME_LIMITS.maxUnits)} UTF-16 code units, carries a control or bidirectional
+        formatting character, or would be masked by the chat filter. What is
+        stored is the folded name.
+
+        Choosing a name starts a ${String(PLAYER_NAME_LIMITS.changeCooldownDays)}-day window in which choosing
+        another is refused 429 \`name-cooldown\`, its \`nextChangeAt\` the
+        ISO time the window ends. Going back to the pseudonym is always
+        allowed and does not move the window; sending the name already
+        chosen changes nothing. Answers the caller's card as others now see
+        it, the stored name, the pseudonym and \`nextChangeAt\` (null when
+        another name may be chosen now).
+    `,
+    body: SetPlayerNameRequestSchema,
+    responses: {
+        200: { description: 'The name is set (or was already); my card as others now see it', body: PlayerNameResponseSchema },
+        400: { description: 'Not a valid body, or `name-invalid` (`code`, with `reason`): the name breaks the rule', body: PmdErrorResponse },
+        ...signedIn,
+        429: {
+            description: '`name-cooldown` (`code`, with `nextChangeAt`): a name was chosen in the last window; or over the `player-name` rate limit',
+            body: PmdErrorResponse,
+        },
     },
 });
 
@@ -589,6 +634,7 @@ export const pmdHomeRoutes = [
     pmdListHomes,
     pmdVisitHome,
     pmdGetMyPlayerCard,
+    pmdSetMyPlayerName,
     pmdGetPlayerCard,
     pmdGetWorldPlayerCard,
     pmdReportPlayer,

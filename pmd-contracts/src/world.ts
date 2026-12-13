@@ -800,7 +800,8 @@ export const WorldServerMsgFrameSchema = z.object({
  * one we stand in. Relay-stamped once the relay reads the ticket's `helper`
  * claim: then it is the claim, never what the client sent. An older client's
  * `z.object` strips it, so it needs no version bump.
- * `alias` is the pseudonym (§9); an account id never appears here.
+ * `alias` is the ticket's: the chosen name or the pseudonym (§9); an account
+ * id never appears here.
  */
 export const WorldRosterEntrySchema = z.object({
     id: WorldPeerIdSchema,
@@ -860,6 +861,58 @@ export const WorldNoticeFrameSchema = z.object({
     ms: z.number().int().nonnegative().max(WORLD_RESTART_NOTICE_MAX_MS),
 });
 export type WorldNoticeFrame = z.infer<typeof WorldNoticeFrameSchema>;
+
+/**
+ * How many of a room's latest chat lines the relay keeps for whoever comes
+ * in next (owner 2026-12-10, Discord sync, epic #84): enough to pick up the
+ * thread after a join or a dropped connection, not a history.
+ */
+export const WORLD_RECENT_CHAT_MAX = 20;
+
+/**
+ * A kept line older than this is not replayed: ten minutes, the same window
+ * a `report` can still match a line in (`WORLD_REPORT_WINDOW_MS`), so every
+ * replayed free-text line can be reported.
+ */
+export const WORLD_RECENT_CHAT_MAX_AGE_MS = WORLD_REPORT_WINDOW_MS;
+
+/**
+ * One replayed line: the `chat` payload `d` exactly as the room heard it
+ * (free text already through the relay's word filter), its sender's peer id
+ * and pseudonym (the sender may have left, so the roster may no longer name
+ * them), and how long ago the relay relayed it, in milliseconds. Relative,
+ * as `notice.ms` is: the player's clock is not the pod's.
+ */
+export const WorldRecentLineSchema = z.object({
+    from: WorldPeerIdSchema,
+    alias: z.string().min(1).max(64),
+    d: WorldPayloadSchema,
+    ago: z.number().int().nonnegative().max(WORLD_RECENT_CHAT_MAX_AGE_MS),
+});
+export type WorldRecentLine = z.infer<typeof WorldRecentLineSchema>;
+
+/**
+ * The room's recent chat, to a player entering it (a join, a resume after a
+ * dropped socket, a walk into another room), straight after that room's
+ * `peers` snapshot: at most `WORLD_RECENT_CHAT_MAX` lines, oldest first,
+ * none older than `WORLD_RECENT_CHAT_MAX_AGE_MS`. Only lines said to the
+ * whole room are kept: never a `to`-addressed message, an emote action or
+ * a targeted invite. Not sent when the room has nothing to replay.
+ *
+ * The client shows them as earlier lines (no bubble, no unread count), and
+ * a line it already holds (the sender's `seq` again, after a reconnect) is
+ * not shown twice.
+ *
+ * Memory only: a relay restart starts every room empty. A new `t`, so no
+ * version bump: a client older than this frame reads it as `null`
+ * (`parseWorldServerFrame`) and drops it.
+ */
+export const WorldRecentFrameSchema = z.object({
+    t: z.literal('recent'),
+    room: WorldRoomKeySchema,
+    lines: z.array(WorldRecentLineSchema).max(WORLD_RECENT_CHAT_MAX),
+});
+export type WorldRecentFrame = z.infer<typeof WorldRecentFrameSchema>;
 
 /**
  * Where the café is in its hand-over (#4189):
@@ -947,6 +1000,7 @@ export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldNoticeFrameSchema,
     WorldCafeServerFrameSchema,
     WorldCardServerFrameSchema,
+    WorldRecentFrameSchema,
 ]);
 export type WorldServerFrame = z.infer<typeof WorldServerFrameSchema>;
 
@@ -991,6 +1045,7 @@ export const WORLD_UNKNOWN_BYE_REASON = 'moved' satisfies WorldByeReason;
  *    entry. An unreadable id in `drop`/`leave` is skipped.
  *  - `tick.s`: an unreadable peer id or delta is skipped; the other peers'
  *    deltas apply.
+ *  - `recent.lines`: a line that does not parse is skipped; the rest show.
  *
  * Everything else is as strict as before: an unknown `t`, a `peers.room`
  * (the relay only ever answers the room the client asked for), `welcome`,
@@ -1023,6 +1078,11 @@ function lenientServerFrame(raw: unknown): unknown {
         case 'peers': {
             const { kept, gone } = splitEntries(raw['join'], WorldPeerEntrySchema);
             return { ...raw, join: kept, leave: withIds(raw['leave'], gone) };
+        }
+        case 'recent': {
+            const lines = raw['lines'];
+            if (!Array.isArray(lines)) return raw;
+            return { ...raw, lines: lines.filter(line => WorldRecentLineSchema.safeParse(line).success) };
         }
         case 'tick': {
             const s = raw['s'];
@@ -1085,7 +1145,8 @@ function parseJson(text: string): unknown {
 /**
  * The claims of api-time's world ticket (doc 50 §8): an HS256 JWT signed with
  * `PMD_WORLD_TICKET_SECRET`, never `JWT_ACCESS_SECRET`. `alias` is the
- * player's pseudonym, which the server writes over `presence.name` (doc 50 §9);
+ * player's chosen name (`player-name.ts`) or, with none chosen, their
+ * pseudonym, which the server writes over `presence.name` (doc 50 §9);
  * `sub` never leaves the world server. `jti` is a random id, unique per
  * ticket; the world server refuses a second `hello` carrying the same one.
  */

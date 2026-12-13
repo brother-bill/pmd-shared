@@ -44,6 +44,7 @@ import { pmdPopulationRoutes } from './pmd-population/routes';
 import { pmdTransferRoutes } from './pmd-transfer/routes';
 import { pmdWorldRoutes } from './pmd-world/routes';
 import { pmdOnlineRoutes } from './pmd-online/routes';
+import { pmdReportsRoutes } from './pmd-reports/routes';
 import { pmdDevToolsRoutes } from './pmd-dev-tools/routes';
 import { minecraftTravelRoutes } from './pmd-minecraft-travel/routes';
 import { minecraftRaidRoutes } from './pmd-minecraft-raid/routes';
@@ -135,6 +136,7 @@ export const pmdRoutes: readonly RouteDefinition[] = [
     ...pmdTransferRoutes,
     ...pmdWorldRoutes,
     ...pmdOnlineRoutes,
+    ...pmdReportsRoutes,
     ...pmdDevToolsRoutes,
     ...minecraftTravelRoutes,
     ...minecraftRaidRoutes,

@@ -199,8 +199,8 @@ void describe('checkSavePlausibility', () => {
                     entry.id === 'wurmple' ? entry : { ...entry, level: 100, xp: pmdXpForLevel(100) },
                 ),
             });
-            only(check(maxed(progressed(10)), baseOf(baseBlob(), true)), 'xp-rate');
-            only(check(maxed(progressed(10)), baseOf(baseBlob(), false)), 'xp-rate');
+            only(check(maxed(progressed(1)), baseOf(baseBlob(), true)), 'xp-rate');
+            only(check(maxed(progressed(1)), baseOf(baseBlob(), false)), 'xp-rate');
             // A day later, two level-100s are within what play gives.
             assert.deepEqual(check(maxed(progressed(24 * 60)), baseOf(baseBlob(), true), new Date(BASE_AT + 48 * 3_600_000)), []);
         });
@@ -226,6 +226,9 @@ void describe('checkSavePlausibility', () => {
             assert.equal(flag.field, 'roster.1.statBoosts.atk');
             assert.equal(flag.limit, SAVE_PLAUSIBILITY_VITAMIN_CAP.atk);
             only(check(withRoster(progressed(), 1, { statBoosts: { maxHp: -5 } }), null), 'vitamin-over-cap');
+            // Nothing raises Speed for good: any speed boost is over its cap of 0.
+            assert.equal(SAVE_PLAUSIBILITY_VITAMIN_CAP.speed, 0);
+            only(check(withRoster(progressed(), 1, { statBoosts: { speed: 1 } }), null), 'vitamin-over-cap');
         });
 
         void it('move-not-learnable', () => {
@@ -241,14 +244,12 @@ void describe('checkSavePlausibility', () => {
             only(check(withRoster(progressed(), 2, { species: 'Missingno', origin: 'unfiled', moves: [] }), null), 'unknown-species');
         });
 
-        void it('wild-not-obtainable: a wild recruit no unlocked dungeon spawns', () => {
-            only(check(withRoster(progressed(), 2, { species: 'Garchomp', moves: ['Tackle'] }), null), 'wild-not-obtainable');
+        void it('wild-not-obtainable: a wild recruit no dungeon spawns', () => {
+            only(check(withRoster(progressed(), 2, { species: 'Mewtwo', moves: ['Confusion'] }), null), 'wild-not-obtainable');
             // Its evolution is fine: Wurmple → Silcoon → Beautifly.
             assert.deepEqual(check(withRoster(progressed(), 2, { species: 'Beautifly', moves: ['Tackle'] }), null), []);
-            // A save that does not list its unlocked dungeons is not judged.
-            const preWeb = withRoster(progressed(), 2, { species: 'Garchomp', moves: ['Tackle'] });
-            const { unlockedIds: _unlocked, ...progress } = preWeb.progress;
-            assert.deepEqual(check({ ...preWeb, progress }, null), []);
+            // So is a species from a dungeon this save has not unlocked: a party guest recruits in the host's.
+            assert.deepEqual(check(withRoster(progressed(), 2, { species: 'Garchomp', moves: ['Tackle'] }), null), []);
         });
 
         void it('shiny-origin: a shiny partner', () => {

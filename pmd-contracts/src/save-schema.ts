@@ -4,6 +4,7 @@ import { ArrivedAsSchema, REGISTER_CONFIG } from './register';
 import { RescueThanksJournalSchema } from './rescue';
 import { SaveProgressSummarySchema } from './save-progress';
 import { SaveStampSchema } from './save-signature';
+import { SuspendedRunRecordSchema, SuspendedRunStateSchema } from './run-loadout';
 import { SAVE_SLOT_IDS, SaveSlotIdSchema } from './save-slots';
 
 /**
@@ -73,6 +74,8 @@ export const SAVE_LIMITS = {
     recordEntriesMax: 4096,
     /** A string setting's value. */
     settingValueMax: 4096,
+    /** A move's rank points: rank 5's threshold, the most a move can bank (doc 87 §3). */
+    moveRankPointsMax: 250,
     /** Bag stacks (the client's largest bag is 56 slots). */
     bagMax: 256,
     /** Kangaskhan storage rows, one per item id. */
@@ -208,6 +211,17 @@ export const PmdProfileSchema = z.object({
     settings: boundedRecord(
         z.union([z.string().max(SAVE_LIMITS.settingValueMax), z.number(), z.boolean()]),
     ).optional(),
+    /**
+     * Move ranks (pmd-online doc 87 §5): rank points per move id, the team's
+     * own and used by every Pokémon on it that knows the move; absent = no
+     * points. Only points are stored and the client computes the rank from
+     * its thresholds, so re-tuning them needs no migration. Capped at rank 5's
+     * threshold, `SAVE_LIMITS.moveRankPointsMax`, where the client stops
+     * counting (a threshold raised past it raises this too). Declared so a
+     * cloud round trip cannot strip it (`z.object` drops an undeclared key);
+     * optional, so this is not a schema-version bump.
+     */
+    moveRanks: boundedRecord(z.number().int().min(0).max(SAVE_LIMITS.moveRankPointsMax)).optional(),
     updatedAt: StampSchema,
 });
 
@@ -585,6 +599,17 @@ export const PutSaveRequestSchema = PmdSaveBlobSchema.extend({
      * client from before the field keeps syncing.
      */
     expectedAccountId: SaveAccountIdSchema.optional(),
+    /**
+     * Rest and leave only (#6247): the run this save suspends
+     * (`SuspendedRunStateSchema`). Request metadata like the two above, never
+     * part of the blob. Stored, once the save itself is, per account and the
+     * blob's slot, replacing any earlier one of that slot, and served back as
+     * `SaveResponse.suspendedRun` on every GET of the slot until
+     * `DELETE /pmd/save/suspended-run` clears it (the run ended or was
+     * abandoned) or the slot is reset. A refused save stores none. Absent, the
+     * stored record is left as it is: an ordinary save never clears it.
+     */
+    suspendedRun: SuspendedRunStateSchema.optional(),
 });
 export type PutSaveRequest = z.infer<typeof PutSaveRequestSchema>;
 
@@ -795,6 +820,18 @@ export const SaveResponseSchema = z.object({
      * Absent when the push was stored as sent, and always absent on GET.
      */
     adjusted: SaveAdjustedSchema.optional(),
+    /**
+     * The run this slot has suspended with Rest and leave (#6247,
+     * `SuspendedRunRecordSchema`). A GET always says: the record, or null
+     * when the server holds none. A PUT that carried `suspendedRun` answers
+     * the record it stored, and a reset answers null (the reset cleared it).
+     * Every other answer leaves it out, which says nothing either way, so a
+     * push stays one statement. A client reads it on load (the GET) BEFORE
+     * any cloud-sync prompt can replace its local save, and offers to resume
+     * it. Absent from a GET of an api-time from before the field: a client
+     * then keeps relying on its local quicksave alone.
+     */
+    suspendedRun: SuspendedRunRecordSchema.nullable().optional(),
 });
 
 export type SaveResponse = z.infer<typeof SaveResponseSchema>;
