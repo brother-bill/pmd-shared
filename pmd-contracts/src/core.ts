@@ -474,6 +474,39 @@ export type {
     SeededWeeklyPreset,
 } from './seeded-gen';
 
+// Layout seeds (pmd-online doc 87 §9.2.2): the messages api-time HMACs under
+// each generator version's salt, the digest → seed mapping, the oldest live
+// version, `GET /pmd/seeds/layout`'s schemas and the golden vectors. No crypto
+// here; api-time holds the key, as with the pseudonym.
+export {
+    LAYOUT_SALT_MESSAGE_PREFIX,
+    LAYOUT_SEED_DOMAINS,
+    LAYOUT_SEED_ERRORS,
+    LAYOUT_SEED_ERROR_STATUS,
+    LAYOUT_SEED_MAX,
+    LAYOUT_SEED_MAX_GENERATOR,
+    LAYOUT_SEED_MESSAGE_PREFIX,
+    LAYOUT_SEED_MIN_GENERATOR,
+    LayoutSaltUnconfiguredResponseSchema,
+    LayoutSeedGeneratorRetiredResponseSchema,
+    LayoutSeedQuerySchema,
+    LayoutSeedResponseSchema,
+    layoutSaltMessage,
+    layoutSeedFromDigest,
+    layoutSeedMessage,
+    oldestLiveGeneratorVersion,
+} from './layout-seed';
+export type {
+    LayoutSaltUnconfiguredResponse,
+    LayoutSeedDomain,
+    LayoutSeedErrorCode,
+    LayoutSeedGeneratorRetiredResponse,
+    LayoutSeedQuery,
+    LayoutSeedResponse,
+} from './layout-seed';
+export { LAYOUT_SEED_VECTORS } from './layout-seed-vectors';
+export type { LayoutSeedVector, LayoutSeedVectors } from './layout-seed-vectors';
+
 export {
     ArrivedAsSchema,
     ClaimRaidRequestSchema,
