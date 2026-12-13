@@ -130,6 +130,29 @@ export type {
     SavePlausibilityInput,
 } from './save-plausibility';
 
+// Save scan rules: impossible values clamped before the schema parses, and the reasons a save deserves a look. Describes only.
+export {
+    SAVE_SCAN_LIMITS,
+    SAVE_SCAN_REASON_CODES,
+    SaveScanReasonCodeSchema,
+    SaveScanReasonSchema,
+    SaveScanResultSchema,
+    SaveScanSeveritySchema,
+    clampImpossibleSave,
+    saveItemQuantities,
+    scanSave,
+} from './save-scan';
+export type {
+    SaveClampResult,
+    SaveScanContext,
+    SaveScanPopulation,
+    SaveScanPrevious,
+    SaveScanReason,
+    SaveScanReasonCode,
+    SaveScanResult,
+    SaveScanSeverity,
+} from './save-scan';
+
 // Player gifts (parent #2662): the mailbox an admin's gift waits in.
 export {
     AcceptGiftRequestSchema,
