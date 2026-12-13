@@ -1,0 +1,473 @@
+/**
+ * Player guilds, phase 1: the Guild Roll (api-time's guilds controller,
+ * `/pmd/guilds/*` and `/pmd/admin/guilds/*`; pmd-online doc 87 §6). The
+ * rules are `guilds.ts`'s.
+ *
+ * Every refusal is a plain one whose `message` is the guild error code
+ * (`GUILD_ERROR_CODES` in @singularity/pmd-contracts), the throttle's 429
+ * included.
+ */
+import { defineRoute, doc, intParam } from '@singularity/http-contract';
+import {
+    FoundGuildRequestSchema,
+    GUILD_ERROR_CODES as E,
+    GUILD_LIMITS,
+    GUILD_TIMERS,
+    GuildCardSchema,
+    GuildDeclineRequestSchema,
+    GuildInviteRequestSchema,
+    GuildRollPageSchema,
+    MyGuildResponseSchema,
+    RenameGuildRequestSchema,
+} from '../../core';
+import { z } from 'zod';
+import { PmdErrorResponse, pageQuery, session, signedIn } from '../pmd-common/schemas';
+
+/** A guild route's 429: the filter answers `rate-limited` as the message, keeping the guard's `Retry-After`. */
+const guildsThrottled = (bucket: string) => ({
+    429: {
+        description: `Over the \`${bucket}\` rate limit: \`${E.rateLimited}\`; \`Retry-After\` gives the seconds until a retry`,
+        body: PmdErrorResponse,
+        headers: z.object({
+            'Retry-After': z.string().meta({ description: 'Seconds until the limit lets a request through again.' }),
+        }),
+    },
+}) as const;
+
+/** A positive integer path parameter, else a 400. */
+const idParam = (description: string) => intParam(z.int().min(1).max(2_147_483_647)).meta({ description });
+
+const guildIdParams = z.object({ id: idParam('The guild\'s id (`GuildSummary.id`).') });
+const requestIdParams = z.object({ id: idParam('The invite\'s or application\'s id (`GuildRequest.id`).') });
+const memberParams = z.object({ userId: idParam('The member\'s user id (`userId` on their player card).') });
+
+/** The admin routes' 403: api-time's admin guard. */
+const adminOnly = {
+    403: { description: 'The caller does not hold `admin:access`', body: PmdErrorResponse },
+} as const;
+
+/** Promote and demote: the leader acting on one member of their guild. */
+const memberResponses = (forbidden: string, conflict: string) => ({
+    204: { description: 'Done: the member\'s new role is on the guild\'s card' },
+    400: { description: `\`userId\` is not a positive integer, or \`${E.selfTarget}\``, body: PmdErrorResponse },
+    ...signedIn,
+    403: { description: forbidden, body: PmdErrorResponse },
+    404: { description: `\`${E.notInGuild}\`, or \`${E.playerGone}\`: no such member of the caller's guild`, body: PmdErrorResponse },
+    409: { description: conflict, body: PmdErrorResponse },
+    ...guildsThrottled('guilds-write'),
+}) as const;
+
+// ── the roll ────────────────────────────────────────────────────────────────
+
+export const pmdListGuilds = defineRoute({
+    operationId: 'pmdListGuilds',
+    method: 'get',
+    path: '/pmd/guilds',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'The Guild Roll: every guild, keyset-paged',
+    description: doc`
+        The roll the Lampkeepers' hall keeps: every guild, most members first,
+        then oldest first. For a young account (younger than
+        ${GUILD_TIMERS.youngAccountDays} days, \`GUILD_TIMERS.youngAccountDays\`) the guilds
+        \`openToNewPlayers\` come first, in that same order, then the rest.
+    `,
+    query: z.object(pageQuery()),
+    responses: {
+        200: { description: 'A page of the roll', body: GuildRollPageSchema },
+        400: { description: 'The query is not valid, or the cursor is not one this list issued', body: PmdErrorResponse },
+        ...signedIn,
+        ...guildsThrottled('guilds-read'),
+    },
+});
+
+export const pmdFoundGuild = defineRoute({
+    operationId: 'pmdFoundGuild',
+    method: 'post',
+    path: '/pmd/guilds',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Found a guild, its leader the caller',
+    description: doc`
+        Registers a guild on the roll with the caller as its leader and only
+        member. The name is unique case-folded (\`guildNameKey\`).
+
+        Refused, with the code as the \`message\`: 400 \`${E.nameNotAllowed}\`
+        or \`${E.tagNotAllowed}\`; 403 \`${E.accountTooYoung}\` (an account
+        younger than ${GUILD_TIMERS.foundMinAccountAgeDays} days); 409
+        \`${E.alreadyInGuild}\`, \`${E.nameTaken}\` or \`${E.rejoinWait}\`
+        (the caller left or was removed less than
+        ${GUILD_TIMERS.rejoinWaitHours} hours ago). Founding withdraws the
+        caller's pending applications and declines their pending invites.
+    `,
+    body: FoundGuildRequestSchema,
+    responses: {
+        201: { description: 'Founded: the new guild\'s card', body: GuildCardSchema },
+        400: { description: `Not a valid body, \`${E.nameNotAllowed}\` or \`${E.tagNotAllowed}\``, body: PmdErrorResponse },
+        ...signedIn,
+        403: { description: `\`${E.accountTooYoung}\``, body: PmdErrorResponse },
+        409: { description: `\`${E.alreadyInGuild}\`, \`${E.nameTaken}\` or \`${E.rejoinWait}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
+export const pmdGetMyGuild = defineRoute({
+    operationId: 'pmdGetMyGuild',
+    method: 'get',
+    path: '/pmd/guilds/mine',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'The caller\'s guild, and their pending invites and applications',
+    description: doc`
+        The caller's membership (null when they belong to no guild), with the
+        applications pending to their guild when they lead it or are an
+        officer; the invites pending to them; their own pending applications;
+        and when they may next join or found a guild.
+    `,
+    responses: {
+        200: { description: 'The caller\'s guild standing', body: MyGuildResponseSchema },
+        ...signedIn,
+        ...guildsThrottled('guilds-read'),
+    },
+});
+
+export const pmdGetGuild = defineRoute({
+    operationId: 'pmdGetGuild',
+    method: 'get',
+    path: '/pmd/guilds/{id}',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'A guild\'s card',
+    description: doc`
+        A guild's card: its summary, its roster (leader, officers, members,
+        each oldest first) and its server facts: members by badge, confirmed
+        rescues and raid claims. Refused 404 \`${E.guildGone}\`.
+    `,
+    params: guildIdParams,
+    responses: {
+        200: { description: 'The guild\'s card', body: GuildCardSchema },
+        400: { description: '`id` is not a positive integer', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: `\`${E.guildGone}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-read'),
+    },
+});
+
+// ── joining ─────────────────────────────────────────────────────────────────
+
+export const pmdInviteToGuild = defineRoute({
+    operationId: 'pmdInviteToGuild',
+    method: 'post',
+    path: '/pmd/guilds/mine/invites',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Invite a friend to the caller\'s guild',
+    description: doc`
+        The caller's guild's leader or an officer invites \`userId\`, who must
+        be the caller's mutual friend. When that player already has an
+        application pending to the guild, this accepts it instead.
+
+        Refused, with the code as the \`message\`: 400 \`${E.selfTarget}\`;
+        403 \`${E.notPermitted}\` (the caller is a member) or
+        \`${E.notFriends}\`; 404 \`${E.notInGuild}\` or \`${E.playerGone}\`;
+        409 \`${E.alreadyInGuild}\` (the friend belongs to a guild),
+        \`${E.guildFull}\` (${GUILD_LIMITS.maxMembers} members),
+        \`${E.requestPending}\`, \`${E.requestLimit}\` or
+        \`${E.declinedForGood}\` (the friend declined this guild with
+        \`dontAskAgain\`).
+    `,
+    body: GuildInviteRequestSchema,
+    responses: {
+        204: { description: 'Invited, or the friend\'s application accepted' },
+        400: { description: `Not a valid body, or \`${E.selfTarget}\``, body: PmdErrorResponse },
+        ...signedIn,
+        403: { description: `\`${E.notPermitted}\` or \`${E.notFriends}\``, body: PmdErrorResponse },
+        404: { description: `\`${E.notInGuild}\` or \`${E.playerGone}\``, body: PmdErrorResponse },
+        409: {
+            description: `\`${E.alreadyInGuild}\`, \`${E.guildFull}\`, \`${E.requestPending}\`, \`${E.requestLimit}\` or \`${E.declinedForGood}\``,
+            body: PmdErrorResponse,
+        },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
+export const pmdApplyToGuild = defineRoute({
+    operationId: 'pmdApplyToGuild',
+    method: 'post',
+    path: '/pmd/guilds/{id}/applications',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Apply to join a guild',
+    description: doc`
+        The caller applies to the guild; its leader or an officer answers.
+        When the guild already has an invite pending to the caller, this
+        accepts it instead.
+
+        Refused, with the code as the \`message\`: 404 \`${E.guildGone}\`; 409
+        \`${E.alreadyInGuild}\`, \`${E.rejoinWait}\`, \`${E.guildFull}\`,
+        \`${E.requestPending}\`, \`${E.requestLimit}\` or
+        \`${E.declinedForGood}\` (the guild declined the caller with
+        \`dontAskAgain\`).
+    `,
+    params: guildIdParams,
+    responses: {
+        204: { description: 'Applied, or the guild\'s invite accepted' },
+        400: { description: '`id` is not a positive integer', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: `\`${E.guildGone}\``, body: PmdErrorResponse },
+        409: {
+            description: `\`${E.alreadyInGuild}\`, \`${E.rejoinWait}\`, \`${E.guildFull}\`, \`${E.requestPending}\`, \`${E.requestLimit}\` or \`${E.declinedForGood}\``,
+            body: PmdErrorResponse,
+        },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
+export const pmdAcceptGuildRequest = defineRoute({
+    operationId: 'pmdAcceptGuildRequest',
+    method: 'post',
+    path: '/pmd/guilds/requests/{id}/accept',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Accept an invite to the caller, or an application to their guild',
+    description: doc`
+        Accepts a pending invite sent to the caller (they join the guild), or
+        an application to the guild the caller leads or is an officer of (the
+        applicant joins). Joining withdraws the joiner's other pending
+        applications and declines their other invites.
+
+        Refused, with the code as the \`message\`: 403
+        \`${E.notRequestRecipient}\`; 404 \`${E.requestGone}\` or
+        \`${E.guildGone}\`; 409 \`${E.alreadyInGuild}\`, \`${E.rejoinWait}\`
+        or \`${E.guildFull}\`.
+    `,
+    params: requestIdParams,
+    responses: {
+        204: { description: 'Accepted: the player is a member' },
+        400: { description: '`id` is not a positive integer', body: PmdErrorResponse },
+        ...signedIn,
+        403: { description: `\`${E.notRequestRecipient}\``, body: PmdErrorResponse },
+        404: { description: `\`${E.requestGone}\` or \`${E.guildGone}\``, body: PmdErrorResponse },
+        409: { description: `\`${E.alreadyInGuild}\`, \`${E.rejoinWait}\` or \`${E.guildFull}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
+export const pmdDeclineGuildRequest = defineRoute({
+    operationId: 'pmdDeclineGuildRequest',
+    method: 'post',
+    path: '/pmd/guilds/requests/{id}/decline',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Decline an invite or application, optionally for good',
+    description: doc`
+        Declines a pending invite sent to the caller, or an application to
+        their guild; it is no longer listed. With \`dontAskAgain\`, that
+        guild may not invite the player again (an invite), or the player may
+        not apply to that guild again (an application): refused 409
+        \`${E.declinedForGood}\`.
+
+        Refused, with the code as the \`message\`: 403
+        \`${E.notRequestRecipient}\`; 404 \`${E.requestGone}\`.
+    `,
+    params: requestIdParams,
+    body: GuildDeclineRequestSchema,
+    responses: {
+        204: { description: 'Declined' },
+        400: { description: '`id` is not a positive integer, or not a valid body', body: PmdErrorResponse },
+        ...signedIn,
+        403: { description: `\`${E.notRequestRecipient}\``, body: PmdErrorResponse },
+        404: { description: `\`${E.requestGone}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
+export const pmdLeaveGuild = defineRoute({
+    operationId: 'pmdLeaveGuild',
+    method: 'post',
+    path: '/pmd/guilds/mine/leave',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Leave the caller\'s guild',
+    description: doc`
+        The caller leaves their guild and waits ${GUILD_TIMERS.rejoinWaitHours}
+        hours before joining or founding another. A leader who is the last
+        member disbands it.
+
+        Refused, with the code as the \`message\`: 404 \`${E.notInGuild}\`;
+        409 \`${E.leaderMustHandOver}\` (the leader, with members left:
+        promote an officer to leader first).
+    `,
+    responses: {
+        204: { description: 'Left' },
+        ...signedIn,
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        409: { description: `\`${E.leaderMustHandOver}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
+// ── running a guild ─────────────────────────────────────────────────────────
+
+export const pmdRemoveGuildMember = defineRoute({
+    operationId: 'pmdRemoveGuildMember',
+    method: 'delete',
+    path: '/pmd/guilds/mine/members/{userId}',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Remove a member from the caller\'s guild',
+    description: doc`
+        Removes \`userId\` from the caller's guild; they wait
+        ${GUILD_TIMERS.rejoinWaitHours} hours before joining or founding
+        another. The leader removes anyone; an officer removes members only.
+
+        Refused, with the code as the \`message\`: 400 \`${E.selfTarget}\`
+        (leave instead); 403 \`${E.notPermitted}\`; 404 \`${E.notInGuild}\` or
+        \`${E.playerGone}\`.
+    `,
+    params: memberParams,
+    responses: {
+        204: { description: 'Removed' },
+        400: { description: `\`userId\` is not a positive integer, or \`${E.selfTarget}\``, body: PmdErrorResponse },
+        ...signedIn,
+        403: { description: `\`${E.notPermitted}\`: an officer removes members only`, body: PmdErrorResponse },
+        404: { description: `\`${E.notInGuild}\`, or \`${E.playerGone}\`: no such member of the caller's guild`, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
+export const pmdPromoteGuildMember = defineRoute({
+    operationId: 'pmdPromoteGuildMember',
+    method: 'post',
+    path: '/pmd/guilds/mine/members/{userId}/promote',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Promote a member to officer, or an officer to leader',
+    description: doc`
+        The leader only. A member becomes an officer; an officer becomes the
+        leader, and the caller an officer in their place.
+
+        Refused, with the code as the \`message\`: 400 \`${E.selfTarget}\`;
+        403 \`${E.notPermitted}\`; 404 \`${E.notInGuild}\` or
+        \`${E.playerGone}\`; 409 \`${E.officerLimit}\`
+        (${GUILD_LIMITS.maxOfficers} officers) or \`${E.roleUnchanged}\`.
+    `,
+    params: memberParams,
+    responses: memberResponses(`\`${E.notPermitted}\`: only the leader promotes`, `\`${E.officerLimit}\` or \`${E.roleUnchanged}\``),
+});
+
+export const pmdDemoteGuildMember = defineRoute({
+    operationId: 'pmdDemoteGuildMember',
+    method: 'post',
+    path: '/pmd/guilds/mine/members/{userId}/demote',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Demote an officer to member',
+    description: doc`
+        The leader only: an officer becomes a member.
+
+        Refused, with the code as the \`message\`: 400 \`${E.selfTarget}\`;
+        403 \`${E.notPermitted}\`; 404 \`${E.notInGuild}\` or
+        \`${E.playerGone}\`; 409 \`${E.roleUnchanged}\` (already a member).
+    `,
+    params: memberParams,
+    responses: memberResponses(`\`${E.notPermitted}\`: only the leader demotes`, `\`${E.roleUnchanged}\``),
+});
+
+export const pmdRenameGuild = defineRoute({
+    operationId: 'pmdRenameGuild',
+    method: 'put',
+    path: '/pmd/guilds/mine/name',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Rename the caller\'s guild, once a week',
+    description: doc`
+        The leader only, once every ${GUILD_TIMERS.renameCooldownDays} days
+        (\`GuildMembership.renameAvailableAt\`). An admin's name reset clears
+        the wait.
+
+        Refused, with the code as the \`message\`: 400
+        \`${E.nameNotAllowed}\`; 403 \`${E.notPermitted}\`; 404
+        \`${E.notInGuild}\`; 409 \`${E.nameTaken}\` or
+        \`${E.renameCooldown}\`.
+    `,
+    body: RenameGuildRequestSchema,
+    responses: {
+        200: { description: 'Renamed: the guild\'s card', body: GuildCardSchema },
+        400: { description: `Not a valid body, or \`${E.nameNotAllowed}\``, body: PmdErrorResponse },
+        ...signedIn,
+        403: { description: `\`${E.notPermitted}\`: only the leader renames`, body: PmdErrorResponse },
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        409: { description: `\`${E.nameTaken}\` or \`${E.renameCooldown}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
+// ── admin ───────────────────────────────────────────────────────────────────
+
+export const pmdAdminResetGuildName = defineRoute({
+    operationId: 'pmdAdminResetGuildName',
+    method: 'post',
+    path: '/pmd/admin/guilds/{id}/reset-name',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Admin: reset a guild\'s name',
+    description: doc`
+        Needs \`admin:access\`. Replaces the guild's name with
+        \`guildPlaceholderName(id)\` and clears the rename wait, so its leader
+        may choose a new one at once. For a name that got past the filter or
+        a report (reason \`guild\`). Refused 404 \`${E.guildGone}\`.
+    `,
+    params: guildIdParams,
+    responses: {
+        200: { description: 'Reset: the guild\'s card', body: GuildCardSchema },
+        400: { description: '`id` is not a positive integer', body: PmdErrorResponse },
+        ...signedIn,
+        ...adminOnly,
+        404: { description: `\`${E.guildGone}\``, body: PmdErrorResponse },
+    },
+});
+
+export const pmdAdminDisbandGuild = defineRoute({
+    operationId: 'pmdAdminDisbandGuild',
+    method: 'delete',
+    path: '/pmd/admin/guilds/{id}',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Admin: disband a guild',
+    description: doc`
+        Needs \`admin:access\`. Removes the guild from the roll with every
+        membership, invite and application; its members wait no rejoin time.
+        Refused 404 \`${E.guildGone}\`.
+    `,
+    params: guildIdParams,
+    responses: {
+        204: { description: 'Disbanded' },
+        400: { description: '`id` is not a positive integer', body: PmdErrorResponse },
+        ...signedIn,
+        ...adminOnly,
+        404: { description: `\`${E.guildGone}\``, body: PmdErrorResponse },
+    },
+});
+
+/** The player-facing guild routes. */
+export const pmdGuildPlayerRoutes = [
+    pmdListGuilds,
+    pmdFoundGuild,
+    pmdGetMyGuild,
+    pmdGetGuild,
+    pmdInviteToGuild,
+    pmdApplyToGuild,
+    pmdAcceptGuildRequest,
+    pmdDeclineGuildRequest,
+    pmdLeaveGuild,
+    pmdRemoveGuildMember,
+    pmdPromoteGuildMember,
+    pmdDemoteGuildMember,
+    pmdRenameGuild,
+] as const;
+
+/** The admin guild routes (`admin:access`). */
+export const pmdGuildAdminRoutes = [pmdAdminResetGuildName, pmdAdminDisbandGuild] as const;
+
+export const pmdGuildsRoutes = [...pmdGuildPlayerRoutes, ...pmdGuildAdminRoutes] as const;

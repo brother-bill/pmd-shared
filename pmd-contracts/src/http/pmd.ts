@@ -30,6 +30,7 @@ import { pmdRescueRoutes } from './pmd-rescue/routes';
 import { pmdRegisterOwnSchemas, type PmdRegisterOwnSchemas } from './pmd-register/schemas';
 import { pmdRegisterRoutes } from './pmd-register/routes';
 import { pmdFriendsRoutes } from './pmd-friends/routes';
+import { pmdGuildsRoutes } from './pmd-guilds/routes';
 import { pmdGiftsRoutes } from './pmd-gifts/routes';
 import { pmdHomeOwnSchemas, type PmdHomeOwnSchemas } from './pmd-home/schemas';
 import { pmdHomeRoutes } from './pmd-home/routes';
@@ -123,6 +124,7 @@ export const pmdRoutes: readonly RouteDefinition[] = [
     ...pmdRescueRoutes,
     ...pmdRegisterRoutes,
     ...pmdFriendsRoutes,
+    ...pmdGuildsRoutes,
     ...pmdGiftsRoutes,
     ...pmdHomeRoutes,
     ...pmdMarketRoutes,

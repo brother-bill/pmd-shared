@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+    FoundGuildRequestSchema,
+    GUILD_EMBLEM_COLORS,
+    GUILD_EMBLEM_SHAPES,
+    GUILD_EMBLEM_SYMBOLS,
+    GUILD_ERROR_CODES,
+    GUILD_LIMITS,
+    GUILD_ROLES,
+    GUILD_TIMERS,
+    GuildCardSchema,
+    GuildDeclineRequestSchema,
+    GuildEmblemSchema,
+    GuildNameSchema,
+    GuildRollPageSchema,
+    GuildTagSchema,
+    MyGuildResponseSchema,
+    PmdErrorResponse,
+    guildNameKey,
+    guildPlaceholderName,
+    isGuildNameAllowed,
+    pmdGuilds,
+    pmdRoutes,
+} from '../src';
+
+/** Player guilds, phase 1: the Guild Roll (doc 87 §6). */
+
+const card = {
+    userId: 1, teamName: 'Lampkeepers', alias: 'Brave Charizard #4821',
+    aliasAvatar: 'charizard', leaderSpecies: null, rankTier: 1,
+};
+const emblem = { shape: 'shield', symbol: 'beacon', primary: 'gold', secondary: 'navy' } as const;
+const summary = {
+    id: 3, name: 'Lamp Bearers', tag: 'LAMP', emblem, memberCount: 1,
+    openToNewPlayers: true, foundedAt: '2026-12-09T12:00:00.000Z',
+};
+const guild = {
+    ...summary,
+    members: [{ player: card, role: 'leader', joinedAt: summary.foundedAt }],
+    stats: { membersByBadge: [{ badge: 'helper', count: 1 }], confirmedRescues: 4, raidClaims: 2 },
+};
+
+async function runTests(): Promise<void> {
+    await describe('the guild rules', async () => {
+        await it('hold the caps and timers the brief sets', () => {
+            assert.equal(GUILD_LIMITS.maxMembers, 30);
+            assert.equal(GUILD_LIMITS.maxOfficers, 4);
+            assert.equal(GUILD_LIMITS.guildsPerAccount, 1);
+            assert.equal(GUILD_TIMERS.rejoinWaitHours, 24);
+            assert.equal(GUILD_TIMERS.renameCooldownDays, 7);
+            assert.equal(GUILD_TIMERS.absentLeaderHandoverDays, 30);
+            assert.equal(GUILD_TIMERS.foundMinAccountAgeDays, 7);
+            assert.deepEqual(GUILD_ROLES, ['leader', 'officer', 'member']);
+        });
+
+        await it('build an emblem from 8 shapes, 12 symbols and two palette colors, never an image', () => {
+            assert.equal(GUILD_EMBLEM_SHAPES.length, 8);
+            assert.equal(GUILD_EMBLEM_SYMBOLS.length, 12);
+            assert.equal(new Set(GUILD_EMBLEM_SHAPES).size, 8);
+            assert.equal(new Set(GUILD_EMBLEM_SYMBOLS).size, 12);
+            assert.equal(new Set(GUILD_EMBLEM_COLORS).size, GUILD_EMBLEM_COLORS.length);
+            assert.deepEqual(GuildEmblemSchema.parse(emblem), emblem);
+            assert.deepEqual(GuildEmblemSchema.parse({ ...emblem, secondary: 'gold' }), { ...emblem, secondary: 'gold' });
+            assert.equal(GuildEmblemSchema.safeParse({ ...emblem, shape: 'skull' }).success, false);
+            assert.equal(GuildEmblemSchema.safeParse({ ...emblem, primary: '#ff0000' }).success, false);
+            assert.deepEqual(Object.keys(GuildEmblemSchema.parse({ ...emblem, image: 'data:image/png;base64,' })).sort(),
+                ['primary', 'secondary', 'shape', 'symbol']);
+        });
+
+        await it('take a name of 3–24 characters that the chat filter leaves alone', () => {
+            for (const name of ['Lamp Bearers', 'Abc', 'Team Rocket & Co', "Night's Watch", 'Ñandú 99', 'x'.repeat(24)]) {
+                assert.equal(GuildNameSchema.safeParse(name).success, true, name);
+            }
+            for (const name of ['ab', 'x'.repeat(25), ' Lamp', 'Lamp ', 'Lamp  Bearers', 'Lamp!', '-Lamp', 'Lamp-', 'Lamp\nBearers', 'Shit Lords']) {
+                assert.equal(isGuildNameAllowed(name), false, name);
+                assert.equal(GuildNameSchema.safeParse(name).success, false, name);
+            }
+        });
+
+        await it('fold names case-insensitively for uniqueness', () => {
+            assert.equal(guildNameKey('Lamp Bearers'), guildNameKey('lamp BEARERS'));
+            assert.equal(guildNameKey('Ｌａｍｐ'), guildNameKey('lamp'));
+            assert.notEqual(guildNameKey('Lamp Bearers'), guildNameKey('Lamp Bearer'));
+        });
+
+        await it('take a tag of 2–4 letters or digits', () => {
+            for (const tag of ['LB', 'lamp', 'X9', '2026']) assert.equal(GuildTagSchema.safeParse(tag).success, true, tag);
+            for (const tag of ['L', 'LAMPS', 'L B', 'É9', 'L-B', 'FUCK']) assert.equal(GuildTagSchema.safeParse(tag).success, false, tag);
+        });
+
+        await it('reset a name to one that is itself allowed', () => {
+            assert.equal(isGuildNameAllowed(guildPlaceholderName(1)), true);
+            assert.equal(isGuildNameAllowed(guildPlaceholderName(2_147_483_647)), true);
+        });
+    });
+
+    await describe('the guild wire', async () => {
+        await it('round-trips a card holding server facts only', () => {
+            assert.deepEqual(GuildCardSchema.parse(guild), guild);
+            assert.deepEqual(GuildRollPageSchema.parse({ items: [summary], nextCursor: null, hasMore: false }),
+                { items: [summary], nextCursor: null, hasMore: false });
+            assert.equal(GuildCardSchema.safeParse({ ...guild, members: [] }).success, false);
+            assert.equal(GuildCardSchema.safeParse({ ...guild, memberCount: GUILD_LIMITS.maxMembers + 1 }).success, false);
+            assert.equal(GuildCardSchema.safeParse({ ...guild, stats: { ...guild.stats, raidClaims: -1 } }).success, false);
+            const parsed = GuildCardSchema.parse({ ...guild, stats: { ...guild.stats, storage: ['oran-berry'] } });
+            assert.deepEqual(Object.keys(parsed.stats).sort(), ['confirmedRescues', 'membersByBadge', 'raidClaims']);
+        });
+
+        await it('answers the caller with no guild as a null membership', () => {
+            const none = { membership: null, invites: [], applications: [], rejoinAvailableAt: null };
+            assert.deepEqual(MyGuildResponseSchema.parse(none), none);
+            const request = { id: 9, kind: 'invite', guild: summary, player: card, createdAt: summary.foundedAt };
+            const member = {
+                membership: { guild, role: 'leader', joinedAt: summary.foundedAt, renameAvailableAt: null, applications: [] },
+                invites: [], applications: [], rejoinAvailableAt: null,
+            };
+            assert.deepEqual(MyGuildResponseSchema.parse(member), member);
+            assert.deepEqual(MyGuildResponseSchema.parse({ ...none, invites: [request] }).invites, [request]);
+        });
+
+        await it('founds with a valid name, tag and emblem, and declines without asking again by default', () => {
+            const body = { name: 'Lamp Bearers', tag: 'LAMP', emblem, openToNewPlayers: false };
+            assert.deepEqual(FoundGuildRequestSchema.parse(body), body);
+            assert.equal(FoundGuildRequestSchema.safeParse({ ...body, name: 'ab' }).success, false);
+            assert.equal(FoundGuildRequestSchema.safeParse({ ...body, tag: 'TOOLONG' }).success, false);
+            assert.deepEqual(GuildDeclineRequestSchema.parse({}), { dontAskAgain: false });
+            assert.deepEqual(GuildDeclineRequestSchema.parse({ dontAskAgain: true }), { dontAskAgain: true });
+        });
+
+        await it('has error codes that are unique kebab-case keys', () => {
+            const codes = Object.values(GUILD_ERROR_CODES);
+            assert.equal(new Set(codes).size, codes.length);
+            for (const code of codes) assert.match(code, /^[a-z]+(-[a-z]+)*$/);
+        });
+    });
+
+    await describe('the guild routes', async () => {
+        const { pmdGuildsRoutes, pmdGuildPlayerRoutes, pmdGuildAdminRoutes } = pmdGuilds;
+
+        await it('are the roll, founding, joining, running a guild and the admin pair, each a PMD route tagged PmdGuilds', () => {
+            assert.deepEqual(pmdGuildsRoutes.map(route => `${route.method} ${route.path}`), [
+                'get /pmd/guilds',
+                'post /pmd/guilds',
+                'get /pmd/guilds/mine',
+                'get /pmd/guilds/{id}',
+                'post /pmd/guilds/mine/invites',
+                'post /pmd/guilds/{id}/applications',
+                'post /pmd/guilds/requests/{id}/accept',
+                'post /pmd/guilds/requests/{id}/decline',
+                'post /pmd/guilds/mine/leave',
+                'delete /pmd/guilds/mine/members/{userId}',
+                'post /pmd/guilds/mine/members/{userId}/promote',
+                'post /pmd/guilds/mine/members/{userId}/demote',
+                'put /pmd/guilds/mine/name',
+                'post /pmd/admin/guilds/{id}/reset-name',
+                'delete /pmd/admin/guilds/{id}',
+            ]);
+            for (const route of pmdGuildsRoutes) {
+                assert.ok(pmdRoutes.includes(route), route.operationId);
+                assert.deepEqual(route.tags, ['PmdGuilds'], route.operationId);
+                assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
+            }
+        });
+
+        await it('name each refusal by its error code', () => {
+            const codes = new Set<string>(Object.values(GUILD_ERROR_CODES));
+            for (const route of pmdGuildsRoutes) {
+                for (const [status, response] of Object.entries(route.responses)) {
+                    if (!/^[45]/.test(status) || status === '401' || route.operationId.startsWith('pmdAdmin') && status === '403') continue;
+                    if (status === '400' && !/`[a-z-]+`/.test(response.description.replace(/`(id|userId)`/g, ''))) continue;
+                    const named = [...response.description.matchAll(/`([a-z]+(?:-[a-z]+)+|[a-z]+)`/g)].map(match => match[1]);
+                    assert.ok(named.some(code => codes.has(code)), `${route.operationId} ${status}: ${response.description}`);
+                    assert.equal((response as { body?: unknown }).body, PmdErrorResponse);
+                }
+            }
+        });
+
+        await it('keep the admin pair behind admin:access, answering 403 to anyone else', () => {
+            assert.equal(pmdGuildAdminRoutes.length, 2);
+            for (const route of pmdGuildAdminRoutes) {
+                assert.ok(route.path.startsWith('/pmd/admin/guilds/'), route.operationId);
+                assert.match(route.description, /admin:access/);
+                assert.match(route.responses[403].description, /admin:access/);
+            }
+            for (const route of pmdGuildPlayerRoutes) assert.ok(!route.path.startsWith('/pmd/admin/'), route.operationId);
+        });
+    });
+}
+
+runTests().catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+});
