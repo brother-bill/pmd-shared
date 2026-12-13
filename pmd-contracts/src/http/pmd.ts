@@ -26,6 +26,7 @@ import type { z } from 'zod';
 import { PmdErrorResponse } from './pmd-common/schemas';
 import { pmdSaveRoutes } from './pmd-save/routes';
 import { pmdDailyRoutes } from './pmd-daily/routes';
+import { pmdSeedsRoutes } from './pmd-seeds/routes';
 import { pmdRescueRoutes } from './pmd-rescue/routes';
 import { pmdRegisterOwnSchemas, type PmdRegisterOwnSchemas } from './pmd-register/schemas';
 import { pmdRegisterRoutes } from './pmd-register/routes';
@@ -121,6 +122,7 @@ export const pmdSchemas: PmdSchemas = (() => {
 export const pmdRoutes: readonly RouteDefinition[] = [
     ...pmdSaveRoutes,
     ...pmdDailyRoutes,
+    ...pmdSeedsRoutes,
     ...pmdRescueRoutes,
     ...pmdRegisterRoutes,
     ...pmdFriendsRoutes,
