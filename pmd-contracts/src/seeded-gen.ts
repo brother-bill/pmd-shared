@@ -99,10 +99,16 @@ export interface SeededGeneratorPin {
  * day. A commit that bumps `GENERATOR_VERSION` appends a row here whose
  * `fromDay` is a day after the deploy, so the day the deploy lands keeps its
  * old version for every build still on it. Append only: editing a row
- * re-pins days players have already played.
+ * re-pins days players have already played. pmd-online's
+ * `generator-pin.spec.ts` fails while the newest row's version is not its
+ * `GENERATOR_VERSION`, so a bump that forgets this table goes red there.
  */
 export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     { fromDay: '2026-12-12', version: 15 },
+    // Generator 16 (theme x band floor loot) landed in pmd-online on
+    // 2026-12-12 without its row; it plays from the game day after this one
+    // landed (2026-12-13). No seeded run had been played, so no day moved.
+    { fromDay: '2026-12-14', version: 16 },
 ];
 
 /**
