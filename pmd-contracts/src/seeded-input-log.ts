@@ -167,11 +167,13 @@ const MAX_COORD = 999;
  */
 const NAME_PATTERN = /^[^\p{Cc}\p{Cs}"\\]+$/u;
 
-const OP_OF_YES_NO = SEEDED_LOG_YES_NO_OPS;
-const YES_NO_OF_OP: Readonly<Record<string, SeededLogYesNoPrompt>> = Object.fromEntries(
+/** The ops by prompt or type, read as maps a caller's unchecked value may miss. */
+const OP_OF_YES_NO: Readonly<Partial<Record<string, string>>> = SEEDED_LOG_YES_NO_OPS;
+const OP_OF_ACTION: Readonly<Partial<Record<string, string>>> = SEEDED_LOG_ACTION_OPS;
+const YES_NO_OF_OP: Readonly<Partial<Record<string, SeededLogYesNoPrompt>>> = Object.fromEntries(
     Object.entries(SEEDED_LOG_YES_NO_OPS).map(([prompt, op]) => [op, prompt as SeededLogYesNoPrompt]),
 );
-const ACTION_OF_OP: Readonly<Record<string, SeededLogActionType>> = Object.fromEntries(
+const ACTION_OF_OP: Readonly<Partial<Record<string, SeededLogActionType>>> = Object.fromEntries(
     Object.entries(SEEDED_LOG_ACTION_OPS).map(([type, op]) => [op, type as SeededLogActionType]),
 );
 
@@ -184,6 +186,11 @@ const FLOOR_TOKEN = /^#(\d{1,2})$/;
 const OP_CHAR = /[A-Za-z#~]/;
 /** Markers, not commands: a floor, a resume and a gap never fold into `*n`. */
 const UNREPEATED = new Set(['#', 'r', '~']);
+
+/** A match's groups, an optional group that did not take part read as undefined. */
+function groupsOf(match: RegExpExecArray): readonly (string | undefined)[] {
+    return match;
+}
 
 function isName(value: string): boolean {
     return value.length >= 1 && value.length <= L.maxNameChars && NAME_PATTERN.test(value);
@@ -253,7 +260,7 @@ export class SeededInputLogWriter {
         const token = this.tokenOf(entry, added);
         if (token === null) return false;
         if (this.entries + 1 > L.maxEntries || this.names.length + added.length > L.maxNames) return this.stop();
-        const folds = token === this.pending && this.repeat < L.maxRepeat && !UNREPEATED.has(token[0] ?? '');
+        const folds = token === this.pending && this.repeat < L.maxRepeat && !UNREPEATED.has(token.charAt(0));
         const length = folds
             ? this.flushed.length + rendered(token, this.repeat + 1).length
             : this.flushed.length + rendered(this.pending, this.repeat).length + token.length;
@@ -325,9 +332,9 @@ export class SeededInputLogWriter {
     }
 
     private actionToken(action: SeededLogAction, added: string[]): string | null {
-        const op = SEEDED_LOG_ACTION_OPS[action.type];
+        const op = OP_OF_ACTION[action.type];
         if (!op) return null;
-        let token: string = op;
+        let token = op;
         if (action.direction !== undefined) {
             const digit = SEEDED_LOG_DIRECTIONS.indexOf(action.direction);
             if (digit < 0) return null;
@@ -386,7 +393,9 @@ export type SeededInputLogRead =
  * floor, and the expanded count against `maxEntries`.
  */
 export function readSeededInputLog(log: SeededInputLog): SeededInputLogRead {
-    if (log.v !== SEEDED_INPUT_LOG_VERSION) return { ok: false, error: `unknown version ${String(log.v)}` };
+    /** Typed as the one version, but read off the wire. */
+    const version: number = log.v;
+    if (version !== SEEDED_INPUT_LOG_VERSION) return { ok: false, error: `unknown version ${String(version)}` };
     if (log.stream.length > L.maxStreamChars) return { ok: false, error: 'stream too long' };
     if (log.names.length > L.maxNames) return { ok: false, error: 'too many names' };
     const badName = log.names.findIndex(name => !isName(name));
@@ -432,36 +441,39 @@ function readToken(token: string, names: readonly string[]): { entry: SeededLogE
     if (op === 'L') {
         const match = LEARN_TOKEN.exec(token);
         if (!match) return 'not a learn-move answer';
-        const forget = match[1] === undefined ? null : readName(match[1], names);
-        if (forget === undefined || (match[1] !== undefined && forget === null)) return 'no such name';
-        const repeat = readRepeat(match[2]);
+        const [, forgetRef, repeatDigits] = groupsOf(match);
+        const forget = forgetRef === undefined ? null : readName(forgetRef, names);
+        if (forget === undefined || (forgetRef !== undefined && forget === null)) return 'no such name';
+        const repeat = readRepeat(repeatDigits);
         return typeof repeat === 'string' ? repeat : { entry: { kind: 'choice', prompt: 'learn-move', forget }, repeat };
     }
     if (op === 'B') {
         const match = BAG_TOKEN.exec(token);
         if (!match) return 'not a full-bag answer';
-        const repeat = readRepeat(match[2]);
-        const drop = match[1] === undefined ? null : Number(match[1]);
+        const [, slot, repeatDigits] = groupsOf(match);
+        const repeat = readRepeat(repeatDigits);
+        const drop = slot === undefined ? null : Number(slot);
         return typeof repeat === 'string' ? repeat : { entry: { kind: 'choice', prompt: 'full-bag', drop }, repeat };
     }
     if (op === 'P') {
         const match = CHECKOUT_TOKEN.exec(token);
         const answer = match ? SEEDED_LOG_CHECKOUT_ANSWERS[Number(match[1])] : undefined;
         if (!match || !answer) return 'not a checkout answer';
-        const repeat = readRepeat(match[2]);
+        const repeat = readRepeat(groupsOf(match)[2]);
         return typeof repeat === 'string' ? repeat : { entry: { kind: 'choice', prompt: 'checkout', answer }, repeat };
     }
     const yesNo = YES_NO_TOKEN.exec(token);
     if (yesNo) {
-        const prompt = YES_NO_OF_OP[yesNo[1] ?? ''];
+        const [, promptOp, answerChar, repeatDigits] = groupsOf(yesNo);
+        const prompt = YES_NO_OF_OP[promptOp ?? ''];
         if (!prompt) return 'unknown prompt';
-        const answer = yesNo[2] === '-' ? null : yesNo[2] === '1';
-        const repeat = readRepeat(yesNo[3]);
+        const answer = answerChar === '-' ? null : answerChar === '1';
+        const repeat = readRepeat(repeatDigits);
         return typeof repeat === 'string' ? repeat : { entry: { kind: 'choice', prompt, answer }, repeat };
     }
     const action = ACTION_TOKEN.exec(token);
     if (!action) return 'not a token';
-    const [, opChar, dir, nameRef, targetRef, moveRef, x, y, confused, repeatDigits] = action;
+    const [, opChar, dir, nameRef, targetRef, moveRef, x, y, confused, repeatDigits] = groupsOf(action);
     const type = ACTION_OF_OP[opChar ?? ''];
     if (!type) return 'unknown action';
     const name = readName(nameRef, names);
