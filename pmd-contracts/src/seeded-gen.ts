@@ -109,6 +109,10 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // 2026-12-12 without its row; it plays from the game day after this one
     // landed (2026-12-13). No seeded run had been played, so no day moved.
     { fromDay: '2026-12-14', version: 16 },
+    // Generator 17 (pmd-online doc 87 §9.2.4): a public seed is no longer the
+    // layout seed, the server's layout salt sits between them. It lands on
+    // 2026-12-14 and plays from the game day after, as the deploy rule asks.
+    { fromDay: '2026-12-15', version: 17 },
 ];
 
 /**
