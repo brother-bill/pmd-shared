@@ -290,6 +290,8 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Luxio": { dexNo: 404, from: ["Shinx"] },
     "Luxray": { dexNo: 405, from: ["Luxio"] },
     "Lycanroc": { dexNo: 745, from: ["Rockruff"] },
+    "Lycanroc-Dusk": { dexNo: 745, from: ["Rockruff"] },
+    "Lycanroc-Midnight": { dexNo: 745, from: ["Rockruff"] },
     "Mabosstiff": { dexNo: 943, from: ["Maschiff"] },
     "Machamp": { dexNo: 68, from: ["Machoke"] },
     "Machoke": { dexNo: 67, from: ["Machop"] },
