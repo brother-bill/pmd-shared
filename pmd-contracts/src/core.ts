@@ -319,6 +319,10 @@ export {
     nextGameDayRollover,
 } from './game-day';
 
+// Eggs (pmd-online doc 91 §2.1, §3.1): which daily notice's "???" is an Egg,
+// and the daily roll an Egg hatches at. api-time's `egg` mint re-runs both.
+export { EGG_BOARD_CHANCE, EGG_HATCH_SLACK_MINUTES, boardEgg, eggHatchDueAt } from './eggs';
+
 export {
     TRADE_RULES,
     VAULT_ELIGIBLE_ITEM_IDS,
