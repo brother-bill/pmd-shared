@@ -28,6 +28,7 @@ const NAMESPACES = {
     pmdGifts: pmd.pmdGifts,
     pmdGuilds: pmd.pmdGuilds,
     pmdHome: pmd.pmdHome,
+    pmdLanterns: pmd.pmdLanterns,
     pmdMarket: pmd.pmdMarket,
     pmdMinecraftRaid: pmd.pmdMinecraftRaid,
     pmdMinecraftTravel: pmd.pmdMinecraftTravel,
@@ -436,6 +437,44 @@ async function runTests(): Promise<void> {
             assert.deepEqual(board.rows, [row], 'a row strips anything it does not name');
             assert.deepEqual(Object.keys(pmd.SeededBoardRowSchema.shape).sort(), ['alias', 'aliasAvatar', 'floor', 'outcome', 'rank', 'timeMs', 'userId', 'you']);
             assert.equal(pmd.SEEDED_BOARD_LIMITS.maxRows, pmd.FRIEND_LIMITS.maxFriends + 1);
+        });
+    });
+
+    await describe('the lantern wall, /pmd/lanterns', async () => {
+        const { pmdGetLanternWall, pmdPutMyLantern, pmdLanternsRoutes } = pmd.pmdLanterns;
+        const statusesOf = (route: { responses: object }) => Object.keys(route.responses).sort();
+
+        await it('are two PMD routes under the PmdLanterns tag, after the story\'s', () => {
+            assert.deepEqual(pmdLanternsRoutes, [pmdGetLanternWall, pmdPutMyLantern]);
+            assert.deepEqual(pmdLanternsRoutes.map(route => `${route.method} ${route.path}`), ['get /pmd/lanterns', 'put /pmd/lanterns/mine']);
+            for (const route of pmdLanternsRoutes) {
+                assert.ok(pmdRoutes.includes(route), route.operationId);
+                assert.deepEqual(route.tags, ['PmdLanterns'], route.operationId);
+            }
+            const story = pmd.pmdStory.pmdStoryRoutes;
+            assert.equal(pmdRoutes.indexOf(pmdGetLanternWall), pmdRoutes.indexOf(story[story.length - 1]!) + 1);
+        });
+
+        await it('reads the wall to anyone, a session optional, never cached, under lantern-read', () => {
+            assert.deepEqual(pmdGetLanternWall.security, [{}, { cookieAuth: [] }]);
+            assert.equal(pmdGetLanternWall.responses[200].body, pmd.LanternWallResponseSchema);
+            assert.ok('Cache-Control' in pmdGetLanternWall.responses[200].headers.shape);
+            assert.ok(pmdGetLanternWall.responses[200].headers.shape['Cache-Control'].description?.includes('no-store'));
+            assert.deepEqual(statusesOf(pmdGetLanternWall), ['200', '429']);
+            assert.ok(pmdGetLanternWall.responses[429].description.includes('lantern-read'));
+        });
+
+        await it('writes the account\'s one lantern by PUT, for a session only, refusing unknown and retired words 400', () => {
+            assert.deepEqual(pmdPutMyLantern.security, [{ cookieAuth: [] }]);
+            assert.equal(pmdPutMyLantern.body, pmd.PutMyLanternRequestSchema);
+            assert.equal(pmdPutMyLantern.responses[200].body, pmd.MyLanternResponseSchema);
+            assert.equal((pmdPutMyLantern as { headers?: unknown }).headers, undefined, 'no Idempotency-Key: the body is the whole lantern');
+            assert.deepEqual(statusesOf(pmdPutMyLantern), ['200', '400', '401', '429']);
+            for (const code of pmd.LANTERN_ERROR_CODES) {
+                assert.ok(pmdPutMyLantern.responses[400].description.includes(code), code);
+                assert.ok(pmdPutMyLantern.description.includes(code), code);
+            }
+            assert.ok(pmdPutMyLantern.responses[429].description.includes('lantern-write'));
         });
     });
 
