@@ -1,0 +1,613 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import ts from 'typescript';
+import {
+    canonical,
+    committedAt,
+    compare,
+    createModuleLoader,
+    generatedMatches,
+    installedPackages,
+    parseGeneratorArgs,
+    PINNED_PACKAGES,
+    pmdLockfile,
+    readGit,
+    renderSourceLine,
+    showCommitted,
+    staleCatalogMessage,
+    verifyCanonicalSource,
+    type GitReader,
+    type PackageLoader,
+    type SourceCommit,
+} from './pmd-source';
+
+/**
+ * The legality table (parent #5690, the plausibility check's full data): what
+ * a save's Pokémon could honestly be, read from committed pmd-online inputs.
+ *
+ * - **Learnsets**: per species (every gen-9 species and forme that is not
+ *   battle-only, sprite or not), every move `@pkmn` lists it or a
+ *   pre-evolution as learning in generations 3 to 9, the generations
+ *   `getPMDMove` searches. Split in two: what play teaches (level-up, egg,
+ *   TM/HM, tutor) and what only an event, Dream World or transfer gave. The
+ *   gift learnsets (gift-learnsets.generated.ts) cover only the species the
+ *   gift catalogue renders; this covers every species a save can name.
+ * - **Guardians**: the main quest's dungeons in order, each with the boss a
+ *   revisit can recruit (`DUNGEON_REGISTRY`). A guardian joins only on a
+ *   revisit, so its dungeon's first clear is what makes it obtainable, in
+ *   its own coat or, on the revisit's roll, a shiny one.
+ * - **The Pit and the raid**: both open once `SPECIALS_OPEN_AFTER` is cleared
+ *   (gate-rows.ts). The Pit cycles through the registry a segment of
+ *   `PIT_SEGMENT_FLOORS` floors at a time (`pitSegmentDef`), and each boss
+ *   arena's prize is its segment's guardian, always shiny; the raid's prize
+ *   is always shiny too.
+ * - **The pond**: its shinies (`fishShinyChance`) come once the town's pond
+ *   opens, `isFeatureRemembered` of `TOWN_FEATURES`' pond row: its beat, its
+ *   unlock gate or its slow path (town-features.ts).
+ * - **Legendaries**: the species pmd-online's `isLegendarySpecies` names
+ *   (legendary.ts: the Legendary, Restricted Legendary, Sub-Legendary and
+ *   Mythical tags; Ultra Beasts and Paradox Pokémon are not legendary).
+ *
+ * Gates are pmd-online's own (`Gate`, progression-gate/gate.ts), copied as
+ * data, so the library evaluates them against a save the way the client's
+ * snapshot does (legality.ts).
+ */
+
+const SPECIES_ADAPTER = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
+const GENERATIONS = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
+const REGISTRY = 'src/app/shared/config/dungeon-registry.ts';
+const PIT_CONFIG = 'src/app/shared/config/pit-config.ts';
+const LEGENDARY = 'src/app/shared/lib/pokemon-data/legendary.ts';
+const TOWN_FEATURES = 'src/app/shared/config/town/town-features.ts';
+/** Not evaluated (it imports the game's UI layer); `SPECIALS_OPEN_AFTER` is read from its syntax. */
+const GATE_ROWS = 'src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts';
+/** pmd-online's own name for this library: pit-config re-exports one constant from it. */
+const THIS_LIBRARY = '@singularity/pmd-contracts';
+
+/** `getPMDMove` looks a move up from gen 9 down to this one (generate-gift-catalog.ts). */
+const OLDEST_MOVE_GEN = 3;
+const MAX_SPECIES_NAME = 40;
+/** Gen 9 has ~1,200 species outside battle and ~830 moves; far fewer means a truncated input. */
+const MIN_SPECIES = 1100;
+const MIN_MOVES = 700;
+/** The registry holds 104 dungeons; far fewer means a truncated input. */
+const MIN_DUNGEONS = 100;
+/** Gen 9 tags ~160 species legendary or mythical; far fewer means truncated species data. */
+const MIN_LEGENDARIES = 140;
+
+/** `@pkmn` learnset sources by their letter: what play teaches, and the rest. */
+const LEARNABLE_SOURCES = new Set(['L', 'E', 'M', 'T']);
+const EVENT_SOURCES = new Set(['S', 'D', 'V', 'R']);
+/** `<gen><letter>`, with the level after L and the event index after S. */
+const LEARN_SOURCE = /^[1-9](?:L\d+|S\d+|[EMTDVR])$/;
+const DUNGEON_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const OUTPUT = resolve(__dirname, '../../src/legality-table.generated.ts');
+const ROOT = resolve(__dirname, '../../../../..');
+
+interface Guardian {
+    dungeon: string;
+    species: string;
+    /** A swarm (`count` > 1) is never recruited. */
+    recruitable: boolean;
+}
+/** pmd-online's `Gate` (progression-gate/gate.ts), as data. */
+export type Gate =
+    | { kind: 'beat'; beat: string }
+    | { kind: 'cleared'; dungeonId: string; times?: number }
+    | { kind: 'region'; regionId: string }
+    | { kind: 'key'; keyId: string }
+    | { kind: 'token'; tokenId: string; count: number }
+    | { kind: 'rank'; tier: number }
+    | { kind: 'choice'; choiceId: string; is: string }
+    | { kind: 'all' | 'any'; of: Gate[] };
+
+interface Table {
+    moves: string[];
+    /** Per species: indexes into `moves`, what play teaches and what only an event gave. */
+    learnsets: Record<string, { learnable: number[]; event: number[] }>;
+    guardians: Guardian[];
+    legendaries: string[];
+    pit: { segmentFloors: number };
+    opens: { pit: Gate; raid: Gate; pond: Gate };
+}
+
+interface DexSpecies {
+    name?: unknown;
+    num?: unknown;
+    forme?: unknown;
+    battleOnly?: unknown;
+    tags?: unknown;
+}
+interface DexMove {
+    id?: unknown;
+    name?: unknown;
+    isZ?: unknown;
+    isMax?: unknown;
+}
+interface Generation {
+    species: Iterable<DexSpecies> & { get(name: string): DexSpecies | undefined };
+    moves: Iterable<DexMove>;
+    /** `all` yields the species' learnset, its forme fallback and each pre-evolution's. */
+    learnsets: { all(species: DexSpecies): AsyncIterable<{ learnset?: unknown }> };
+}
+
+/**
+ * Read only committed canonical inputs, never a working tree. The species
+ * data is pinned by pmd-online's lockfile at the same commit (`pmdLockfile`);
+ * `rootLockfile` is read only for a commit that has none.
+ */
+export async function generateLegalityTable(
+    sourceArgument: string,
+    rootLockfile: () => string,
+    read: GitReader = readGit,
+    packages?: PackageLoader,
+    pick: SourceCommit = {},
+): Promise<string> {
+    const { source, commit } = verifyCanonicalSource(sourceArgument, read, pick);
+    return evaluateTable(
+        commit,
+        path => showCommitted(source, commit, path),
+        packages ?? installedPackages(source, pmdLockfile(source, commit, read, rootLockfile)),
+        committedAt(source, commit, read),
+    );
+}
+
+function name(value: unknown, what: string, max = 64): string {
+    if (
+        typeof value !== 'string' ||
+        !value ||
+        value.length > max ||
+        value !== value.trim() ||
+        value === '__proto__'
+    ) {
+        throw new Error(`Invalid ${what}: ${String(value)}`);
+    }
+    return value;
+}
+
+/**
+ * `export const <name> = '<string>';` in `text`, read from its syntax: for a
+ * module that cannot be evaluated here. Anything but one plain string literal
+ * fails, so a constant that becomes computed is noticed, not misread.
+ */
+export function readStringConstant(text: string, path: string, constant: string): string {
+    const file = ts.createSourceFile(path, text, ts.ScriptTarget.ES2022, false, ts.ScriptKind.TS);
+    const found: string[] = [];
+    for (const statement of file.statements) {
+        if (!ts.isVariableStatement(statement)) continue;
+        const exported = statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword);
+        for (const declaration of statement.declarationList.declarations) {
+            if (!ts.isIdentifier(declaration.name) || declaration.name.text !== constant) continue;
+            const init = declaration.initializer;
+            if (!exported || !(statement.declarationList.flags & ts.NodeFlags.Const)) {
+                throw new Error(`${constant} in ${path} is not an exported const`);
+            }
+            if (!init || !(ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init))) {
+                throw new Error(`${constant} in ${path} is not a string literal`);
+            }
+            found.push(init.text);
+        }
+    }
+    if (found.length !== 1) throw new Error(`Missing or duplicate ${constant} in ${path}`);
+    return found[0];
+}
+
+/**
+ * A pmd-online gate, validated and copied as plain data (keys in a fixed
+ * order, nothing else carried over). A `cleared` gate must name a registry
+ * dungeon, so a renamed dungeon fails generation rather than a check.
+ */
+export function gateOf(value: unknown, what: string, dungeons: ReadonlySet<string>, depth = 0): Gate {
+    const gate = value as Record<string, unknown> | null;
+    if (!gate || typeof gate !== 'object' || depth > 8) throw new Error(`Invalid gate: ${what}`);
+    const count = (n: unknown): number => {
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) throw new Error(`Invalid gate: ${what}`);
+        return n;
+    };
+    switch (gate.kind) {
+        case 'beat':
+            return { kind: 'beat', beat: name(gate.beat, what) };
+        case 'cleared': {
+            const dungeonId = name(gate.dungeonId, what);
+            if (!dungeons.has(dungeonId)) throw new Error(`Gate ${what} names no dungeon: ${dungeonId}`);
+            return gate.times === undefined
+                ? { kind: 'cleared', dungeonId }
+                : { kind: 'cleared', dungeonId, times: count(gate.times) };
+        }
+        case 'region':
+            return { kind: 'region', regionId: name(gate.regionId, what) };
+        case 'key':
+            return { kind: 'key', keyId: name(gate.keyId, what) };
+        case 'token':
+            return { kind: 'token', tokenId: name(gate.tokenId, what), count: count(gate.count) };
+        case 'rank':
+            return { kind: 'rank', tier: count(gate.tier) };
+        case 'choice':
+            return { kind: 'choice', choiceId: name(gate.choiceId, what), is: name(gate.is, what) };
+        case 'all':
+        case 'any':
+            if (!Array.isArray(gate.of)) throw new Error(`Invalid gate: ${what}`);
+            return { kind: gate.kind, of: gate.of.map(g => gateOf(g, what, dungeons, depth + 1)) };
+        default:
+            throw new Error(`Unknown gate kind in ${what}: ${String(gate.kind)}`);
+    }
+}
+
+/** Evaluate all runtime imports; exported for deterministic input-integrity tests. */
+export async function evaluateTable(
+    commit: string,
+    read: (path: string) => string,
+    packages: PackageLoader,
+    /** `commit`'s committer date (ISO 8601, UTC), rendered as `LEGALITY_TABLE_SOURCE`. */
+    date: string,
+): Promise<string> {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(date)) {
+        throw new Error(`Invalid source commit date: ${date}`);
+    }
+    const pins = new Map<string, string>();
+    // This library's own constants are never read through pmd-online: pit-config
+    // re-exports one, lazily, and any read of it fails generation.
+    const library = new Proxy(Object.freeze({}), {
+        get(_target, key) {
+            if (key === '__esModule') return true;
+            throw new Error(`pmd-online input read ${THIS_LIBRARY}.${String(key)} while loading`);
+        },
+    });
+    const { load, hashes } = createModuleLoader(read, 'legality', specifier => {
+        if (specifier === THIS_LIBRARY) return library;
+        if (!PINNED_PACKAGES.includes(specifier)) throw new Error(`Unsupported import: ${specifier}`);
+        const pinned = packages(specifier);
+        if (!/^\S+ sha512-\S+$/.test(pinned.pin)) throw new Error(`Unpinned package: ${specifier}`);
+        pins.set(specifier, pinned.pin);
+        return pinned.exports;
+    });
+    // Loaded for its hash and its check: every guardian is a species the client renders.
+    const { getPMDSpriteInfo } = load(SPECIES_ADAPTER);
+    const { pmdGenerations } = load(GENERATIONS);
+    const { DUNGEON_REGISTRY: registry } = load(REGISTRY);
+    const { PIT_SEGMENT_FLOORS: segmentFloors, pitSegmentDef } = load(PIT_CONFIG);
+    const { isLegendarySpecies } = load(LEGENDARY);
+    const { getTownFeature } = load(TOWN_FEATURES);
+    const gateRows = read(GATE_ROWS);
+    if (!gateRows.trim()) throw new Error(`Empty legality input: ${GATE_ROWS}`);
+    const parsed = new Map([[GATE_ROWS, createHash('sha256').update(gateRows).digest('hex')]]);
+    const specialsOpenAfter = readStringConstant(gateRows, GATE_ROWS, 'SPECIALS_OPEN_AFTER');
+
+    if (typeof getPMDSpriteInfo !== 'function') throw new Error('Missing getPMDSpriteInfo');
+    if (typeof pitSegmentDef !== 'function') throw new Error('Missing pitSegmentDef');
+    if (typeof isLegendarySpecies !== 'function') throw new Error('Missing isLegendarySpecies');
+    if (typeof getTownFeature !== 'function') throw new Error('Missing getTownFeature');
+    if (!Number.isInteger(segmentFloors) || (segmentFloors as number) < 1) {
+        throw new Error('Missing or invalid PIT_SEGMENT_FLOORS');
+    }
+    const generation = (gen: number): Generation => {
+        const data = (pmdGenerations as { get?: (gen: number) => unknown } | undefined)?.get?.(
+            gen,
+        ) as Partial<Generation> | undefined;
+        if (
+            typeof data?.species?.[Symbol.iterator] !== 'function' ||
+            typeof data.species.get !== 'function' ||
+            typeof data.moves?.[Symbol.iterator] !== 'function' ||
+            typeof data.learnsets?.all !== 'function'
+        ) {
+            throw new Error('Missing pmdGenerations');
+        }
+        return data as Generation;
+    };
+
+    // Moves: as the gift catalogue names them, the newest generation's name,
+    // minus Z-moves and Max moves, which no moveset holds.
+    const moveNames = new Map<string, string>();
+    for (let gen = 9; gen >= OLDEST_MOVE_GEN; gen--) {
+        for (const data of generation(gen).moves) {
+            const id = name(data.id, 'move id');
+            if (moveNames.has(id) || data.isZ || data.isMax) continue;
+            moveNames.set(id, name(data.name, 'move'));
+        }
+    }
+    const moves = [...moveNames.values()].sort(compare);
+    if (moves.length < MIN_MOVES || new Set(moves).size !== moves.length) {
+        throw new Error('Move data is missing, truncated or ambiguous');
+    }
+    const moveIndex = new Map(moves.map((move, i) => [move, i]));
+
+    // Species and learnsets.
+    const learnsets: Table['learnsets'] = {};
+    const legendaries: string[] = [];
+    for (const data of generation(9).species) {
+        const species = name(data.name, 'species', MAX_SPECIES_NAME);
+        if (data.battleOnly) continue;
+        if (typeof data.forme === 'string' && /(?:^|-)Gmax$/.test(data.forme)) continue;
+        if (Object.hasOwn(learnsets, species)) throw new Error(`Duplicate species: ${species}`);
+        const legendary = (isLegendarySpecies as (name: string) => unknown)(species);
+        if (typeof legendary !== 'boolean') throw new Error(`Invalid isLegendarySpecies(${species})`);
+        if (legendary) legendaries.push(species);
+        const learnable = new Set<number>();
+        const event = new Set<number>();
+        for (let gen = 9; gen >= OLDEST_MOVE_GEN; gen--) {
+            const dex = generation(gen);
+            const specie = dex.species.get(species);
+            if (!specie) continue;
+            for await (const entry of dex.learnsets.all(specie)) {
+                if (entry.learnset === undefined) continue;
+                if (!entry.learnset || typeof entry.learnset !== 'object') {
+                    throw new Error(`Invalid learnset for ${species}`);
+                }
+                for (const [id, sources] of Object.entries(entry.learnset)) {
+                    if (!Array.isArray(sources) || !sources.length) {
+                        throw new Error(`Invalid learnset sources for ${species}: ${id}`);
+                    }
+                    const move = moveNames.get(id);
+                    for (const source of sources as unknown[]) {
+                        if (typeof source !== 'string' || !LEARN_SOURCE.test(source)) {
+                            throw new Error(`Unknown learnset source for ${species}: ${String(source)}`);
+                        }
+                        if (move === undefined) continue;
+                        const at = moveIndex.get(move)!;
+                        if (LEARNABLE_SOURCES.has(source[1])) learnable.add(at);
+                        else if (EVENT_SOURCES.has(source[1])) event.add(at);
+                    }
+                }
+            }
+        }
+        for (const at of learnable) event.delete(at);
+        learnsets[species] = {
+            learnable: [...learnable].sort((a, b) => a - b),
+            event: [...event].sort((a, b) => a - b),
+        };
+    }
+    const species = Object.keys(learnsets);
+    if (species.length < MIN_SPECIES) throw new Error('Species data is missing or truncated');
+    if (species.filter(s => learnsets[s].learnable.length > 0).length < MIN_SPECIES) {
+        throw new Error('Learnset data is missing or truncated');
+    }
+    if (legendaries.length < MIN_LEGENDARIES) throw new Error('Legendary tags are missing or truncated');
+
+    // Guardians, in the registry's order, which is the main quest's.
+    if (!Array.isArray(registry) || registry.length < MIN_DUNGEONS) {
+        throw new Error('DUNGEON_REGISTRY is missing or truncated');
+    }
+    const guardians: Guardian[] = [];
+    const seen = new Set<string>();
+    registry.forEach((value: unknown, i: number) => {
+        const dungeon = value as { id?: unknown; index?: unknown; boss?: { species?: unknown; count?: unknown } };
+        const id = name(dungeon.id, 'dungeon id');
+        if (!DUNGEON_ID.test(id) || seen.has(id)) throw new Error(`Invalid or duplicate dungeon id: ${id}`);
+        seen.add(id);
+        if (dungeon.index !== i + 1) throw new Error(`Dungeon ${id} is out of order`);
+        const boss = name(dungeon.boss?.species, `boss of ${id}`, MAX_SPECIES_NAME);
+        if (!Object.hasOwn(learnsets, boss)) throw new Error(`Boss of ${id} is not a species: ${boss}`);
+        const sprite = (getPMDSpriteInfo as (name: string) => { name?: unknown } | undefined)(boss);
+        if (sprite?.name !== boss) throw new Error(`Boss of ${id} does not render as itself: ${boss}`);
+        const count = dungeon.boss?.count ?? 1;
+        if (!Number.isInteger(count) || (count as number) < 1) throw new Error(`Invalid boss count in ${id}`);
+        guardians.push({ dungeon: id, species: boss, recruitable: count === 1 });
+    });
+    if (!seen.has(specialsOpenAfter)) {
+        throw new Error(`SPECIALS_OPEN_AFTER names no dungeon: ${specialsOpenAfter}`);
+    }
+    // The Pit's rule, mirrored for the library (save-plausibility.ts reads
+    // it with `PIT_BOSS_INTERVAL`): floor f skins dungeon
+    // ⌊(f − 1) / segmentFloors⌋ mod n. Held to pitSegmentDef over two laps.
+    const floors = segmentFloors as number;
+    for (let floor = 1; floor <= 2 * floors * guardians.length; floor++) {
+        const def = (pitSegmentDef as (floor: number) => { id?: unknown } | undefined)(floor);
+        const expected = guardians[Math.floor((floor - 1) / floors) % guardians.length].dungeon;
+        if (def?.id !== expected) throw new Error(`pitSegmentDef(${floor}) is not ${expected}`);
+    }
+
+    // The pond: `isFeatureRemembered`, its beat or either gate.
+    const pond = (getTownFeature as (id: string) => unknown)('pond') as
+        | { id?: unknown; beat?: unknown; unlock?: unknown; slowPath?: unknown }
+        | undefined;
+    if (pond?.id !== 'pond') throw new Error('Missing the pond town feature');
+    const pondGate: Gate = {
+        kind: 'any',
+        of: [
+            { kind: 'beat', beat: name(pond.beat, 'pond beat') },
+            gateOf(pond.unlock, 'pond unlock', seen),
+            gateOf(pond.slowPath, 'pond slow path', seen),
+        ],
+    };
+    const specials: Gate = { kind: 'cleared', dungeonId: specialsOpenAfter };
+
+    for (const pkg of PINNED_PACKAGES) {
+        if (!pins.has(pkg)) throw new Error(`Species data was not read through ${pkg}`);
+    }
+    const table: Table = {
+        moves,
+        learnsets: Object.fromEntries(Object.entries(learnsets).sort(([a], [b]) => compare(a, b))),
+        guardians,
+        legendaries: legendaries.sort(compare),
+        pit: { segmentFloors: floors },
+        opens: { pit: specials, raid: specials, pond: pondGate },
+    };
+    const inputs = [...hashes, ...parsed, ...pins].sort(([a], [b]) => compare(a, b));
+    const version = createHash('sha256')
+        .update(canonical({ table, inputs: Object.fromEntries(inputs) }))
+        .digest('hex');
+    return render(commit, date, inputs, version, table);
+}
+
+/** A gate as a TypeScript literal, keys in `gateOf`'s order. */
+function renderGate(gate: Gate): string {
+    const json = JSON.stringify;
+    switch (gate.kind) {
+        case 'all':
+        case 'any':
+            return `{ kind: ${json(gate.kind)}, of: [${gate.of.map(renderGate).join(', ')}] }`;
+        default:
+            return `{ ${Object.entries(gate)
+                .map(([key, value]) => `${key}: ${json(value)}`)
+                .join(', ')} }`;
+    }
+}
+
+function render(
+    commit: string,
+    date: string,
+    inputs: readonly (readonly [string, string])[],
+    version: string,
+    table: Table,
+): string {
+    const json = JSON.stringify;
+    const first = new Map<string, string>();
+    const rows = Object.entries(table.learnsets).map(([species, row]) => {
+        const text = `[[${row.learnable.join(', ')}], [${row.event.join(', ')}]]`;
+        const same = first.get(text);
+        if (same === undefined) first.set(text, species);
+        return `    ${json(species)}: ${same === undefined ? text : json(same)},`;
+    });
+    return [
+        '// GENERATED FILE — DO NOT EDIT BY HAND.',
+        '// Canonical PMD origin/main commit: ' + commit,
+        '// Regenerate: pnpm run generate:legality-table --source <canonical-pmd-checkout>',
+        '// Legality table (parent #5690): every species\' learnable moves, the main quest\'s',
+        '// guardians in order, the legendaries, and when the Pit, the raid and the pond open.',
+        '// Every runtime input (SHA-256; gate-rows.ts is read, not evaluated) and pinned package',
+        '// (version and lockfile integrity); the version hashes these and the table.',
+        ...inputs.map(([path, hash]) => `// ${path}: ${hash}`),
+        '',
+        '/** Move names by how a species learns them, each sorted. */',
+        'export interface LegalLearnset {',
+        '    /** Level-up, egg, TM/HM and tutor moves, its pre-evolutions\' included. */',
+        '    readonly learnable: readonly string[];',
+        '    /** Moves only an event, Dream World or transfer gave, and not in `learnable`. */',
+        '    readonly event: readonly string[];',
+        '}',
+        '',
+        '/** A main-quest dungeon and the boss a revisit can recruit there. */',
+        'export interface LegalGuardian {',
+        '    readonly dungeon: string;',
+        '    readonly species: string;',
+        '    /** False for a swarm, which never joins. */',
+        '    readonly recruitable: boolean;',
+        '}',
+        '',
+        '/** pmd-online\'s progression `Gate` (progression-gate/gate.ts), as data. */',
+        'export type LegalGate =',
+        "    | { readonly kind: 'beat'; readonly beat: string }",
+        "    | { readonly kind: 'cleared'; readonly dungeonId: string; readonly times?: number }",
+        "    | { readonly kind: 'region'; readonly regionId: string }",
+        "    | { readonly kind: 'key'; readonly keyId: string }",
+        "    | { readonly kind: 'token'; readonly tokenId: string; readonly count: number }",
+        "    | { readonly kind: 'rank'; readonly tier: number }",
+        "    | { readonly kind: 'choice'; readonly choiceId: string; readonly is: string }",
+        "    | { readonly kind: 'all' | 'any'; readonly of: readonly LegalGate[] };",
+        '',
+        'export interface LegalityTable {',
+        '    /** Every move name a learnset names, sorted: what `Row` indexes. */',
+        '    readonly moves: readonly string[];',
+        '    /**',
+        '     * The main quest\'s dungeons in order (`DUNGEON_REGISTRY`), each with its',
+        '     * guardian. A guardian joins only on a revisit, so it is obtainable, in',
+        '     * either coat, once its dungeon is cleared.',
+        '     */',
+        '    readonly guardians: readonly LegalGuardian[];',
+        '    /** Every species pmd-online\'s `isLegendarySpecies` names, sorted. */',
+        '    readonly legendaries: readonly string[];',
+        '    /** The Pit: floor f is dungeon ⌊(f − 1) / segmentFloors⌋ mod n\'s segment (`pitSegmentDef`). */',
+        '    readonly pit: { readonly segmentFloors: number };',
+        '    /**',
+        '     * When each source past the guardians opens: the Pit and the weekly raid',
+        '     * (`SPECIALS_OPEN_AFTER`, both always shiny), and the pond, whose catches',
+        '     * can be shiny (`isFeatureRemembered` of its town feature).',
+        '     */',
+        '    readonly opens: { readonly pit: LegalGate; readonly raid: LegalGate; readonly pond: LegalGate };',
+        '}',
+        '',
+        `export const LEGALITY_TABLE_VERSION = '${version}';`,
+        '',
+        '/** The PMD commit this table was last written from, and its committer date (UTC). Ignored by `--check`. */',
+        renderSourceLine('LEGALITY_TABLE_SOURCE', commit, date),
+        '',
+        'function freeze<T>(value: T): T {',
+        "    if (value && typeof value === 'object') {",
+        '        for (const item of Object.values(value)) freeze(item);',
+        '        Object.freeze(value);',
+        '    }',
+        '    return value;',
+        '}',
+        '',
+        'export const LEGALITY_TABLE: LegalityTable = freeze({',
+        '    moves: [',
+        ...table.moves.map(move => `        ${json(move)},`),
+        '    ],',
+        '    guardians: [',
+        ...table.guardians.map(
+            g =>
+                `        { dungeon: ${json(g.dungeon)}, species: ${json(g.species)}, recruitable: ${g.recruitable} },`,
+        ),
+        '    ],',
+        '    legendaries: [',
+        ...table.legendaries.map(species => `        ${json(species)},`),
+        '    ],',
+        `    pit: { segmentFloors: ${table.pit.segmentFloors} },`,
+        '    opens: {',
+        ...(['pit', 'raid', 'pond'] as const).map(key => `        ${key}: ${renderGate(table.opens[key])},`),
+        '    },',
+        '});',
+        '',
+        '/** Indexes into `LEGALITY_TABLE.moves`: learnable, event only. */',
+        'type Row = readonly [learnable: readonly number[], event: readonly number[]];',
+        '',
+        '/** A species with identical rows names the first such species instead. */',
+        'function rows(table: Record<string, Row | string>): Readonly<Record<string, Row | string>> {',
+        '    return Object.freeze(table);',
+        '}',
+        '',
+        '// Pure, so a bundle that never asks for a learnset drops the table.',
+        'const LEARNSETS = /* @__PURE__ */ rows({',
+        ...rows,
+        '});',
+        '',
+        '// Own keys only: a name such as `constructor` or `__proto__` is never a species.',
+        'const own = (record: object, key: string): boolean =>',
+        '    Object.prototype.hasOwnProperty.call(record, key);',
+        'const decoded = /* @__PURE__ */ new Map<string, LegalLearnset>();',
+        '',
+        '/** The moves `species` can learn, by how; undefined for a name no species has. */',
+        'export function legalLearnset(species: string): LegalLearnset | undefined {',
+        '    if (!own(LEARNSETS, species)) return undefined;',
+        '    let learnset = decoded.get(species);',
+        '    if (!learnset) {',
+        '        const entry = LEARNSETS[species];',
+        "        const row = (typeof entry === 'string' ? LEARNSETS[entry] : entry) as Row;",
+        '        const names = (indexes: readonly number[]): readonly string[] =>',
+        '            Object.freeze(indexes.map(i => LEGALITY_TABLE.moves[i]));',
+        '        learnset = Object.freeze({ learnable: names(row[0]), event: names(row[1]) });',
+        '        decoded.set(species, learnset);',
+        '    }',
+        '    return learnset;',
+        '}',
+        '',
+    ].join('\n');
+}
+
+export async function main(args: string[]): Promise<void> {
+    const { source, at, candidate, check, contentOnly } = parseGeneratorArgs(args);
+    // The compiled script lives in .test-dist/scripts; output is always this root lib.
+    if (readGit(ROOT, ['rev-parse', '--show-toplevel']) !== ROOT)
+        throw new Error('Run from the root repository');
+    // pmd-online's committed lockfile pins the species data; singularity's
+    // committed root lockfile only for a pmd-online commit without one.
+    const rootLockfile = () => readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
+    const output = await generateLegalityTable(source, rootLockfile, readGit, undefined, { at, candidate });
+    // A first generation has nothing to compare: `--check` fails, a write writes.
+    const matches =
+        existsSync(OUTPUT) && generatedMatches(readFileSync(OUTPUT, 'utf8'), output, contentOnly);
+    if (check) {
+        if (!matches) throw new Error(staleCatalogMessage('Legality table', 'generate:legality-table', output));
+    } else if (!contentOnly || !matches) {
+        writeFileSync(OUTPUT, output);
+    }
+}
+
+if (require.main === module) {
+    main(process.argv.slice(2)).catch((error: unknown) => {
+        console.error(error);
+        process.exitCode = 1;
+    });
+}

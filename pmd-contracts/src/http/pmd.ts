@@ -42,6 +42,7 @@ import { pmdWaresRoutes } from './pmd-wares/routes';
 import { pmdWikiRoutes } from './pmd-wiki/routes';
 import { pmdPatchNotesRoutes } from './pmd-patch-notes/routes';
 import { pmdStoryRoutes } from './pmd-story/routes';
+import { pmdLanternsRoutes } from './pmd-lanterns/routes';
 import { pmdPopulationRoutes } from './pmd-population/routes';
 import { pmdTransferRoutes } from './pmd-transfer/routes';
 import { pmdWorldRoutes } from './pmd-world/routes';
@@ -136,6 +137,7 @@ export const pmdRoutes: readonly RouteDefinition[] = [
     ...pmdWikiRoutes,
     ...pmdPatchNotesRoutes,
     ...pmdStoryRoutes,
+    ...pmdLanternsRoutes,
     ...pmdPopulationRoutes,
     ...pmdTransferRoutes,
     ...pmdWorldRoutes,
