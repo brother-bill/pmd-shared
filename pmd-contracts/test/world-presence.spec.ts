@@ -9,6 +9,8 @@ import {
     WORLD_PRESENCE_LOCATIONS,
     WORLD_PRESENCE_VALUE_SCHEMAS,
     WORLD_PUBLIC_ROOMS,
+    WORLD_REGION_ROOMS,
+    WORLD_TOWN_ROOMS,
     isWorldPresenceValue,
 } from '../src';
 
@@ -35,9 +37,17 @@ async function runTests(): Promise<void> {
                 assert.equal(isWorldPresenceValue(key, 1), false, key);
         });
 
-        await it('knows every public room as a location', () => {
-            for (const room of WORLD_PUBLIC_ROOMS)
-                assert.ok((WORLD_PRESENCE_LOCATIONS as readonly string[]).includes(room), room);
+        await it('knows every public room as a town location, or a region room for zone', () => {
+            const regionRooms: readonly string[] = WORLD_REGION_ROOMS;
+            for (const room of WORLD_PUBLIC_ROOMS) {
+                if ((WORLD_TOWN_ROOMS as readonly string[]).includes(room))
+                    assert.ok((WORLD_PRESENCE_LOCATIONS as readonly string[]).includes(room), room);
+                else {
+                    assert.ok(regionRooms.includes(room), room);
+                    assert.ok((WORLD_PRESENCE_LOCATIONS as readonly string[]).includes('zone'));
+                    assert.equal(isWorldPresenceValue('zoneId', room), true, room);
+                }
+            }
         });
     });
 
@@ -107,7 +117,7 @@ async function runTests(): Promise<void> {
 
     await describe('presence value schemas: what is not presence', async () => {
         await it('refuses free text in every string key', () => {
-            for (const key of ['species', 'badge', 'accessories', 'location', 'dir', 'pt']) {
+            for (const key of ['species', 'badge', 'accessories', 'location', 'dir', 'pt', 'zoneId', 'placeKey']) {
                 assert.equal(isWorldPresenceValue(key, sentence), false, key);
                 assert.equal(isWorldPresenceValue(key, longest), false, key);
             }
