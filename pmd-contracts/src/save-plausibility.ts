@@ -1,8 +1,18 @@
 import { z } from 'zod';
 import { ACQUISITION_CATALOG } from './acquisition-catalog.generated';
 import { BOARD_REWARD_TUNING } from './board-rewards';
-import { isGiftItem, isGiftMove } from './gift-catalog.generated';
-import { giftLearnset } from './gift-learnsets.generated';
+import { isGiftItem } from './gift-catalog.generated';
+import {
+    describeLegalGate,
+    guardianSourcesOf,
+    isLegalLegendary,
+    isLegalMove,
+    legalGateOpen,
+    legalitySnapshot,
+    type GuardianSource,
+    type LegalitySnapshot,
+} from './legality';
+import { LEGALITY_TABLE, legalLearnset } from './legality-table.generated';
 import { MARKET_CONFIG } from './market';
 import { tradeRuleFor } from './market-items.generated';
 import { RAID_SCHEDULE } from './raid-gen';
@@ -55,11 +65,17 @@ import { UNLOCK_LEDGER_CONFIG } from './unlock-ledger';
  * Need no base:
  * - `level-xp-mismatch`: a level its EXP does not give (`pmdXpForLevel`).
  * - `vitamin-over-cap`: a `statBoosts` value past `SAVE_PLAUSIBILITY_VITAMIN_CAP`.
- * - `move-not-learnable`, `unknown-move`: against the gift learnsets.
+ * - `move-not-learnable`, `unknown-move`: against the legality table's
+ *   learnsets (legality-table.generated.ts), every species'.
  * - `unknown-species`, `unknown-item`.
  * - `wild-not-obtainable`: a wild recruit no dungeon's pool spawns.
  * - `shiny-origin`, `legendary-origin`, `raid-not-scheduled`: a coat or a
  *   species its origin cannot produce.
+ * - `boss-no-source`: a boss recruit no guardian or Pit trial is.
+ * - `not-yet-obtainable`: a boss or raid recruit the save's story progress
+ *   has not opened a source for (its guardian's dungeon uncleared, the Pit
+ *   or the raid not open).
+ * - `shiny-not-yet`: a shiny pond catch before the save's pond opens.
  * - `saved-in-future`, `cleared-after-save`, `recruited-after-save`.
  */
 export const SAVE_PLAUSIBILITY_CODES = [
@@ -81,6 +97,9 @@ export const SAVE_PLAUSIBILITY_CODES = [
     'shiny-origin',
     'legendary-origin',
     'raid-not-scheduled',
+    'boss-no-source',
+    'not-yet-obtainable',
+    'shiny-not-yet',
     'saved-before-base',
     'saved-in-future',
     'cleared-after-save',
@@ -391,12 +410,8 @@ export const SAVE_PLAUSIBILITY_VITAMIN_CAP = {
     maxHp: GAME_COPY.kecleonStats.maxHp,
 } as const;
 
-/**
- * The legendaries this library knows: the weekly raid's rotation
- * (`RAID_SCHEDULE`, raid-gen.ts), whose prizes are the game's legendary
- * recruits along with the Pit's trial prizes.
- */
-const LEGENDARIES: ReadonlySet<string> = new Set(RAID_SCHEDULE.map(week => week.boss));
+/** The weekly raid's rotation (`RAID_SCHEDULE`, raid-gen.ts): every species a raid prize can be. */
+const RAID_BOSSES: ReadonlySet<string> = new Set(RAID_SCHEDULE.map(week => week.boss));
 
 /**
  * Origins that cannot produce a shiny: the quiz starter and the partner join
@@ -624,6 +639,7 @@ function describeHours(hours: number): string {
 function rosterFlags(file: PmdSaveBlob): SavePlausibilityFlag[] {
     const flags: SavePlausibilityFlag[] = [];
     const pools = wildPools();
+    const progress = legalitySnapshot(file);
     file.roster.forEach((entry, index) => {
         const at = `roster.${index}`;
         const who = `${entry.species} (${entry.id})`;
@@ -654,12 +670,10 @@ function rosterFlags(file: PmdSaveBlob): SavePlausibilityFlag[] {
             }
         }
 
-        const learnset = giftLearnset(entry.species);
-        const learnable = learnset
-            ? new Set([...learnset.levelUp, ...learnset.egg, ...learnset.machine, ...learnset.tutor])
-            : null;
+        const learnset = legalLearnset(entry.species);
+        const learnable = learnset ? new Set(learnset.learnable) : null;
         entry.moves.forEach((move, slot) => {
-            if (!isGiftMove(move)) {
+            if (!isLegalMove(move)) {
                 flags.push({
                     code: 'unknown-move', field: `${at}.moves.${slot}`, base: null, file: move,
                     note: `${who}: no move by this name.`,
@@ -690,14 +704,74 @@ function rosterFlags(file: PmdSaveBlob): SavePlausibilityFlag[] {
                 note: `${who} is a legendary, and the ${entry.origin} never gives one.`,
             });
         }
-        if (entry.origin === 'raid' && !isLegendary(entry.species)) {
+        if (entry.origin === 'raid' && !isRaidBoss(entry.species)) {
             flags.push({
                 code: 'raid-not-scheduled', field: `${at}.species`, base: null, file: entry.species,
                 note: `${who} is a raid prize, and no week of the raid rotation is this species; an admin override for a week explains it honestly.`,
             });
         }
+        flags.push(...progressGateFlags(entry, at, who, progress));
     });
     return flags;
+}
+
+/**
+ * The checks against the save's story progress (legality.ts): a boss recruit
+ * needs a guardian or Pit trial of its line whose gate the save has opened,
+ * a raid prize the raid open, and a shiny pond catch the pond open. Read
+ * against the file's own progress, which can only have grown since the
+ * Pokémon joined: a gate shut now was shut then.
+ */
+function progressGateFlags(entry: RosterEntry, at: string, who: string, progress: LegalitySnapshot): SavePlausibilityFlag[] {
+    const opens = LEGALITY_TABLE.opens;
+    if (entry.origin === 'boss') {
+        const shiny = entry.shiny === true;
+        const sources: GuardianSource[] = [];
+        for (const name of lineOf(entry.species)) {
+            for (const source of guardianSourcesOf(name)) {
+                // A Pit trial's prize is always shiny; a plain coat came from a revisit.
+                if (source.kind === 'pit' && !shiny) continue;
+                sources.push(source);
+            }
+        }
+        if (sources.length === 0) {
+            return [{
+                code: 'boss-no-source', field: `${at}.species`, base: null, file: entry.species,
+                note: `${who} is a boss recruit, and no guardian${shiny ? ' or Pit trial' : ''} is this species or one it evolves from.`,
+            }];
+        }
+        if (sources.some(source => legalGateOpen(source.gate, progress))) return [];
+        return [{
+            code: 'not-yet-obtainable', field: `${at}.origin`, base: null, file: entry.origin,
+            limit: sources.map(source => describeLegalGate(source.gate)).filter(unique).join(' or '),
+            note: `${who} is a boss recruit, and the save has opened none of its sources: ${sources.map(describeSource).join('; ')}.`,
+        }];
+    }
+    if (entry.origin === 'raid' && !legalGateOpen(opens.raid, progress)) {
+        return [{
+            code: 'not-yet-obtainable', field: `${at}.origin`, base: null, file: entry.origin,
+            limit: describeLegalGate(opens.raid),
+            note: `${who} is a raid prize, and the weekly raid opens only with ${describeLegalGate(opens.raid)}.`,
+        }];
+    }
+    if (entry.origin === 'pond' && entry.shiny === true && !legalGateOpen(opens.pond, progress)) {
+        return [{
+            code: 'shiny-not-yet', field: `${at}.shiny`, base: null, file: entry.origin,
+            limit: describeLegalGate(opens.pond),
+            note: `${who} is a shiny pond catch, and the pond opens only with ${describeLegalGate(opens.pond)}.`,
+        }];
+    }
+    return [];
+}
+
+function describeSource(source: GuardianSource): string {
+    return source.kind === 'pit'
+        ? `the Pit's trial on floor ${source.floor} (the Pit opens with ${describeLegalGate(source.gate)})`
+        : `a revisit of ${source.dungeon} (${describeLegalGate(source.gate)})`;
+}
+
+function unique<T>(value: T, index: number, list: readonly T[]): boolean {
+    return list.indexOf(value) === index;
 }
 
 /** The level `xp` reaches on the level³ curve (pmd-online's `levelForXp`), in integers. */
@@ -732,8 +806,14 @@ function wildObtainable(species: string, pools: ReadonlySet<string>): boolean {
     return false;
 }
 
+/** A legendary or mythical (pmd-online's `isLegendarySpecies`), or one it evolved from. */
 function isLegendary(species: string): boolean {
-    for (const name of lineOf(species)) if (LEGENDARIES.has(name)) return true;
+    for (const name of lineOf(species)) if (isLegalLegendary(name)) return true;
+    return false;
+}
+
+function isRaidBoss(species: string): boolean {
+    for (const name of lineOf(species)) if (RAID_BOSSES.has(name)) return true;
     return false;
 }
 
