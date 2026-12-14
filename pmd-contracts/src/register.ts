@@ -309,8 +309,9 @@ export type RegisterHolder = z.infer<typeof RegisterHolderSchema>;
  * distribution, `recruit` the field-report path (decision log 2026-09-09),
  * `vault` a doc-24 vault deposit folded into this entity, `brobot` a
  * Pokémon brought over from the Twitch bot (`originKey` = its brobot uuid),
- * and `minecraft` one first deposited from Minecraft (`originKey` = its
- * Cobblemon uuid).
+ * `minecraft` one first deposited from Minecraft (`originKey` = its
+ * Cobblemon uuid), and `egg` one hatched from a daily board notice's Egg
+ * (pmd-online doc 91 §2.1: the mint checks the claim and `eggHatchDueAt`).
  */
 export const RegisterOriginSchema = z.enum([
     'starter',
@@ -322,6 +323,7 @@ export const RegisterOriginSchema = z.enum([
     'filed',
     'brobot',
     'minecraft',
+    'egg',
 ]);
 export type RegisterOrigin = z.infer<typeof RegisterOriginSchema>;
 
