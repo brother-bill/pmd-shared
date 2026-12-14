@@ -595,6 +595,48 @@ export type {
     SeededLogYesNoPrompt,
 } from './seeded-input-log';
 
+// The lantern wall (pmd-online doc 92): the closed vocabulary, the wall's
+// numbers and refusals, `GET /pmd/lanterns` and `PUT /pmd/lanterns/mine`'s
+// shapes, and the save's own lantern. api-time holds the rows.
+export {
+    LANTERN_ERRORS,
+    LANTERN_ERROR_CODES,
+    LANTERN_WALL,
+    LANTERN_WORDS,
+    LANTERN_WORD_GROUPS,
+    LANTERN_WORD_IDS,
+    LANTERN_WORD_ID_MAX,
+    LanternWallEntrySchema,
+    LanternWallResponseSchema,
+    LanternWordIdSchema,
+    LanternWordSchema,
+    MyLanternResponseSchema,
+    MyLanternSchema,
+    PutMyLanternRequestSchema,
+    StoryLanternSchema,
+    isLanternPending,
+    isLanternWord,
+    isWritableLanternWord,
+    knownLanternWord,
+    lanternWordDef,
+    lanternWriteRefusal,
+    parseLanternWall,
+    writableLanternWords,
+} from './lanterns';
+export type {
+    LanternErrorCode,
+    LanternWall,
+    LanternWallEntry,
+    LanternWallResponse,
+    LanternWord,
+    LanternWordDef,
+    LanternWordGroup,
+    MyLantern,
+    MyLanternResponse,
+    PutMyLanternRequest,
+    StoryLantern,
+} from './lanterns';
+
 export {
     ArrivedAsSchema,
     ClaimRaidRequestSchema,
