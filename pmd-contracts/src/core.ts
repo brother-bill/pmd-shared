@@ -511,6 +511,47 @@ export type {
 export { LAYOUT_SEED_VECTORS } from './layout-seed-vectors';
 export type { LayoutSeedVector, LayoutSeedVectors } from './layout-seed-vectors';
 
+// Seeded runs, phase 2 (pmd-online doc 87 §5.2, SR-4): recorded attempts,
+// checkpoints under the pace rule, the end, and the server-held seed's
+// release. The rules and the wire shapes; api-time holds the key and the rows.
+export {
+    EndSeededAttemptRequestSchema,
+    OpenSeededAttemptRequestSchema,
+    SEEDED_ATTEMPT_CONFIG,
+    SEEDED_ATTEMPT_ERRORS,
+    SEEDED_ATTEMPT_ERROR_CODES,
+    SEEDED_ATTEMPT_ERROR_STATUS,
+    SEEDED_ATTEMPT_MODES,
+    SEEDED_ATTEMPT_OUTCOMES,
+    SEEDED_BOARD_LIMITS,
+    SeededAttemptKeySchema,
+    SeededAttemptResultSchema,
+    SeededAttemptTicketSchema,
+    SeededBoardQuerySchema,
+    SeededBoardResponseSchema,
+    SeededBoardRowSchema,
+    SeededCheckpointReceiptSchema,
+    SeededCheckpointRequestSchema,
+    SeededReleaseSchema,
+    SeededTodayResponseSchema,
+} from './seeded-attempt';
+export type {
+    EndSeededAttemptRequest,
+    OpenSeededAttemptRequest,
+    SeededAttemptErrorCode,
+    SeededAttemptMode,
+    SeededAttemptOutcome,
+    SeededAttemptResult,
+    SeededAttemptTicket,
+    SeededBoardQuery,
+    SeededBoardResponse,
+    SeededBoardRow,
+    SeededCheckpointReceipt,
+    SeededCheckpointRequest,
+    SeededRelease,
+    SeededTodayResponse,
+} from './seeded-attempt';
+
 export {
     ArrivedAsSchema,
     ClaimRaidRequestSchema,

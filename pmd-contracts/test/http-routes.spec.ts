@@ -38,6 +38,7 @@ const NAMESPACES = {
     pmdReports: pmd.pmdReports,
     pmdRescue: pmd.pmdRescue,
     pmdSave: pmd.pmdSave,
+    pmdSeeded: pmd.pmdSeeded,
     pmdSeeds: pmd.pmdSeeds,
     pmdStory: pmd.pmdStory,
     pmdTransfer: pmd.pmdTransfer,
@@ -56,6 +57,9 @@ const KEYED_REFUSALS: Readonly<Partial<Record<string, Readonly<Partial<Record<st
         410: pmd.LayoutSeedGeneratorRetiredResponseSchema,
         503: pmd.LayoutSaltUnconfiguredResponseSchema,
     },
+    // The seeded routes derive their seed under the same salt (doc 87 §9.2.4).
+    pmdGetSeededToday: { 503: pmd.LayoutSaltUnconfiguredResponseSchema },
+    pmdOpenSeededAttempt: { 503: pmd.LayoutSaltUnconfiguredResponseSchema },
 };
 
 const isRoute = (value: unknown): value is (typeof pmdRoutes)[number] =>
@@ -341,6 +345,97 @@ async function runTests(): Promise<void> {
             assert.ok(responses[503].description.includes(saltUnconfigured));
             assert.ok(responses[429].description.includes('seed-layout'));
             for (const code of [generatorRetired, saltUnconfigured]) assert.ok(pmdGetLayoutSeed.description.includes(code), code);
+        });
+    });
+
+    await describe('seeded attempts, /pmd/seeded/*', async () => {
+        const { pmdGetSeededToday, pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard, pmdSeededRoutes } = pmd.pmdSeeded;
+        const E = pmd.SEEDED_ATTEMPT_ERRORS;
+        const status = pmd.SEEDED_ATTEMPT_ERROR_STATUS;
+        const statusesOf = (route: { responses: object }) => Object.keys(route.responses).sort();
+
+        await it('are five PMD routes under the PmdSeeded tag, in the document beside the layout seed', () => {
+            assert.deepEqual(pmdSeededRoutes, [pmdGetSeededToday, pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard]);
+            for (const route of pmdSeededRoutes) {
+                assert.ok(pmdRoutes.includes(route), route.operationId);
+                assert.deepEqual(route.tags, ['PmdSeeded'], route.operationId);
+            }
+            assert.equal(pmdRoutes.indexOf(pmdGetSeededToday), pmdRoutes.indexOf(pmd.pmdSeeds.pmdGetLayoutSeed) + 1);
+            assert.deepEqual(
+                pmdSeededRoutes.map(route => `${route.method} ${route.path}`),
+                [
+                    'get /pmd/seeded/today',
+                    'post /pmd/seeded/attempts',
+                    'post /pmd/seeded/attempts/{attemptKey}/checkpoints',
+                    'post /pmd/seeded/attempts/{attemptKey}/end',
+                    'get /pmd/seeded/board',
+                ],
+            );
+        });
+
+        await it('releases today\'s seeds to anyone, and records attempts for a session only', () => {
+            assert.deepEqual(pmdGetSeededToday.security, []);
+            assert.equal(pmdGetSeededToday.responses[200].body, pmd.SeededTodayResponseSchema);
+            assert.deepEqual(statusesOf(pmdGetSeededToday), ['200', '429', '503']);
+            for (const route of [pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard]) {
+                assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
+                assert.ok('401' in route.responses, route.operationId);
+            }
+        });
+
+        await it('opens an attempt under an Idempotency-Key, refusing a second daily and a stale generator with 409', () => {
+            assert.equal(pmdOpenSeededAttempt.body, pmd.OpenSeededAttemptRequestSchema);
+            assert.equal(pmdOpenSeededAttempt.responses[201].body, pmd.SeededAttemptTicketSchema);
+            assert.ok('Idempotency-Key' in pmdOpenSeededAttempt.headers.shape);
+            assert.deepEqual(statusesOf(pmdOpenSeededAttempt), ['201', '400', '401', '409', '422', '429', '503']);
+            for (const code of [E.dailySpent, E.generatorMismatch]) {
+                assert.equal(status[code], 409, code);
+                assert.ok(pmdOpenSeededAttempt.responses[409].description.includes(code), code);
+                assert.ok(pmdOpenSeededAttempt.description.includes(code), code);
+            }
+            assert.ok(pmdOpenSeededAttempt.responses[429].description.includes('seeded-attempt'));
+        });
+
+        await it('takes checkpoints and the end by attemptKey with no Idempotency-Key, each refusal at the status its code names', () => {
+            assert.equal(pmdSeededCheckpoint.body, pmd.SeededCheckpointRequestSchema);
+            assert.equal(pmdSeededCheckpoint.responses[201].body, pmd.SeededCheckpointReceiptSchema);
+            assert.equal(pmdEndSeededAttempt.body, pmd.EndSeededAttemptRequestSchema);
+            assert.equal(pmdEndSeededAttempt.responses[201].body, pmd.SeededAttemptResultSchema);
+            const checkpointCodes = [E.attemptUnknown, E.attemptClosed, E.attemptEnded, E.floorRegressed, E.pace];
+            for (const [route, codes] of [
+                [pmdSeededCheckpoint, checkpointCodes],
+                [pmdEndSeededAttempt, [...checkpointCodes, E.clearShort]],
+            ] as const) {
+                assert.equal((route as { headers?: unknown }).headers, undefined, route.operationId);
+                assert.deepEqual(route.params.parse({ attemptKey: '123e4567-e89b-42d3-a456-426614174000' }), { attemptKey: '123e4567-e89b-42d3-a456-426614174000' }); // gitleaks:allow
+                assert.ok(route.responses[429].description.includes('seeded-report'), route.operationId);
+                for (const code of codes) {
+                    const responses = route.responses as unknown as Record<string, { description: string }>;
+                    assert.ok(responses[String(status[code])].description.includes(code), `${route.operationId} ${code}`);
+                    assert.ok(route.description.includes(code), `${route.operationId} ${code}`);
+                }
+            }
+        });
+        await it('reads the friends board by mode and key, for a session only, with no attemptKey or seed on a row', () => {
+            const row = {
+                rank: 1, userId: 7, you: true, alias: 'Brave Charizard #4821', aliasAvatar: 'charizard',
+                floor: 12, outcome: 'fainted', timeMs: 600_000,
+            };
+            assert.equal(pmdGetSeededBoard.responses[200].body, pmd.SeededBoardResponseSchema);
+            assert.deepEqual(statusesOf(pmdGetSeededBoard), ['200', '400', '401', '429']);
+            assert.ok(pmdGetSeededBoard.responses[429].description.includes('seeded-board'));
+            assert.equal((pmdGetSeededBoard as { headers?: unknown }).headers, undefined);
+            assert.deepEqual(Object.keys(pmdGetSeededBoard.query.shape).sort(), ['key', 'mode']);
+            for (const query of [{ mode: 'daily', key: '2026-12-15' }, { mode: 'weekly', key: '2026-W51' }]) {
+                assert.deepEqual(pmdGetSeededBoard.query.parse(query), query);
+            }
+            for (const query of [{ mode: 'daily' }, { key: '2026-12-15' }, { mode: 'monthly', key: '2026-12' }, { mode: 'daily', key: '2026-12-15T00:00:00Z' }]) {
+                assert.equal(pmdGetSeededBoard.query.safeParse(query).success, false, JSON.stringify(query));
+            }
+            const board = pmd.SeededBoardResponseSchema.parse({ mode: 'daily', key: '2026-12-15', rows: [{ ...row, attemptKey: '123e4567-e89b-42d3-a456-426614174000', seed: 42, turns: 900 }] }); // gitleaks:allow
+            assert.deepEqual(board.rows, [row], 'a row strips anything it does not name');
+            assert.deepEqual(Object.keys(pmd.SeededBoardRowSchema.shape).sort(), ['alias', 'aliasAvatar', 'floor', 'outcome', 'rank', 'timeMs', 'userId', 'you']);
+            assert.equal(pmd.SEEDED_BOARD_LIMITS.maxRows, pmd.FRIEND_LIMITS.maxFriends + 1);
         });
     });
 

@@ -1,0 +1,297 @@
+import { z } from 'zod';
+import { FRIEND_LIMITS } from './friends';
+import { LAYOUT_SEED_MAX, LAYOUT_SEED_MAX_GENERATOR, LAYOUT_SEED_MIN_GENERATOR } from './layout-seed';
+import { SEEDED_RUN_FLOORS } from './seeded-gen';
+
+/**
+ * Seeded runs, phase 2 (pmd-online doc 87 §5.2, ticket SR-4): recorded
+ * attempts on the acquisition run's pattern, and the server-held seed.
+ *
+ * - `GET /pmd/seeded/today` releases the day's and the week's server-held
+ *   seed, from the game day's start (02:00 New York time), and records the
+ *   generator version each was first released at.
+ * - `POST /pmd/seeded/attempts` (signed in, `Idempotency-Key`) opens an
+ *   attempt: an `attemptKey`, the seed and the server's `startedAt`. One
+ *   daily attempt per account and game day; a second is a 409. The weekly's
+ *   are unlimited (doc 87 §4.1).
+ * - `POST /pmd/seeded/attempts/{attemptKey}/checkpoints {floor}` on each
+ *   floor reached: monotonic, and refused when it arrives faster than the
+ *   pace rule allows.
+ * - `POST /pmd/seeded/attempts/{attemptKey}/end {floor, turns, outcome}`
+ *   closes it.
+ *
+ * **Speed is the server's.** No request names a time or a seed. Every pace,
+ * window and day key is measured from the server's receipt of the request,
+ * so a recorded result says only "this account's attempt reported floor N,
+ * and floor N reached the server no sooner than T after the start" (§5.2).
+ * The depth and the turns are the client's word until a later phase can
+ * replay a run.
+ *
+ * **The seed** is the layout seed of the day's (or week's) key under the
+ * generator salt api-time holds (`layoutSeedMessage('daily' | 'weekly', key)`,
+ * doc 87 §9.2.4). This file holds no crypto: api-time owns the key, as it
+ * does for `GET /pmd/seeds/layout`. The rest of a run's definition (the
+ * segments, the preset) stays public and pure in `seeded-gen.ts`; only the
+ * seed moved to the server.
+ */
+
+/** The two seeded modes. The same values as `SeededRunMode`. */
+export const SEEDED_ATTEMPT_MODES = ['daily', 'weekly'] as const;
+export type SeededAttemptMode = (typeof SEEDED_ATTEMPT_MODES)[number];
+
+/** How an attempt ended: the 99th floor's stairs, a collapse, or given up (Rest, an Escape Orb). */
+export const SEEDED_ATTEMPT_OUTCOMES = ['cleared', 'fainted', 'gave-up'] as const;
+export type SeededAttemptOutcome = (typeof SEEDED_ATTEMPT_OUTCOMES)[number];
+
+/**
+ * The rules api-time enforces. Every time is a SERVER receipt time.
+ *
+ * `paceMsPerFloor`: floor N's report (a checkpoint, or an end that names a
+ * floor no checkpoint reached) is refused when it reaches the server sooner
+ * than `(N − 1) × paceMsPerFloor` after the attempt's `startedAt`: a
+ * cumulative bound from the start, the acquisition run's rule
+ * (`ACQUISITION_CONFIG.paceMsPerFloor`). Doc 87 §5.1 sets it from phase 1's
+ * play data. Phase 1 (SR-3) shipped on 2026-12-14 and keeps its times in the
+ * client's save only, so no such data existed when SR-4 was built; it starts
+ * at the acquisition run's 15 s a floor, a bound the owner already runs for
+ * honest players, until phase 1's records say where it should sit (a
+ * 99-floor clear in under 24.5 minutes is refused).
+ */
+export const SEEDED_ATTEMPT_CONFIG = {
+    /** Daily attempts an account may open per game day (doc 87 §7 Q4). */
+    dailyAttemptsPerDay: 1,
+    /** Floor N reaches the server no sooner than `(N − 1) × paceMsPerFloor` after `startedAt`. */
+    paceMsPerFloor: 15_000,
+    /** The most turns an end may report: 99 floors at the 1,000-turn floor limit, rounded up. */
+    maxTurns: 100_000,
+} as const;
+
+/**
+ * Keyed refusals. The code IS the refusal's `message` (the acquisition and
+ * market convention), and it is an i18n key a client turns into its own
+ * string. A refusal writes nothing.
+ */
+export const SEEDED_ATTEMPT_ERRORS = {
+    /** Open: the account already opened today's daily attempt (another `Idempotency-Key`). */
+    dailySpent: 'seeded.daily-spent',
+    /** Open: the client's generator is not the one the run was released at; reload for the update. */
+    generatorMismatch: 'seeded.generator-mismatch',
+    /** Checkpoint or end: no attempt with this `attemptKey` belongs to the caller. */
+    attemptUnknown: 'seeded.attempt-unknown',
+    /** Checkpoint or end: received at or after the attempt's `closesAt`. */
+    attemptClosed: 'seeded.attempt-closed',
+    /** Checkpoint: the attempt has ended. End: it ended with another report. */
+    attemptEnded: 'seeded.attempt-ended',
+    /** Checkpoint or end: `floor` is below the attempt's deepest reported floor. */
+    floorRegressed: 'seeded.floor-regressed',
+    /** Checkpoint or end: the floor reached the server faster than `paceMsPerFloor` allows. */
+    pace: 'seeded.pace',
+    /** End: `cleared` names a floor other than the run's last. */
+    clearShort: 'seeded.clear-short',
+} as const;
+
+export const SEEDED_ATTEMPT_ERROR_CODES = Object.values(SEEDED_ATTEMPT_ERRORS);
+export type SeededAttemptErrorCode = (typeof SEEDED_ATTEMPT_ERRORS)[keyof typeof SEEDED_ATTEMPT_ERRORS];
+
+/** The HTTP status each keyed refusal travels under. */
+export const SEEDED_ATTEMPT_ERROR_STATUS: Readonly<Record<SeededAttemptErrorCode, 400 | 404 | 409 | 410>> = Object.freeze({
+    [SEEDED_ATTEMPT_ERRORS.dailySpent]: 409,
+    [SEEDED_ATTEMPT_ERRORS.generatorMismatch]: 409,
+    [SEEDED_ATTEMPT_ERRORS.attemptUnknown]: 404,
+    [SEEDED_ATTEMPT_ERRORS.attemptClosed]: 410,
+    [SEEDED_ATTEMPT_ERRORS.attemptEnded]: 409,
+    [SEEDED_ATTEMPT_ERRORS.floorRegressed]: 409,
+    [SEEDED_ATTEMPT_ERRORS.pace]: 409,
+    [SEEDED_ATTEMPT_ERRORS.clearShort]: 400,
+});
+
+// ── wire pieces ─────────────────────────────────────────────────────────────
+
+const ServerTimeSchema = z.iso.datetime();
+const ModeSchema = z.enum(SEEDED_ATTEMPT_MODES);
+const GeneratorSchema = z.int().min(LAYOUT_SEED_MIN_GENERATOR).max(LAYOUT_SEED_MAX_GENERATOR);
+const SeedSchema = z.int().min(0).max(LAYOUT_SEED_MAX);
+const FloorSchema = z.int().min(1).max(SEEDED_RUN_FLOORS);
+
+/** One attempt of one account; minted at the open, never shared. */
+export const SeededAttemptKeySchema = z.uuid();
+
+// ── GET /pmd/seeded/today ───────────────────────────────────────────────────
+
+/** One released seed: the day's or the week's. */
+export const SeededReleaseSchema = z.object({
+    mode: ModeSchema,
+    /** The game day key (`2026-12-15`) or the game week key (`2026-W51`). */
+    key: z.string(),
+    /**
+     * The floor generator the run is played on: the version pinned for the
+     * key (`seededGeneratorVersionFor`, the week's Monday for the weekly) as
+     * api-time recorded it at the key's first release. A client on another
+     * generator says so instead of playing other floors under the run's name.
+     */
+    generatorVersion: GeneratorSchema,
+    /** The server-held seed, unsigned 32-bit; the run starts from `seed | 0`. */
+    seed: SeedSchema,
+    /** When the key was first released: never before its game day's (or week's) start. */
+    releasedAt: ServerTimeSchema,
+});
+export type SeededRelease = z.infer<typeof SeededReleaseSchema>;
+
+/** `GET /pmd/seeded/today`: today's daily and this week's weekly, and when the day rolls. */
+export const SeededTodayResponseSchema = z.object({
+    daily: SeededReleaseSchema,
+    weekly: SeededReleaseSchema,
+    /** The next game day's start (02:00 New York time): nothing of it is released before then. */
+    nextDayAt: ServerTimeSchema,
+});
+export type SeededTodayResponse = z.infer<typeof SeededTodayResponseSchema>;
+
+// ── POST /pmd/seeded/attempts ───────────────────────────────────────────────
+
+/**
+ * Opens today's daily or one of this week's weekly attempts. The key is
+ * always the server's own day or week, never the client's.
+ */
+export const OpenSeededAttemptRequestSchema = z.object({
+    mode: ModeSchema,
+    /**
+     * The client's own `GENERATOR_VERSION`. Not the run's: an attempt is
+     * refused `seeded.generator-mismatch` before it is opened, so an
+     * out-of-date build never spends the day's one attempt.
+     */
+    generator: GeneratorSchema,
+});
+export type OpenSeededAttemptRequest = z.infer<typeof OpenSeededAttemptRequestSchema>;
+
+/** The attempt as the server holds it: what the open answers, and every replay of it. */
+export const SeededAttemptTicketSchema = z.object({
+    attemptKey: SeededAttemptKeySchema,
+    mode: ModeSchema,
+    key: z.string(),
+    generatorVersion: GeneratorSchema,
+    seed: SeedSchema,
+    /** Server receipt of the open: the pace clock's zero. */
+    startedAt: ServerTimeSchema,
+    /**
+     * The end of the attempt's game day (the daily) or game week (the weekly):
+     * a checkpoint or end received at or after it is `seeded.attempt-closed`.
+     */
+    closesAt: ServerTimeSchema,
+});
+export type SeededAttemptTicket = z.infer<typeof SeededAttemptTicketSchema>;
+
+// ── POST /pmd/seeded/attempts/{attemptKey}/checkpoints ──────────────────────
+
+/** A floor the run reached, sent as it comes up. */
+export const SeededCheckpointRequestSchema = z.object({
+    floor: FloorSchema,
+});
+export type SeededCheckpointRequest = z.infer<typeof SeededCheckpointRequestSchema>;
+
+/**
+ * The checkpoint as recorded. A repeat of the deepest floor (a retry through
+ * a dropped response) answers with the first receipt and records nothing.
+ */
+export const SeededCheckpointReceiptSchema = z.object({
+    attemptKey: SeededAttemptKeySchema,
+    floor: FloorSchema,
+    /** Server receipt of the floor's first report. */
+    receivedAt: ServerTimeSchema,
+});
+export type SeededCheckpointReceipt = z.infer<typeof SeededCheckpointReceiptSchema>;
+
+// ── POST /pmd/seeded/attempts/{attemptKey}/end ──────────────────────────────
+
+/** How the attempt ended, as the client's result screen says it. */
+export const EndSeededAttemptRequestSchema = z.object({
+    /** The deepest floor reached (the run's last for a clear). */
+    floor: FloorSchema,
+    /** Game turns taken. The client's word. */
+    turns: z.int().min(0).max(SEEDED_ATTEMPT_CONFIG.maxTurns),
+    outcome: z.enum(SEEDED_ATTEMPT_OUTCOMES),
+});
+export type EndSeededAttemptRequest = z.infer<typeof EndSeededAttemptRequestSchema>;
+
+/**
+ * The recorded result. `floorAt − startedAt` is the attempt's time on the
+ * server's clock: when its deepest floor first reached the server.
+ */
+export const SeededAttemptResultSchema = z.object({
+    attemptKey: SeededAttemptKeySchema,
+    mode: ModeSchema,
+    key: z.string(),
+    generatorVersion: GeneratorSchema,
+    floor: FloorSchema,
+    turns: z.int().min(0),
+    outcome: z.enum(SEEDED_ATTEMPT_OUTCOMES),
+    startedAt: ServerTimeSchema,
+    /** Server receipt of the deepest floor's first report (a checkpoint's, or the end's own). */
+    floorAt: ServerTimeSchema,
+    /** Server receipt of the end. */
+    endedAt: ServerTimeSchema,
+});
+export type SeededAttemptResult = z.infer<typeof SeededAttemptResultSchema>;
+
+// ── GET /pmd/seeded/board ───────────────────────────────────────────────────
+
+/**
+ * The friends board (doc 87 §5.2, Q7: friends only): the caller's and their
+ * friends' ended attempts at one day's Daily Descent or one week's Weekly
+ * Trial, ranked. Only ended attempts are on it: one still in play, or
+ * abandoned without an end, never is.
+ *
+ * - **Daily**: one attempt per account (`dailyAttemptsPerDay`), ranked by
+ *   the deepest floor, then the shortest `timeMs`.
+ * - **Weekly**: each account's best attempt by the same order (ties between
+ *   one account's own attempts go to the earlier end), ranked the same way.
+ *
+ * Rows that tie on both floor and `timeMs` share a rank, and the next rank
+ * skips (1, 1, 3). `timeMs` is the server's clock only: the deepest floor's
+ * first receipt minus the open's (`floorAt − startedAt`). A row names its
+ * player as every other surface does (the chosen name, else the pseudonym)
+ * and never carries an `attemptKey`, a seed or a turn count.
+ */
+export const SEEDED_BOARD_LIMITS = {
+    /** The caller and at most `FRIEND_LIMITS.maxFriends` friends, one row each. */
+    maxRows: FRIEND_LIMITS.maxFriends + 1,
+} as const;
+
+/** `GET /pmd/seeded/board`: which board. `key` must name a real day (`daily`) or week (`weekly`). */
+export const SeededBoardQuerySchema = z.object({
+    mode: z.enum(SEEDED_ATTEMPT_MODES).meta({
+        description: 'Which board: `daily` (the Daily Descent) or `weekly` (the Weekly Trial).',
+    }),
+    /** A game day key, `2026-12-15`, for `daily`; a game week key, `2026-W51`, for `weekly`. */
+    key: z.string().regex(/^\d{4}-(\d{2}-\d{2}|W\d{2})$/).meta({
+        description: 'The game day key (`2026-12-15`) for `daily`, or the game week key (`2026-W51`) for `weekly`; a real day or a week its year has.',
+    }),
+});
+export type SeededBoardQuery = z.infer<typeof SeededBoardQuerySchema>;
+
+/** One player's place on the board. */
+export const SeededBoardRowSchema = z.object({
+    /** 1 for the best; rows tied on floor and `timeMs` share one. */
+    rank: z.int().min(1),
+    /** The account, as a friends list or player card names it. */
+    userId: z.int(),
+    /** True on the caller's own row. */
+    you: z.boolean(),
+    /** The player's chosen name, else their pseudonym. Never the Google account name. */
+    alias: z.string(),
+    /** The pseudonym's portrait species, as on a player card. */
+    aliasAvatar: z.string(),
+    /** The deepest floor the attempt reported. */
+    floor: FloorSchema,
+    outcome: z.enum(SEEDED_ATTEMPT_OUTCOMES),
+    /** Server time to the deepest floor: its first receipt minus the open's, in ms. */
+    timeMs: z.int().min(0),
+});
+export type SeededBoardRow = z.infer<typeof SeededBoardRowSchema>;
+
+/** `GET /pmd/seeded/board`: the board, best first. Empty when nobody on it has ended an attempt. */
+export const SeededBoardResponseSchema = z.object({
+    mode: ModeSchema,
+    key: z.string(),
+    rows: z.array(SeededBoardRowSchema).max(SEEDED_BOARD_LIMITS.maxRows),
+});
+export type SeededBoardResponse = z.infer<typeof SeededBoardResponseSchema>;
