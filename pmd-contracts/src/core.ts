@@ -552,6 +552,32 @@ export type {
     SeededTodayResponse,
 } from './seeded-attempt';
 
+// Seeded runs, phase 3 (pmd-online doc 87 §5.3, SR-6): the input log a
+// recorded attempt uploads with its end. Pure; the writer and the reader are
+// the client's and api-time's one codec.
+export {
+    SEEDED_INPUT_LOG_LIMITS,
+    SEEDED_INPUT_LOG_VERSION,
+    SEEDED_LOG_ACTION_OPS,
+    SEEDED_LOG_CHECKOUT_ANSWERS,
+    SEEDED_LOG_DIRECTIONS,
+    SEEDED_LOG_YES_NO_OPS,
+    SeededInputLogSchema,
+    SeededInputLogWriter,
+    readSeededInputLog,
+} from './seeded-input-log';
+export type {
+    SeededInputLog,
+    SeededInputLogRead,
+    SeededLogAction,
+    SeededLogActionType,
+    SeededLogCheckoutAnswer,
+    SeededLogChoice,
+    SeededLogDirection,
+    SeededLogEntry,
+    SeededLogYesNoPrompt,
+} from './seeded-input-log';
+
 export {
     ArrivedAsSchema,
     ClaimRaidRequestSchema,
