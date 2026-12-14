@@ -1,0 +1,179 @@
+import { LEGALITY_TABLE, type LegalGate } from './legality-table.generated';
+import { rankTierForRp } from './register';
+import type { PmdSaveBlob } from './save-schema';
+import { PIT_BOSS_INTERVAL } from './unlock-ledger';
+
+/**
+ * Reading the legality table (legality-table.generated.ts) against a save:
+ * which gates its progress has opened, and where each guardian can come from.
+ * What `checkSavePlausibility` asks when it judges a boss, raid or pond
+ * recruit by the save's story progress.
+ *
+ * Pure and browser-safe: no clock, no IO, no Node.
+ */
+
+/**
+ * The player state a gate reads, built from a save the way pmd-online's
+ * `buildGateSnapshot` (gate-snapshot.ts) builds it from the client's
+ * database: beats and choices without their `spine.` storage prefix, a clear
+ * count of 1 for every cleared dungeon (counts are not persisted), the rank
+ * tier from the rank points, and the regions arrived at. Keys and tokens are
+ * empty, as the client's are.
+ */
+export interface LegalitySnapshot {
+    readonly beats: ReadonlySet<string>;
+    readonly choices: Readonly<Record<string, string>>;
+    readonly cleared: ReadonlySet<string>;
+    readonly rankTier: number;
+    readonly regions: ReadonlySet<string>;
+}
+
+function stripSpine(key: string): string {
+    return key.startsWith('spine.') ? key.slice('spine.'.length) : key;
+}
+
+export function legalitySnapshot(save: PmdSaveBlob): LegalitySnapshot {
+    const story = save.profile.story;
+    const rankPoints = save.profile.rankPoints;
+    return {
+        beats: new Set(
+            Object.entries(story?.beats ?? {})
+                .filter(([, done]) => done === true)
+                .map(([key]) => stripSpine(key)),
+        ),
+        choices: Object.fromEntries(
+            Object.entries(story?.choices ?? {}).map(([key, option]) => [stripSpine(key), option]),
+        ),
+        cleared: new Set(save.progress.clearedIds),
+        rankTier: rankTierForRp(typeof rankPoints === 'number' && Number.isFinite(rankPoints) ? rankPoints : 0),
+        regions: new Set(save.progress.arrivedRegionIds ?? []),
+    };
+}
+
+/** pmd-online's `evaluateGate`, over a `LegalitySnapshot`. */
+export function legalGateOpen(gate: LegalGate, snapshot: LegalitySnapshot): boolean {
+    switch (gate.kind) {
+        case 'beat':
+            return snapshot.beats.has(gate.beat);
+        case 'cleared':
+            // Every clear counts once, as in the client's snapshot.
+            return snapshot.cleared.has(gate.dungeonId) && (gate.times ?? 1) <= 1;
+        case 'region':
+            return snapshot.regions.has(gate.regionId);
+        case 'key':
+        case 'token':
+            return false;
+        case 'rank':
+            return snapshot.rankTier >= gate.tier;
+        case 'choice':
+            return snapshot.choices[gate.choiceId] === gate.is;
+        case 'all':
+            return gate.of.every(g => legalGateOpen(g, snapshot));
+        case 'any':
+            return gate.of.some(g => legalGateOpen(g, snapshot));
+    }
+}
+
+/** A gate in a reviewer's words: `tiny-woods cleared`, `beat square.pond`, `rank tier 2`. */
+export function describeLegalGate(gate: LegalGate): string {
+    switch (gate.kind) {
+        case 'beat':
+            return `beat ${gate.beat}`;
+        case 'cleared':
+            return gate.times && gate.times > 1 ? `${gate.dungeonId} cleared ${gate.times} times` : `${gate.dungeonId} cleared`;
+        case 'region':
+            return `region ${gate.regionId} reached`;
+        case 'key':
+            return `key ${gate.keyId}`;
+        case 'token':
+            return `${gate.count} ${gate.tokenId}`;
+        case 'rank':
+            return `rank tier ${gate.tier}`;
+        case 'choice':
+            return `choice ${gate.choiceId} = ${gate.is}`;
+        case 'all':
+        case 'any': {
+            const parts = gate.of.map(g => (g.kind === 'all' || g.kind === 'any' ? `(${describeLegalGate(g)})` : describeLegalGate(g)));
+            return parts.join(gate.kind === 'all' ? ' and ' : ' or ');
+        }
+    }
+}
+
+/** Where a boss recruit of one species can honestly come from, and what opens it. */
+export interface GuardianSource {
+    readonly kind: 'revisit' | 'pit';
+    /** The guardian's dungeon (`revisit`), or the dungeon whose segment holds the Pit trial (`pit`). */
+    readonly dungeon: string;
+    /** The first Pit floor whose trial is this guardian (`pit` only). */
+    readonly floor?: number;
+    readonly gate: LegalGate;
+}
+
+let sourcesBySpecies: ReadonlyMap<string, readonly GuardianSource[]> | undefined;
+
+/**
+ * Every source a boss recruit can come from, by exact species, built on
+ * first use:
+ *
+ * - `revisit`: a recruitable guardian joins on a revisit of its dungeon
+ *   (pmd-online `maybeRecruitBoss`: the dungeon is already cleared), in its
+ *   own coat or, on the visit's roll, a shiny one.
+ * - `pit`: the Pit's trial on floor `k × PIT_BOSS_INTERVAL` holds the guardian
+ *   of the segment that floor falls in (`pitSegmentDef`), always shiny, once
+ *   the Pit opens. The first floor each guardian is a trial on.
+ */
+function guardianSources(): ReadonlyMap<string, readonly GuardianSource[]> {
+    if (!sourcesBySpecies) {
+        const table = LEGALITY_TABLE;
+        const sources = new Map<string, GuardianSource[]>();
+        const add = (species: string, source: GuardianSource) => {
+            const list = sources.get(species) ?? [];
+            list.push(source);
+            sources.set(species, list);
+        };
+        for (const guardian of table.guardians) {
+            if (guardian.recruitable) {
+                add(guardian.species, {
+                    kind: 'revisit',
+                    dungeon: guardian.dungeon,
+                    gate: { kind: 'cleared', dungeonId: guardian.dungeon },
+                });
+            }
+        }
+        // Trial k's segment is ⌊(k·I − 1) / segmentFloors⌋ mod n; the sequence
+        // repeats within n trials, so n of them reach every guardian it ever will.
+        const count = table.guardians.length;
+        const seen = new Set<number>();
+        for (let k = 1; k <= count; k++) {
+            const floor = k * PIT_BOSS_INTERVAL;
+            const segment = Math.floor((floor - 1) / table.pit.segmentFloors) % count;
+            if (seen.has(segment)) continue;
+            seen.add(segment);
+            const guardian = table.guardians[segment];
+            add(guardian.species, { kind: 'pit', dungeon: guardian.dungeon, floor, gate: table.opens.pit });
+        }
+        sourcesBySpecies = sources;
+    }
+    return sourcesBySpecies;
+}
+
+/** The sources a boss recruit of exactly `species` can come from; empty when no guardian is it. */
+export function guardianSourcesOf(species: string): readonly GuardianSource[] {
+    return guardianSources().get(species) ?? [];
+}
+
+let legendarySet: ReadonlySet<string> | undefined;
+
+/** Whether pmd-online counts `species` (this exact name) as a legendary or mythical. */
+export function isLegalLegendary(species: string): boolean {
+    legendarySet ??= new Set(LEGALITY_TABLE.legendaries);
+    return legendarySet.has(species);
+}
+
+let moveSet: ReadonlySet<string> | undefined;
+
+/** Whether some learnset names `move` (the name a roster entry holds). */
+export function isLegalMove(move: string): boolean {
+    moveSet ??= new Set(LEGALITY_TABLE.moves);
+    return moveSet.has(move);
+}

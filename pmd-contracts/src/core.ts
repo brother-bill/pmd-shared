@@ -129,6 +129,23 @@ export type {
     SavePlausibilityFlag,
     SavePlausibilityInput,
 } from './save-plausibility';
+// The legality table it reads (generated from pmd-online): every species' learnsets, the guardians, the legendaries, and when the Pit, the raid and the pond open.
+export {
+    LEGALITY_TABLE,
+    LEGALITY_TABLE_SOURCE,
+    LEGALITY_TABLE_VERSION,
+    legalLearnset,
+} from './legality-table.generated';
+export type { LegalGate, LegalGuardian, LegalLearnset, LegalityTable } from './legality-table.generated';
+export {
+    describeLegalGate,
+    guardianSourcesOf,
+    isLegalLegendary,
+    isLegalMove,
+    legalGateOpen,
+    legalitySnapshot,
+} from './legality';
+export type { GuardianSource, LegalitySnapshot } from './legality';
 
 // Save scan rules: impossible values clamped before the schema parses, and the reasons a save deserves a look. Describes only.
 export {
