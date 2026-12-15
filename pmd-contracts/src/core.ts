@@ -129,6 +129,23 @@ export type {
     SavePlausibilityFlag,
     SavePlausibilityInput,
 } from './save-plausibility';
+// The legality table it reads (generated from pmd-online): every species' learnsets, the guardians, the legendaries, and when the Pit, the raid and the pond open.
+export {
+    LEGALITY_TABLE,
+    LEGALITY_TABLE_SOURCE,
+    LEGALITY_TABLE_VERSION,
+    legalLearnset,
+} from './legality-table.generated';
+export type { LegalGate, LegalGuardian, LegalLearnset, LegalityTable } from './legality-table.generated';
+export {
+    describeLegalGate,
+    guardianSourcesOf,
+    isLegalLegendary,
+    isLegalMove,
+    legalGateOpen,
+    legalitySnapshot,
+} from './legality';
+export type { GuardianSource, LegalitySnapshot } from './legality';
 
 // Save scan rules: impossible values clamped before the schema parses, and the reasons a save deserves a look. Describes only.
 export {
@@ -551,6 +568,74 @@ export type {
     SeededRelease,
     SeededTodayResponse,
 } from './seeded-attempt';
+
+// Seeded runs, phase 3 (pmd-online doc 87 §5.3, SR-6): the input log a
+// recorded attempt uploads with its end. Pure; the writer and the reader are
+// the client's and api-time's one codec.
+export {
+    SEEDED_INPUT_LOG_LIMITS,
+    SEEDED_INPUT_LOG_VERSION,
+    SEEDED_LOG_ACTION_OPS,
+    SEEDED_LOG_CHECKOUT_ANSWERS,
+    SEEDED_LOG_DIRECTIONS,
+    SEEDED_LOG_YES_NO_OPS,
+    SeededInputLogSchema,
+    SeededInputLogWriter,
+    readSeededInputLog,
+} from './seeded-input-log';
+export type {
+    SeededInputLog,
+    SeededInputLogRead,
+    SeededLogAction,
+    SeededLogActionType,
+    SeededLogCheckoutAnswer,
+    SeededLogChoice,
+    SeededLogDirection,
+    SeededLogEntry,
+    SeededLogYesNoPrompt,
+} from './seeded-input-log';
+
+// The lantern wall (pmd-online doc 92): the closed vocabulary, the wall's
+// numbers and refusals, `GET /pmd/lanterns` and `PUT /pmd/lanterns/mine`'s
+// shapes, and the save's own lantern. api-time holds the rows.
+export {
+    LANTERN_ERRORS,
+    LANTERN_ERROR_CODES,
+    LANTERN_WALL,
+    LANTERN_WORDS,
+    LANTERN_WORD_GROUPS,
+    LANTERN_WORD_IDS,
+    LANTERN_WORD_ID_MAX,
+    LanternWallEntrySchema,
+    LanternWallResponseSchema,
+    LanternWordIdSchema,
+    LanternWordSchema,
+    MyLanternResponseSchema,
+    MyLanternSchema,
+    PutMyLanternRequestSchema,
+    StoryLanternSchema,
+    isLanternPending,
+    isLanternWord,
+    isWritableLanternWord,
+    knownLanternWord,
+    lanternWordDef,
+    lanternWriteRefusal,
+    parseLanternWall,
+    writableLanternWords,
+} from './lanterns';
+export type {
+    LanternErrorCode,
+    LanternWall,
+    LanternWallEntry,
+    LanternWallResponse,
+    LanternWord,
+    LanternWordDef,
+    LanternWordGroup,
+    MyLantern,
+    MyLanternResponse,
+    PutMyLanternRequest,
+    StoryLantern,
+} from './lanterns';
 
 export {
     ArrivedAsSchema,
@@ -1013,6 +1098,8 @@ export {
     WORLD_PROTOCOL_VERSION,
     WORLD_PUBLIC_ROOMS,
     WORLD_RECENT_CHAT_MAX,
+    WORLD_REGION_IDS,
+    WORLD_REGION_ROOMS,
     WORLD_RECENT_CHAT_MAX_AGE_MS,
     WORLD_REPORT_WINDOW_MS,
     WORLD_RESTART_NOTICE_MAX_MS,
@@ -1020,6 +1107,7 @@ export {
     WORLD_SPECIES_RE,
     WORLD_TICKET_CLOCK_LEEWAY_S,
     WORLD_TOWN_MEGA_RE,
+    WORLD_TOWN_ROOMS,
     WORLD_TICK_MS,
     WORLD_UNKNOWN_BYE_REASON,
     WORLD_UNKNOWN_REFUSE_REASON,
@@ -1092,6 +1180,8 @@ export type {
     WorldRecentLine,
     WorldRefuseReason,
     WorldRelayKind,
+    WorldRegionId,
+    WorldRegionRoom,
     WorldRoomKey,
     WorldRosterEntry,
     WorldServerFrame,

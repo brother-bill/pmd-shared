@@ -45,6 +45,7 @@ export * as pmdFriends from './pmd-friends/routes';
 export * as pmdGifts from './pmd-gifts/routes';
 export * as pmdGuilds from './pmd-guilds/routes';
 export * as pmdHome from './pmd-home/routes';
+export * as pmdLanterns from './pmd-lanterns/routes';
 export * as pmdMarket from './pmd-market/routes';
 export * as pmdMinecraftRaid from './pmd-minecraft-raid/routes';
 export * as pmdMinecraftTravel from './pmd-minecraft-travel/routes';

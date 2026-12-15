@@ -133,13 +133,48 @@ export const WORLD_NAMES_DEFAULT = [
 ] as const;
 
 /**
- * The public town rooms (doc 50 §5.1). A room is a presence location, and the
- * server fans out only within one. `dungeon` and `plot` are deliberately
+ * The public town rooms (doc 50 §5.1). Each is a presence location, and the
+ * server fans out only within one room. `dungeon` and `plot` are deliberately
  * absent: a player there is in no room, stays connected, and sends and
  * receives nothing. pmd-online's `world-contract.spec.ts` pins this list as a
  * subset of its `PRESENCE_LOCATIONS`.
  */
-export const WORLD_PUBLIC_ROOMS = ['hub', 'north', 'south', 'club', 'restaurant'] as const;
+export const WORLD_TOWN_ROOMS = ['hub', 'north', 'south', 'club', 'restaurant'] as const;
+
+/**
+ * The region maps that are Zosma rooms (pmd-online doc 68 §5, doc 71 item 14):
+ * pmd-online's ten `REGIONS` ids plus `evensong`. A closed list, so a region
+ * room key or presence `placeKey` carries no free text. A new region ships
+ * here and in a relay deploy before a client sends it.
+ */
+export const WORLD_REGION_IDS = [
+    'the-hometown-wilds',
+    'the-sealed-coast',
+    'the-spine-of-the-sky',
+    'the-riven-hours',
+    'the-northern-reach',
+    'the-lantern-marches',
+    'the-riftfall-isles',
+    'the-sunless-span',
+    'the-hollow-crown',
+    'the-worlds-edge',
+    'evensong',
+] as const;
+export type WorldRegionId = (typeof WORLD_REGION_IDS)[number];
+
+/** A region's room key: `region:<id>`, as pmd-online's `regionZoneId` spells a region map's `zoneId`. */
+export type WorldRegionRoom = `region:${WorldRegionId}`;
+export const WORLD_REGION_ROOMS: readonly WorldRegionRoom[] = WORLD_REGION_IDS.map(
+    (id): WorldRegionRoom => `region:${id}`,
+);
+
+/**
+ * Every public room, the town rooms first. The rule: a room is either a town
+ * presence location (`WORLD_TOWN_ROOMS`), or `region:<id>` for a peer whose
+ * presence `location` is `zone` and whose `zoneId` is that room
+ * (`WORLD_REGION_ROOMS`). Any other `zone` (the guild hall) is in no room.
+ */
+export const WORLD_PUBLIC_ROOMS = [...WORLD_TOWN_ROOMS, ...WORLD_REGION_ROOMS] as const;
 export const WorldRoomKeySchema = z.enum(WORLD_PUBLIC_ROOMS);
 export type WorldRoomKey = z.infer<typeof WorldRoomKeySchema>;
 
@@ -205,14 +240,20 @@ export const WORLD_PRESENCE_KEYS = [
     // ticket's `helper` claim says so, and a relay that reads it writes it
     // over this key, as `alias` overwrites `name`. A 1 grants nothing.
     'helper',
+    // A region map's room (pmd-online doc 68 §5): `zoneId` is the room key
+    // (`region:<id>`) and `placeKey` the region id, both '' outside a region.
+    // Any other zone's (`guild-hall`) is dropped: it is in no room.
+    'zoneId',
+    'placeKey',
 ] as const;
 export type WorldPresenceKey = (typeof WORLD_PRESENCE_KEYS)[number];
 
 /**
  * Where a presence record says its peer is: pmd-online's `PresenceLocation`
  * (`PRESENCE_LOCATIONS`, from its scene registry). A superset of
- * `WORLD_PUBLIC_ROOMS`: `dungeon`, `plot` and `zone` are in no room, but a
- * peer's record still carries them.
+ * `WORLD_TOWN_ROOMS`: `dungeon` and `plot` are in no room, but a peer's
+ * record still carries them. `zone` is a room only with a region `zoneId`
+ * (`WORLD_REGION_ROOMS`); any other zone is in none.
  */
 export const WORLD_PRESENCE_LOCATIONS = [
     'hub',
@@ -321,6 +362,8 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     tm: z.string().regex(WORLD_TOWN_MEGA_RE),
     pt: WorldPartyTagSchema,
     helper: presenceBit,
+    zoneId: z.union([z.literal(''), z.enum(WORLD_REGION_ROOMS)]),
+    placeKey: z.union([z.literal(''), z.enum(WORLD_REGION_IDS)]),
 } as const satisfies Record<WorldPresenceKey, z.ZodType>;
 
 /** Whether `value` is a valid presence value for `key` (audit WORLD-04). An unknown key is not. */
@@ -802,6 +845,13 @@ export const WorldServerMsgFrameSchema = z.object({
  * `z.object` strips it, so it needs no version bump.
  * `alias` is the ticket's: the chosen name or the pseudonym (§9); an account
  * id never appears here.
+ *
+ * `room` may be a region room (`region:<id>`, `WORLD_REGION_ROOMS`) with no
+ * protocol bump. `peers`, `roster` and `recent` parse `room` with
+ * `WorldRoomKeySchema`, so a client built before region rooms drops a whole
+ * frame that names one (a roster delta, a region's `peers` or `recent`) until
+ * it reloads; it never enters a region room itself, so it loses only the
+ * roster rows of peers in regions, and only until that reload.
  */
 export const WorldRosterEntrySchema = z.object({
     id: WorldPeerIdSchema,

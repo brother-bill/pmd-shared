@@ -99,6 +99,19 @@ function withRoster(file: PmdSaveBlob, index: number, patch: Partial<Entry>): Pm
     return { ...file, roster: file.roster.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) };
 }
 
+/** `file` with more dungeons cleared, first cleared as it was saved. */
+function withCleared(file: PmdSaveBlob, ...dungeonIds: string[]): PmdSaveBlob {
+    const clearedIds = [...file.progress.clearedIds, ...dungeonIds];
+    const firstClearedAt = { ...file.progress.firstClearedAt, ...Object.fromEntries(dungeonIds.map(id => [id, file.savedAt])) };
+    return { ...file, progress: { ...file.progress, clearedIds, firstClearedAt } };
+}
+
+/** `file` with a story beat completed (`spine.`-prefixed, as the client stores it). */
+function withBeat(file: PmdSaveBlob, beat: string): PmdSaveBlob {
+    const story = file.profile.story!;
+    return { ...file, profile: { ...file.profile, story: { ...story, beats: { ...story.beats, [`spine.${beat}`]: true } } } };
+}
+
 void describe('checkSavePlausibility', () => {
     void it('raises nothing for a save that progressed normally, with or without the base blob', () => {
         assert.deepEqual(check(progressed(), baseOf(baseBlob(), true)), []);
@@ -234,6 +247,12 @@ void describe('checkSavePlausibility', () => {
         void it('move-not-learnable', () => {
             const flag = only(check(withRoster(progressed(), 1, { moves: ['Thunder Shock', 'Flamethrower'] }), null), 'move-not-learnable');
             assert.equal(flag.field, 'roster.1.moves.1');
+            // A species the gift catalogue does not render is checked too (the full learnsets).
+            const zebstrika = (moves: string[]) => withRoster(progressed(), 2, { species: 'Zebstrika', origin: 'vault', moves });
+            assert.deepEqual(check(zebstrika(['Wild Charge']), null), []);
+            only(check(zebstrika(['Wild Charge', 'Surf']), null), 'move-not-learnable');
+            // A pre-evolution's move counts: Beautifly keeps Wurmple's String Shot.
+            assert.deepEqual(check(withRoster(progressed(), 2, { species: 'Beautifly', moves: ['String Shot'] }), null), []);
         });
 
         void it('unknown-move', () => {
@@ -260,8 +279,75 @@ void describe('checkSavePlausibility', () => {
 
         void it('legendary-origin: a legendary from the pond', () => {
             only(check(withRoster(progressed(), 2, { species: 'Mewtwo', origin: 'pond', moves: ['Confusion'] }), null), 'legendary-origin');
-            // A legendary boss recruit is possible.
-            assert.deepEqual(check(withRoster(progressed(), 2, { species: 'Mewtwo', origin: 'boss', moves: ['Confusion'] }), null), []);
+            // Any legendary pmd-online names, not only the raid rotation's.
+            only(check(withRoster(progressed(), 2, { species: 'Articuno', origin: 'pond', moves: ['Gust'] }), null), 'legendary-origin');
+            // A legendary boss recruit is possible, once its dungeon is cleared.
+            const mewtwo = withRoster(withCleared(progressed(), 'western-cave'), 2, { species: 'Mewtwo', origin: 'boss', moves: ['Confusion'] });
+            assert.deepEqual(check(mewtwo, null), []);
+        });
+
+        void describe('by story progress', () => {
+            const boss = (species: string, moves: string[], shiny?: true) =>
+                withRoster(progressed(), 2, { species, origin: 'boss', moves, ...(shiny ? { shiny } : {}) });
+
+            void it('not-yet-obtainable: a guardian before and after its dungeon is cleared', () => {
+                // Mewtwo guards Western Cave (dungeon 5) and joins only on a revisit.
+                const before = only(check(boss('Mewtwo', ['Confusion']), null), 'not-yet-obtainable');
+                assert.equal(before.field, 'roster.2.origin');
+                assert.equal(before.limit, 'western-cave cleared');
+                assert.match(before.note, /a revisit of western-cave/);
+                assert.deepEqual(check(withCleared(boss('Mewtwo', ['Confusion']), 'western-cave'), null), []);
+                // Clearing another dungeon opens nothing for it.
+                only(check(withCleared(boss('Mewtwo', ['Confusion']), 'frosty-forest'), null), 'not-yet-obtainable');
+            });
+
+            void it('not-yet-obtainable: a shiny Pit prize once the Pit opens', () => {
+                // Lugia is the Pit's first trial (floor 50); the Pit opens with Tiny Woods, which this save cleared.
+                assert.deepEqual(check(boss('Lugia', ['Gust'], true), null), []);
+                // A plain-coated Lugia can only be a revisit of Surrounded Sea.
+                const plain = only(check(boss('Lugia', ['Gust']), null), 'not-yet-obtainable');
+                assert.equal(plain.limit, 'surrounded-sea cleared');
+                assert.deepEqual(check(withCleared(boss('Lugia', ['Gust']), 'surrounded-sea'), null), []);
+                // Before Tiny Woods even the shiny one is too early: the fresh save has no clear.
+                const fresh = withRoster(baseBlob(), 1, { species: 'Lugia', origin: 'boss', shiny: true, moves: ['Gust'] });
+                const early = only(check(fresh, null), 'not-yet-obtainable');
+                assert.equal(early.limit, 'surrounded-sea cleared or tiny-woods cleared');
+                assert.match(early.note, /the Pit's trial on floor 50/);
+            });
+
+            void it('not-yet-obtainable: an evolved guardian counts its pre-evolution\'s dungeon', () => {
+                // Solgaleo guards Solar Cave (62); Cosmog, which evolves into it, guards Sky Peak 7th Pass (60).
+                assert.deepEqual(check(withCleared(boss('Solgaleo', ['Sunsteel Strike']), 'sky-peak-7th-pass'), null), []);
+                only(check(boss('Solgaleo', ['Sunsteel Strike']), null), 'not-yet-obtainable');
+            });
+
+            void it('not-yet-obtainable: a raid prize before the raid opens', () => {
+                const raid = (file: PmdSaveBlob) => withRoster(file, 1, { species: 'Rayquaza', origin: 'raid', shiny: true, moves: ['Twister'] });
+                const flag = only(check(raid(baseBlob()), null), 'not-yet-obtainable');
+                assert.equal(flag.limit, 'tiny-woods cleared');
+                assert.deepEqual(check(raid(withCleared(baseBlob(), 'tiny-woods')), null), []);
+            });
+
+            void it('boss-no-source: a boss recruit no guardian is', () => {
+                only(check(boss('Pikachu', ['Quick Attack']), null), 'boss-no-source');
+                // Meltan guards Mt. Steel as a swarm, which never joins.
+                only(check(boss('Meltan', ['Thunder Shock']), null), 'boss-no-source');
+            });
+
+            void it('shiny-not-yet: a shiny pond catch before the pond opens', () => {
+                const catchOf = (file: PmdSaveBlob) => withRoster(file, 2, { species: 'Magikarp', origin: 'pond', shiny: true, moves: ['Splash'] });
+                // Tiny Woods is cleared, but not the first graypatch, and the rank is below Bronze.
+                const flag = only(check(catchOf(progressed()), null), 'shiny-not-yet');
+                assert.equal(flag.field, 'roster.2.shiny');
+                assert.match(flag.note, /act1\.first-graypatch/);
+                // A plain catch is not the pond's gate's to judge.
+                assert.deepEqual(check(withRoster(catchOf(progressed()), 2, { shiny: false }), null), []);
+                // Each road that opens the pond: its own beat, the graypatch with Tiny Woods, Bronze rank.
+                assert.deepEqual(check(catchOf(withBeat(progressed(), 'square.pond')), null), []);
+                assert.deepEqual(check(catchOf(withBeat(progressed(), 'act1.first-graypatch')), null), []);
+                const bronze = progressed();
+                assert.deepEqual(check(catchOf({ ...bronze, profile: { ...bronze.profile, rankPoints: 100 } }), null), []);
+            });
         });
 
         void it('raid-not-scheduled: a raid prize no week of the rotation names', () => {

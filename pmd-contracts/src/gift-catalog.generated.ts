@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: dfa91daaeca38846f8ba14219dc3a71fa6589a85
+// Canonical PMD origin/main commit: 72cc48bb57bd0bb926f86a7d0d4b602fdd4ed1b4
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,7 +7,7 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: c0f35cde2ee1005915310049e86eb2b84ee978f52f6ae29836a3a8e486d2284e
+// src/app/shared/config/balance.config.ts: 45bc64ca532cfb4e760165106310764a9747c35c3d558bb4e753dd5eca0e8fc6
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
 // src/app/shared/config/dungeon-registry.ts: 522fcab3da1a9771854a89b3bcecb77d11e1a73704323e372426023612d4546d
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
@@ -45,7 +45,7 @@ export interface GiftCatalog {
     readonly plainItems: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = 'ee72b2eef29a6ec7aeee95544700f43d5de599ac9b65bbb4f8f906d27c85fcec';
+export const GIFT_CATALOG_VERSION = 'ebe7cf6ed9bd9cc01efd470bb6cee5de1f00a1e8951c7d06e59bf1753daaa7ec';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -54,7 +54,7 @@ export const GIFT_CATALOG_VERSION = 'ee72b2eef29a6ec7aeee95544700f43d5de599ac9b6
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: 'dfa91daaeca38846f8ba14219dc3a71fa6589a85', committedAt: '2026-12-15T02:57:08.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: '72cc48bb57bd0bb926f86a7d0d4b602fdd4ed1b4', committedAt: '2026-12-15T03:48:57.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {

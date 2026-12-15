@@ -1,0 +1,165 @@
+{
+    "$comment": "The lantern wall vocabulary as last released (pmd-online doc 92 §3), append-only: test/lanterns.spec.ts holds LANTERN_WORDS to begin with exactly these ids, in this order and these groups. Append a new word here when you append it there; never edit or remove a row.",
+    "words": [
+        {
+            "id": "old-sign",
+            "group": "things"
+        },
+        {
+            "id": "acorn",
+            "group": "things"
+        },
+        {
+            "id": "old-map",
+            "group": "things"
+        },
+        {
+            "id": "unsent-letter",
+            "group": "things"
+        },
+        {
+            "id": "lost-scarf",
+            "group": "things"
+        },
+        {
+            "id": "feather",
+            "group": "things"
+        },
+        {
+            "id": "shell",
+            "group": "things"
+        },
+        {
+            "id": "team-badge",
+            "group": "things"
+        },
+        {
+            "id": "treasure-box",
+            "group": "things"
+        },
+        {
+            "id": "last-rice-ball",
+            "group": "food"
+        },
+        {
+            "id": "oran-berry",
+            "group": "food"
+        },
+        {
+            "id": "apple",
+            "group": "food"
+        },
+        {
+            "id": "warm-bread",
+            "group": "food"
+        },
+        {
+            "id": "good-street",
+            "group": "places"
+        },
+        {
+            "id": "blue-step",
+            "group": "places"
+        },
+        {
+            "id": "bakery",
+            "group": "places"
+        },
+        {
+            "id": "old-well",
+            "group": "places"
+        },
+        {
+            "id": "home-door",
+            "group": "places"
+        },
+        {
+            "id": "warm-kitchen",
+            "group": "places"
+        },
+        {
+            "id": "hometown",
+            "group": "places"
+        },
+        {
+            "id": "lighthouse",
+            "group": "places"
+        },
+        {
+            "id": "the-sea",
+            "group": "light"
+        },
+        {
+            "id": "evening-song",
+            "group": "light"
+        },
+        {
+            "id": "lullaby",
+            "group": "light"
+        },
+        {
+            "id": "bell",
+            "group": "light"
+        },
+        {
+            "id": "lamp-left-lit",
+            "group": "light"
+        },
+        {
+            "id": "campfire",
+            "group": "light"
+        },
+        {
+            "id": "dusk",
+            "group": "light"
+        },
+        {
+            "id": "rainy-afternoon",
+            "group": "days"
+        },
+        {
+            "id": "first-snow",
+            "group": "days"
+        },
+        {
+            "id": "birthday",
+            "group": "days"
+        },
+        {
+            "id": "good-day",
+            "group": "days"
+        },
+        {
+            "id": "dream",
+            "group": "days"
+        },
+        {
+            "id": "wish",
+            "group": "days"
+        },
+        {
+            "id": "one-name",
+            "group": "bonds"
+        },
+        {
+            "id": "first-friend",
+            "group": "bonds"
+        },
+        {
+            "id": "promise",
+            "group": "bonds"
+        },
+        {
+            "id": "someone-kind",
+            "group": "bonds"
+        },
+        {
+            "id": "old-team",
+            "group": "bonds"
+        },
+        {
+            "id": "blank",
+            "group": "bonds"
+        }
+    ]
+}

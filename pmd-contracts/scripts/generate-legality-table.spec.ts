@@ -1,0 +1,289 @@
+import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import ts from 'typescript';
+import { evaluateTable, gateOf, readStringConstant } from './generate-legality-table';
+import { sameCatalogContent, sameGeneratedCatalog, type PackageLoader } from './pmd-source';
+
+const adapterPath = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
+const generationsPath = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
+const legendaryPath = 'src/app/shared/lib/pokemon-data/legendary.ts';
+const registryPath = 'src/app/shared/config/dungeon-registry.ts';
+const pitPath = 'src/app/shared/config/pit-config.ts';
+const townPath = 'src/app/shared/config/town/town-features.ts';
+const gateRowsPath = 'src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts';
+const FIXTURE_DATE = '2026-12-14T10:00:00.000Z';
+const COMMIT = 'a'.repeat(40);
+
+/** 104 dungeons: a swarm first, then a legendary guardian each (the real registry's shape). */
+const inputs: Record<string, string> = {
+    [adapterPath]: `
+        import { pmdGenerations as gens } from './pmd-generations';
+        export function getPMDSpriteInfo(name: string) {
+            const species = gens.get(9).species.get(name);
+            return { spriteId: species ? String(species.num).padStart(4, '0') : '0000', name: species ? species.name : name };
+        }`,
+    [generationsPath]: `
+        import { Dex } from '@pkmn/dex';
+        import { Generations } from '@pkmn/data';
+        export const pmdGenerations = new Generations(Dex);`,
+    [legendaryPath]: `
+        import { pmdGenerations } from './pmd-generations';
+        export const LEGENDARY_TAGS: readonly string[] = ['Legendary', 'Mythical'];
+        export function isLegendarySpecies(name: string): boolean {
+            const tags = pmdGenerations.get(9).species.get(name)?.tags ?? [];
+            return tags.some((tag: string) => LEGENDARY_TAGS.includes(tag));
+        }`,
+    [registryPath]: `
+        const def = (index: number, id: string, species: string, count?: number) => ({ id, index, boss: count ? { species, count } : { species } });
+        export const DUNGEON_REGISTRY = [
+            def(1, 'tiny-woods', 'Bidoof', 2),
+            def(2, 'frosty-forest', 'Articuno'),
+            def(3, 'western-cave', 'Mewtwo'),
+            ...Array.from({ length: 101 }, (_, i) => def(i + 4, 'dungeon-' + (i + 4), 'Legend' + i)),
+        ];`,
+    [pitPath]: `
+        import { PIT_BOSS_INTERVAL } from '@singularity/pmd-contracts';
+        import { DUNGEON_REGISTRY } from './dungeon-registry';
+        export { PIT_BOSS_INTERVAL };
+        export const PIT_SEGMENT_FLOORS = 5;
+        export function pitSegmentDef(floor: number) {
+            return DUNGEON_REGISTRY[Math.floor((Math.max(1, floor) - 1) / PIT_SEGMENT_FLOORS) % DUNGEON_REGISTRY.length];
+        }`,
+    [townPath]: `
+        export const TOWN_FEATURES = [
+            { id: 'chat', unlock: { kind: 'beat', beat: 'act1.guild-induction' }, beat: 'square.chat-intro', slowPath: { kind: 'rank', tier: 2 } },
+            {
+                id: 'pond',
+                unlock: { kind: 'all', of: [{ kind: 'beat', beat: 'act1.first-graypatch' }, { kind: 'cleared', dungeonId: 'tiny-woods' }] },
+                beat: 'square.pond',
+                keyBase: 'story.square.pond',
+                slowPath: { kind: 'rank', tier: 2 },
+            },
+        ];
+        export function getTownFeature(id: string) { return TOWN_FEATURES.find(f => f.id === id)!; }`,
+    // Never evaluated: it imports the game's UI. Only its syntax is read.
+    [gateRowsPath]: `
+        import { Component } from '@angular/core';
+        export const RAID_LEVELS = { min: 1 };
+        /** The pit and the raid open once the first dungeon proves the loop. */
+        export const SPECIALS_OPEN_AFTER = 'tiny-woods';`,
+};
+
+interface FixtureSpecies {
+    name: string;
+    num: number;
+    forme?: string;
+    battleOnly?: string;
+    prevo?: string;
+    tags?: string[];
+}
+
+const named: FixtureSpecies[] = [
+    { name: 'Bidoof', num: 399 },
+    { name: 'Articuno', num: 144, tags: ['Sub-Legendary', 'Legendary'] },
+    { name: 'Mewtwo', num: 150, tags: ['Legendary'] },
+    { name: 'Mewtwo-Mega-X', num: 150, forme: 'Mega-X', battleOnly: 'Mewtwo', tags: ['Legendary'] },
+    { name: 'Charmander', num: 4 },
+    { name: 'Charmeleon', num: 5, prevo: 'Charmander' },
+    { name: 'Charizard-Gmax', num: 6, forme: 'Gmax' },
+    // No sprite in the gift catalogue's sense, but a species a save can name.
+    { name: 'Zebstrika', num: 523 },
+    { name: 'Nihilego', num: 793, tags: ['Ultra Beast'] },
+];
+const legends: FixtureSpecies[] = Array.from({ length: 140 }, (_, i) => ({ name: `Legend${i}`, num: 1000 + i, tags: ['Mythical'] }));
+const filler: FixtureSpecies[] = Array.from({ length: 1000 }, (_, i) => ({ name: `Filler${i}`, num: (i % 900) + 1 }));
+const species = [...named, ...legends, ...filler];
+
+const moves: Record<number, { id: string; name: string; isZ?: string; isMax?: boolean }[]> = {
+    9: [
+        { id: 'tackle', name: 'Tackle' },
+        { id: 'ember', name: 'Ember' },
+        { id: 'psystrike', name: 'Psystrike' },
+        { id: 'breakneckblitz', name: 'Breakneck Blitz', isZ: 'Normalium Z' },
+        { id: 'maxflare', name: 'Max Flare', isMax: true },
+        ...Array.from({ length: 700 }, (_, i) => ({ id: `filler${i}`, name: `Filler ${i}` })),
+    ],
+    8: [{ id: 'tackle', name: 'Old Tackle' }, { id: 'cut', name: 'Cut' }],
+    3: [{ id: 'hiddenpower', name: 'Hidden Power' }],
+};
+
+type LearnTable = Record<number, Record<string, Record<string, unknown>>>;
+const learnsets: LearnTable = {
+    9: {
+        // An event move also learnable by play is learnable, not event-only.
+        Mewtwo: { psystrike: ['9L1'], tackle: ['9S0'], filler1: ['8S1', '8M'] },
+        Charmeleon: { filler2: ['9T'] },
+        // Egg moves are the base form's; Z moves and unknown ids are not moves here.
+        Charmander: { ember: ['9E'], breakneckblitz: ['9L1'], mystery: ['9L1'] },
+    },
+    8: { Zebstrika: { cut: ['8M'], filler3: ['5D'] } },
+    3: { Mewtwo: { hiddenpower: ['3T'] } },
+};
+/** Every other gen-9 species learns Tackle. */
+const defaultLearnset = { tackle: ['9L1'] };
+
+function packagesFor(table: FixtureSpecies[] = species): PackageLoader {
+    const exports: Record<string, unknown> = {
+        '@pkmn/dex': { Dex: { species: table } },
+        '@pkmn/data': {
+            Generations: class {
+                constructor(private readonly dex: { species: FixtureSpecies[] }) {}
+                get(gen: number) {
+                    const list = this.dex.species.map(s => ({ tags: [], ...s }));
+                    const find = (name: string) => list.find(s => s.name === name);
+                    const learnsetOf = (name: string): unknown => {
+                        const byGen = learnsets[gen] ?? {};
+                        if (Object.hasOwn(byGen, name)) return byGen[name];
+                        return gen === 9 ? defaultLearnset : undefined;
+                    };
+                    return {
+                        species: { get: find, [Symbol.iterator]: () => list[Symbol.iterator]() },
+                        moves: { [Symbol.iterator]: () => (moves[gen] ?? [])[Symbol.iterator]() },
+                        learnsets: {
+                            async *all(specie: FixtureSpecies) {
+                                for (let s: FixtureSpecies | undefined = specie; s; ) {
+                                    const learnset = learnsetOf(s.name);
+                                    if (learnset === undefined) return;
+                                    yield await Promise.resolve({ learnset });
+                                    s = s.prevo ? find(s.prevo) : undefined;
+                                }
+                            },
+                        },
+                    };
+                }
+            },
+        },
+    };
+    return name => ({ pin: `0.10.10 sha512-${name.length}fixture==`, exports: exports[name] });
+}
+
+const generate = (read: (path: string) => string = path => inputs[path], packages = packagesFor()) =>
+    evaluateTable(COMMIT, read, packages, FIXTURE_DATE);
+const withInput = (path: string, text: string) => (p: string) => (p === path ? text : inputs[p]);
+
+/** Evaluate the generated module, as the library compiles it. */
+function load(output: string) {
+    const exports: Record<string, unknown> = {};
+    const js = ts.transpileModule(output, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    // This realm, so the decoded arrays compare strictly against literals.
+    new Function('exports', 'require', js)(exports, () => assert.fail('the table imports nothing'));
+    return exports as {
+        LEGALITY_TABLE: {
+            moves: string[];
+            guardians: { dungeon: string; species: string; recruitable: boolean }[];
+            legendaries: string[];
+            pit: { segmentFloors: number };
+            opens: Record<'pit' | 'raid' | 'pond', unknown>;
+        };
+        legalLearnset(species: string): { learnable: string[]; event: string[] } | undefined;
+    };
+}
+
+void it('emits every species outside battle with its learnable and event-only moves', async () => {
+    const output = await generate();
+    assert.equal(await generate(), output, 'regenerating gives byte-identical output');
+    const { legalLearnset, LEGALITY_TABLE } = load(output);
+    // Generations 9 down to 3; the newest generation names a move; no Z or Max moves.
+    assert.ok(LEGALITY_TABLE.moves.includes('Tackle') && LEGALITY_TABLE.moves.includes('Hidden Power'));
+    assert.ok(!LEGALITY_TABLE.moves.some(move => /Old Tackle|Breakneck|Max Flare/.test(move)));
+    assert.deepEqual(legalLearnset('Mewtwo'), {
+        learnable: ['Filler 1', 'Hidden Power', 'Psystrike'],
+        event: ['Tackle'],
+    });
+    // A pre-evolution's moves, egg moves included.
+    assert.deepEqual(legalLearnset('Charmeleon'), { learnable: ['Ember', 'Filler 2'], event: [] });
+    // Every generation's learnset counts, not only gen 9's.
+    assert.deepEqual(legalLearnset('Zebstrika'), { learnable: ['Cut', 'Tackle'], event: ['Filler 3'] });
+    // Identical rows are shared, and read back the same.
+    assert.match(output, /\n {4}"Filler1": "Articuno",\n/);
+    assert.deepEqual(legalLearnset('Filler1'), legalLearnset('Bidoof'));
+    // Battle-only and Gigantamax formes are no roster species; unknown names have no learnset.
+    assert.equal(legalLearnset('Mewtwo-Mega-X'), undefined);
+    assert.equal(legalLearnset('Charizard-Gmax'), undefined);
+    assert.equal(legalLearnset('constructor'), undefined);
+    // Every input is hashed, gate-rows.ts too, though it is only parsed.
+    for (const path of Object.keys(inputs)) assert.match(output, new RegExp(`// ${path}: [a-f0-9]{64}\n`));
+    assert.match(output, /\/\/ @pkmn\/dex: 0\.10\.10 sha512-9fixture==\n/);
+});
+
+void it('emits the guardians in order, the legendaries, and when the Pit, the raid and the pond open', async () => {
+    const { LEGALITY_TABLE } = load(await generate());
+    assert.equal(LEGALITY_TABLE.guardians.length, 104);
+    assert.deepEqual(LEGALITY_TABLE.guardians.slice(0, 3), [
+        { dungeon: 'tiny-woods', species: 'Bidoof', recruitable: false },
+        { dungeon: 'frosty-forest', species: 'Articuno', recruitable: true },
+        { dungeon: 'western-cave', species: 'Mewtwo', recruitable: true },
+    ]);
+    // pmd-online's own definition: no Ultra Beast, no battle-only forme.
+    assert.ok(LEGALITY_TABLE.legendaries.includes('Mewtwo') && LEGALITY_TABLE.legendaries.includes('Articuno'));
+    assert.ok(!LEGALITY_TABLE.legendaries.includes('Nihilego') && !LEGALITY_TABLE.legendaries.includes('Mewtwo-Mega-X'));
+    assert.deepEqual(LEGALITY_TABLE.pit, { segmentFloors: 5 });
+    assert.deepEqual(LEGALITY_TABLE.opens, {
+        pit: { kind: 'cleared', dungeonId: 'tiny-woods' },
+        raid: { kind: 'cleared', dungeonId: 'tiny-woods' },
+        pond: {
+            kind: 'any',
+            of: [
+                { kind: 'beat', beat: 'square.pond' },
+                { kind: 'all', of: [{ kind: 'beat', beat: 'act1.first-graypatch' }, { kind: 'cleared', dungeonId: 'tiny-woods' }] },
+                { kind: 'rank', tier: 2 },
+            ],
+        },
+    });
+});
+
+void it('a provenance-only change passes the check; a content change fails even content-only', async () => {
+    const output = await generate();
+    const later = output.replace(`commit: ${COMMIT}`, `commit: ${'b'.repeat(40)}`);
+    assert.ok(sameGeneratedCatalog(output, later));
+    // balance.config moves every input hash and the version, not the content.
+    const rehashed = await generate(withInput(registryPath, `${inputs[registryPath]}\n// tuned`));
+    assert.ok(!sameGeneratedCatalog(output, rehashed));
+    assert.ok(sameCatalogContent(output, rehashed));
+    const moved = await generate(withInput(gateRowsPath, inputs[gateRowsPath].replace("'tiny-woods'", "'frosty-forest'")));
+    assert.ok(!sameCatalogContent(output, moved));
+});
+
+void it('refuses inputs it cannot read faithfully', async () => {
+    const refuses = async (read: (path: string) => string, pattern: RegExp, packages?: PackageLoader) =>
+        assert.rejects(generate(read, packages), pattern);
+    // SPECIALS_OPEN_AFTER computed, missing or naming no dungeon.
+    await refuses(withInput(gateRowsPath, "export const SPECIALS_OPEN_AFTER = ['tiny', 'woods'].join('-');"), /not a string literal/);
+    await refuses(withInput(gateRowsPath, 'export const OTHER = 1;'), /Missing or duplicate SPECIALS_OPEN_AFTER/);
+    await refuses(withInput(gateRowsPath, "export const SPECIALS_OPEN_AFTER = 'nowhere';"), /names no dungeon/);
+    // The Pit's rule changed under the mirror.
+    await refuses(withInput(pitPath, inputs[pitPath].replace('% DUNGEON_REGISTRY.length]', '% 3]')), /pitSegmentDef\(\d+\) is not/);
+    // A pmd-online module reading this library's constants while loading.
+    await refuses(withInput(pitPath, `${inputs[pitPath]}\nexport const TRIAL = PIT_BOSS_INTERVAL * 2;`), /read @singularity\/pmd-contracts\.PIT_BOSS_INTERVAL/);
+    // A pond gate on a dungeon the registry does not have, or a kind this table cannot carry.
+    await refuses(withInput(townPath, inputs[townPath].replace("dungeonId: 'tiny-woods'", "dungeonId: 'tiny-wood'")), /names no dungeon: tiny-wood/);
+    await refuses(withInput(townPath, inputs[townPath].replace(/slowPath: \{ kind: 'rank', tier: 2 \},\n/, "slowPath: { kind: 'server' },\n")), /Unknown gate kind/);
+    // A guardian out of order, or not a species.
+    await refuses(withInput(registryPath, inputs[registryPath].replace("def(2, 'frosty-forest'", "def(3, 'frosty-forest'")), /out of order/);
+    await refuses(withInput(registryPath, inputs[registryPath].replace("'Articuno'", "'Articunoo'")), /not a species/);
+    // Truncated species data.
+    await refuses(path => inputs[path], /Species data is missing or truncated/, packagesFor(named));
+});
+
+void it('reads a string constant only as a plain exported literal', () => {
+    assert.equal(readStringConstant("export const X = 'a';", 'x.ts', 'X'), 'a');
+    assert.equal(readStringConstant('export const X = `a`;', 'x.ts', 'X'), 'a');
+    assert.throws(() => readStringConstant("const X = 'a';", 'x.ts', 'X'), /not an exported const/);
+    assert.throws(() => readStringConstant("export let X = 'a';", 'x.ts', 'X'), /not an exported const/);
+    assert.throws(() => readStringConstant("export const X = 'a', Y = 1; export const X2 = 'b';", 'x.ts', 'Z'), /Missing/);
+});
+
+void it('copies a gate as plain data, keys in a fixed order', () => {
+    const dungeons = new Set(['tiny-woods']);
+    assert.deepEqual(gateOf({ is: 'b', choiceId: 'c', kind: 'choice', extra: 1 }, 'g', dungeons), { kind: 'choice', choiceId: 'c', is: 'b' });
+    assert.deepEqual(gateOf({ kind: 'cleared', dungeonId: 'tiny-woods', times: 2 }, 'g', dungeons), {
+        kind: 'cleared',
+        dungeonId: 'tiny-woods',
+        times: 2,
+    });
+    assert.throws(() => gateOf({ kind: 'rank', tier: 0 }, 'g', dungeons), /Invalid gate/);
+    assert.throws(() => gateOf({ kind: 'any' }, 'g', dungeons), /Invalid gate/);
+    assert.throws(() => gateOf(null, 'g', dungeons), /Invalid gate/);
+});

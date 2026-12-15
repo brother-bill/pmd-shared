@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { FRIEND_LIMITS } from './friends';
 import { LAYOUT_SEED_MAX, LAYOUT_SEED_MAX_GENERATOR, LAYOUT_SEED_MIN_GENERATOR } from './layout-seed';
 import { SEEDED_RUN_FLOORS } from './seeded-gen';
+import { SeededInputLogSchema } from './seeded-input-log';
 
 /**
  * Seeded runs, phase 2 (pmd-online doc 87 §5.2, ticket SR-4): recorded
@@ -209,6 +210,13 @@ export const EndSeededAttemptRequestSchema = z.object({
     /** Game turns taken. The client's word. */
     turns: z.int().min(0).max(SEEDED_ATTEMPT_CONFIG.maxTurns),
     outcome: z.enum(SEEDED_ATTEMPT_OUTCOMES),
+    /**
+     * The attempt's input log (doc 87 §5.3, SR-6): every command the client
+     * accepted, for review. Optional: a client that kept none (cleared
+     * storage, an older build) still ends its attempt. Bounded so the whole
+     * body fits api-time's JSON parser (`SEEDED_INPUT_LOG_LIMITS`).
+     */
+    log: SeededInputLogSchema.optional(),
 });
 export type EndSeededAttemptRequest = z.infer<typeof EndSeededAttemptRequestSchema>;
 

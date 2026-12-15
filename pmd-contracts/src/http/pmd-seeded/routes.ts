@@ -159,6 +159,12 @@ export const pmdEndSeededAttempt = defineRoute({
         request's receipt. \`floorAt − startedAt\` is the attempt's time on
         the server's clock; \`turns\` and the depth are the client's word.
 
+        \`log\`, when sent, is the attempt's input log (doc 87 §5.3, SR-6):
+        every command the client accepted, as a token stream bounded by
+        \`SEEDED_INPUT_LOG_LIMITS\` so the whole body fits the global JSON
+        parser. It is for review, never for the rank; a log that does not
+        read back (\`readSeededInputLog\`) is a 400 like any other bad body.
+
         The same end again answers with the stored result, even past
         \`closesAt\`; any other end of an ended attempt is 409
         \`${E.attemptEnded}\`. Refusals, in order, recording nothing: 404

@@ -6,6 +6,7 @@ import { SaveProgressSummarySchema } from './save-progress';
 import { SaveStampSchema } from './save-signature';
 import { SuspendedRunRecordSchema, SuspendedRunStateSchema } from './run-loadout';
 import { SAVE_SLOT_IDS, SaveSlotIdSchema } from './save-slots';
+import { StoryLanternSchema } from './lanterns';
 
 /**
  * Snapshot save blob (design doc 09 §2). The client is authoritative;
@@ -165,6 +166,13 @@ const StoryRecordShape = {
     choices: boundedRecord(NameSchema).default({}),
     /** Scenes seen in a friend's game first (doc 14 decision 2). */
     witnessed: boundedRecord(z.boolean()).default({}),
+    /**
+     * The player's own lantern on the lantern wall (pmd-online doc 92 §6),
+     * this save slot's; absent = none written. Its word is an id, not the
+     * closed list, so a save holding a word a newer client knows still
+     * parses here. Optional on the loose record: no version bump.
+     */
+    lantern: StoryLanternSchema.optional(),
 };
 
 /**
