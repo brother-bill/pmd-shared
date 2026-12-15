@@ -1,15 +1,15 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 19c03e7bb77b6f1b57df26724f363c7eb54be380
+// Canonical PMD origin/main commit: 227d02c618d33ff9d415b7cea2f5db3535a6602a
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); only the currency pseudo-item is excluded.
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 930c26aa2590025f745b61849f6556e81b5d9bc9d7dabe5784a9e498e11c216a
+// src/app/shared/config/balance.config.ts: eb804ab47f8e42456309212877a7188786670e6b5f7a43a8c74cfade98c6b251
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
 // src/app/shared/config/dungeon-registry.ts: 522fcab3da1a9771854a89b3bcecb77d11e1a73704323e372426023612d4546d
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
 // src/app/shared/config/furniture-registry.ts: 285cace5f9341384c64933b2d886800a4b7427e7f19efaf221a9bc2ddced7395
-// src/app/shared/config/item-registry.ts: 8828a4065c9741e1eebed525ec2034afcd4ccb6fbe4de85c4c40d58e2fb3ea92
+// src/app/shared/config/item-registry.ts: ad7e7b2003778ffb1c7536af5bd376a62cbe524c8aa0510c235b83ca320843e3
 // src/app/shared/config/music-registry.ts: f091edcac67ca3e4086e033b92ce54ba9302d5b0996b2fa7d409fcd3f825018f
 // src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
@@ -195,6 +195,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'doll_squirtle',
     'doll_togepi',
     'doom_seed',
+    'dough_seed',
     'dragon_gummi',
     'dragon_scale',
     'dream_juice',
@@ -318,6 +319,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'fountain_stone',
     'friend_bow',
     'frozen_rock',
+    'gaggle_specs',
     'galladite',
     'garchompite',
     'garden_beehive',
@@ -338,8 +340,10 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'golden_apple',
     'golden_seed',
     'golden_thorn',
+    'gone_pebble',
     'grass_gummi',
     'gravelerock',
+    'gravelyrock',
     'grimy_food',
     'ground_gummi',
     'guard_drink',
@@ -432,6 +436,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'mewtwonite_x',
     'mewtwonite_y',
     'mission_board',
+    'mix_elixir',
     'moon_stone',
     'mossy_rock',
     'music_drum',
@@ -444,8 +449,10 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'nectar',
     'needle',
     'net',
+    'no_slip_cap',
     'normal_gummi',
     'oran_berry',
+    'oren_berry',
     'outlaw_board',
     'oval_stone',
     'paintbrush',
@@ -464,6 +471,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'pidgeotite',
     'pierce_band',
     'pinsirite',
+    'plain_seed',
     'plank',
     'plank_shelf',
     'plank_table',
@@ -493,6 +501,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'razor_fang',
     'reaper_cloth',
     'recipe_scroll',
+    'reviser_seed',
     'reviver_seed',
     'rock_gummi',
     'rug_long',
@@ -1100,6 +1109,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'tyranitarite',
     'vase',
     'venusaurite',
+    'via_seed',
     'vile_seed',
     'violent_seed',
     'wall_calendar',
@@ -1108,6 +1118,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'wall_plant_shelf',
     'wall_star_chart',
     'wall_wreath',
+    'wander_gummi',
     'wardrobe_closet',
     'warp_orb',
     'warp_seed',
@@ -1136,6 +1147,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'wreath_ribbon',
     'xray_specs',
     'yarn_cushion',
+    'yray_specs',
     'zinc',
     'zinc_band',
 ]);
