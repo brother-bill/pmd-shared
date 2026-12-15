@@ -119,6 +119,10 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     const excluded = GIFT_CATALOG.items.filter(item => !isGiftPlainItem(item));
     assert.deepEqual(excluded, [
         'joy_ribbon',
+        'keepsake_kite_string',
+        'keepsake_m_shell',
+        'keepsake_ribbon',
+        'keepsake_teacup',
         'key',
         'link_box',
         'luminous_ribbon',
