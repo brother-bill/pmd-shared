@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageOf } from './paging';
 import { TRANSLATION_KEY_RE } from './translation-state';
 
 /**
@@ -52,13 +53,24 @@ export type StorySuggestionLocale = (typeof STORY_SUGGESTION_LOCALES)[number];
 export const STORY_SUGGESTION_STATUSES = ['pending', 'approved', 'rejected'] as const;
 export type StorySuggestionStatus = (typeof STORY_SUGGESTION_STATUSES)[number];
 
+/**
+ * Why a waiting suggestion no longer fits the game's text (pmd-online doc 90
+ * §13, PS-13), as the author's own list reports it:
+ * - `line_changed`: the locale's string on pmd-online's `main` is no longer
+ *   the suggestion's `current`. That includes a translation that was missing
+ *   when the suggestion was sent (`current: null`) and exists now.
+ * - `line_removed`: the game's English no longer has the key.
+ */
+export const STORY_SUGGESTION_OUTDATED_REASONS = ['line_changed', 'line_removed'] as const;
+export type StorySuggestionOutdatedReason = (typeof STORY_SUGGESTION_OUTDATED_REASONS)[number];
+
 // ── refusals ────────────────────────────────────────────────────────────────
 
 /**
  * Keyed reasons a suggestion was refused, in the wiki's `snake_case` family.
- * The first four arrive as the refusal's `message`; `unchanged`, `empty` and
- * `markup` are issue messages of the shared body schema, so the client can
- * show them before it sends anything.
+ * All but `unchanged`, `empty` and `markup` arrive as the refusal's
+ * `message`; those three are issue messages of the shared body schema, so
+ * the client can show them before it sends anything.
  */
 export const STORY_SUGGESTION_ERRORS = {
     /** 404 — the key is not a line of the game's English text. */
@@ -75,6 +87,13 @@ export const STORY_SUGGESTION_ERRORS = {
     empty: 'story_suggestion_empty',
     /** 400 — the suggestion carries an HTML tag the line does not already have. */
     markup: 'story_suggestion_markup',
+    /**
+     * 404 — withdraw: no suggestion has this id, or it is another player's.
+     * The two answer alike, so a suggestion's id cannot be probed.
+     */
+    notFound: 'story_suggestion_not_found',
+    /** 409 — withdraw: the suggestion has been reviewed (approved or rejected), so it stays. */
+    notPending: 'story_suggestion_not_pending',
 } as const;
 
 export const STORY_SUGGESTION_ERROR_CODES = Object.values(STORY_SUGGESTION_ERRORS);
@@ -98,6 +117,7 @@ export function storySuggestionNewMarkup(current: string | null, text: string): 
 
 export const StorySuggestionLocaleSchema = z.enum(STORY_SUGGESTION_LOCALES);
 export const StorySuggestionStatusSchema = z.enum(STORY_SUGGESTION_STATUSES);
+export const StorySuggestionOutdatedReasonSchema = z.enum(STORY_SUGGESTION_OUTDATED_REASONS);
 
 /** A line's key: the packs' dotted key, bounded. */
 export const StorySuggestionKeySchema = z.string().max(STORY_SUGGESTION_LIMITS.keyMax).regex(TRANSLATION_KEY_RE);
@@ -161,3 +181,41 @@ export const StorySuggestionSchema = z.object({
     createdAt: z.string(),
 });
 export type StorySuggestion = z.infer<typeof StorySuggestionSchema>;
+
+/**
+ * A suggestion in its author's own list (`GET /pmd/story/suggestions/mine`):
+ * the suggestion, when it last changed, and whether it still fits the game's
+ * text.
+ *
+ * - `updatedAt`: when the row last changed: sent, replaced by a second
+ *   suggestion for the same line, or reviewed.
+ * - `outdated`: for a `pending` suggestion, whether the line it was written
+ *   against has changed on pmd-online's `main` since (`outdatedReason` says
+ *   how), or `null` when the game's text cannot be read right now (the list
+ *   still answers). An approved or rejected suggestion is never outdated:
+ *   it is `false`, whatever the line reads today.
+ * - `outdatedReason`: set exactly when `outdated` is `true`.
+ *
+ * Statuses stay the wire's `pending`, `approved` and `rejected` (the game's
+ * list labels them waiting, accepted and rejected). The shape carries nothing
+ * from the admin's review: no review note (never shown to the player), no
+ * reviewer, no approved text and no pull request. Keys outside it are
+ * stripped on parse.
+ */
+export const OwnStorySuggestionSchema = StorySuggestionSchema.extend({
+    updatedAt: z.string(),
+    outdated: z.boolean().nullable(),
+    outdatedReason: StorySuggestionOutdatedReasonSchema.nullable(),
+}).superRefine((row, ctx) => {
+    if (row.status !== 'pending' && row.outdated !== false) {
+        ctx.addIssue({ code: 'custom', path: ['outdated'], message: 'only a pending suggestion can be outdated; a reviewed one is always false' });
+    }
+    if ((row.outdated === true) !== (row.outdatedReason !== null)) {
+        ctx.addIssue({ code: 'custom', path: ['outdatedReason'], message: 'outdatedReason is set exactly when outdated is true' });
+    }
+});
+export type OwnStorySuggestion = z.infer<typeof OwnStorySuggestionSchema>;
+
+/** A page of the author's own suggestions, newest first (`createdAt`, then `id`). */
+export const OwnStorySuggestionPageSchema = pageOf(OwnStorySuggestionSchema);
+export type OwnStorySuggestionPage = z.infer<typeof OwnStorySuggestionPageSchema>;

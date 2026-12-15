@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import {
+    OwnStorySuggestionPageSchema,
+    OwnStorySuggestionSchema,
     STORY_SUGGESTION_ERRORS,
     STORY_SUGGESTION_ERROR_CODES,
     STORY_SUGGESTION_LIMITS,
+    STORY_SUGGESTION_OUTDATED_REASONS,
+    StorySuggestionOutdatedReasonSchema,
     StorySuggestionSchema,
     SubmitStorySuggestionSchema,
     pmdRoutes,
@@ -81,11 +85,111 @@ async function runTests(): Promise<void> {
         assert.equal(StorySuggestionSchema.safeParse({ ...suggestion, status: 'merged' }).success, false);
     });
 
-    await it('publishes one signed-in route and its schemas as components', () => {
+    const own = {
+        id: '6f9619ff-8b86-4d11-b42d-00c04fc964ff',
+        key: body.key,
+        locale: 'en',
+        current: body.current,
+        text: body.text,
+        note: null,
+        status: 'pending',
+        createdAt: '2026-12-07T12:00:00.000Z',
+        updatedAt: '2026-12-08T09:30:00.000Z',
+        outdated: false,
+        outdatedReason: null,
+    };
+
+    await it('parses a suggestion in its author\'s own list', () => {
+        assert.deepEqual(OwnStorySuggestionSchema.parse(own), own);
+        assert.deepEqual(STORY_SUGGESTION_OUTDATED_REASONS, ['line_changed', 'line_removed']);
+        assert.equal(StorySuggestionOutdatedReasonSchema.safeParse('edited').success, false);
+        for (const missing of ['updatedAt', 'outdated', 'outdatedReason']) {
+            const { [missing]: _omitted, ...partial } = own as Record<string, unknown>;
+            assert.equal(OwnStorySuggestionSchema.safeParse(partial).success, false, missing);
+        }
+    });
+
+    await it('strips the admin\'s review from the author\'s row', () => {
+        const admin = {
+            ...own,
+            status: 'rejected',
+            reviewNote: 'Too long for the box',
+            reviewedBy: 1,
+            reviewer: 'owner',
+            reviewedAt: '2026-12-08T09:30:00.000Z',
+            approvedText: 'Stars align.',
+            pullRequestUrl: 'https://github.com/example/pull/1',
+            pullRequestNumber: 1,
+            userId: 42,
+        };
+        const parsed = OwnStorySuggestionSchema.parse(admin);
+        assert.deepEqual(Object.keys(parsed).sort(), Object.keys(own).sort());
+    });
+
+    await it('reports outdated only on a pending row, with a reason exactly when it is', () => {
+        const accepts = (row: Record<string, unknown>): boolean => OwnStorySuggestionSchema.safeParse({ ...own, ...row }).success;
+        // Pending: fits, outdated for either reason, or unknown while the text cannot be read.
+        assert.ok(accepts({ status: 'pending', outdated: false, outdatedReason: null }));
+        for (const reason of STORY_SUGGESTION_OUTDATED_REASONS) assert.ok(accepts({ status: 'pending', outdated: true, outdatedReason: reason }), reason);
+        assert.ok(accepts({ status: 'pending', current: null, outdated: true, outdatedReason: 'line_changed' }));
+        assert.ok(accepts({ status: 'pending', outdated: null, outdatedReason: null }));
+        // A reason needs outdated: true, and outdated: true needs a reason.
+        assert.equal(accepts({ status: 'pending', outdated: true, outdatedReason: null }), false);
+        assert.equal(accepts({ status: 'pending', outdated: false, outdatedReason: 'line_changed' }), false);
+        assert.equal(accepts({ status: 'pending', outdated: null, outdatedReason: 'line_removed' }), false);
+        assert.equal(accepts({ status: 'pending', outdated: true, outdatedReason: 'edited' }), false);
+        // Reviewed: always outdated false, never unknown, never a reason.
+        for (const status of ['approved', 'rejected']) {
+            assert.ok(accepts({ status, outdated: false, outdatedReason: null }), status);
+            assert.equal(accepts({ status, outdated: true, outdatedReason: 'line_changed' }), false, status);
+            assert.equal(accepts({ status, outdated: null, outdatedReason: null }), false, status);
+        }
+    });
+
+    await it('pages the author\'s list', () => {
+        const page = { items: [own, { ...own, id: '7f9619ff-8b86-4d11-b42d-00c04fc964ff', status: 'approved' }], nextCursor: 'abc', hasMore: true };
+        assert.deepEqual(OwnStorySuggestionPageSchema.parse(page), page);
+        assert.equal(OwnStorySuggestionPageSchema.safeParse({ ...page, items: [{ ...own, status: 'approved', outdated: null }] }).success, false);
+    });
+
+    await it('publishes the list of my suggestions: GET /mine, signed in, paged, on the global throttle', () => {
+        const route = pmdStory.pmdListMyStorySuggestions;
+        assert.ok(pmdRoutes.includes(route));
+        assert.equal(route.method, 'get');
+        assert.equal(route.path, '/pmd/story/suggestions/mine');
+        assert.deepEqual(route.tags, ['PmdStory']);
+        assert.deepEqual(route.security, [{ cookieAuth: [] }]);
+        assert.deepEqual(Object.keys(route.responses).sort(), ['200', '400', '401']);
+        assert.equal(route.responses[200].body, OwnStorySuggestionPageSchema);
+        assert.deepEqual(Object.keys(route.query.shape).sort(), ['cursor', 'limit']);
+        assert.match(route.description, /own/);
+    });
+
+    await it('publishes withdraw: DELETE /{id}, author-only, 404 for another player\'s, 409 once reviewed', () => {
+        const route = pmdStory.pmdWithdrawStorySuggestion;
+        assert.ok(pmdRoutes.includes(route));
+        assert.equal(route.method, 'delete');
+        assert.equal(route.path, '/pmd/story/suggestions/{id}');
+        assert.deepEqual(route.security, [{ cookieAuth: [] }]);
+        assert.deepEqual(Object.keys(route.params.shape), ['id']);
+        assert.equal(route.params.safeParse({ id: own.id }).success, true);
+        assert.equal(route.params.safeParse({ id: '42' }).success, false);
+        assert.deepEqual(Object.keys(route.responses).sort(), ['204', '400', '401', '404', '409', '429']);
+        assert.equal('403' in route.responses, false);
+        assert.match(route.responses[404].description, new RegExp(STORY_SUGGESTION_ERRORS.notFound));
+        assert.match(route.responses[409].description, new RegExp(STORY_SUGGESTION_ERRORS.notPending));
+        assert.match(route.responses[429].description, /story-suggest/);
+        assert.deepEqual(pmdStory.pmdStoryRoutes, [pmdStory.pmdSubmitStorySuggestion, pmdStory.pmdListMyStorySuggestions, route]);
+    });
+
+    await it('publishes the submit route and the schemas as components', () => {
         assert.ok(pmdRoutes.includes(pmdStory.pmdSubmitStorySuggestion));
         assert.equal(pmdStory.pmdSubmitStorySuggestion.path, '/pmd/story/suggestions');
         assert.equal(pmdSchemas.PmdSubmitStorySuggestion, SubmitStorySuggestionSchema);
         assert.equal(pmdSchemas.PmdStorySuggestion, StorySuggestionSchema);
+        assert.equal(pmdSchemas.PmdOwnStorySuggestion, OwnStorySuggestionSchema);
+        assert.equal(pmdSchemas.PmdOwnStorySuggestionPage, OwnStorySuggestionPageSchema);
+        assert.equal(pmdSchemas.PmdStorySuggestionOutdatedReason, StorySuggestionOutdatedReasonSchema);
     });
 
     await it('exports unique snake_case error codes', () => {
