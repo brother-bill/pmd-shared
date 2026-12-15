@@ -1,15 +1,15 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: b79fb3a56f8c219e15e1bda45866480ea313268d
+// Canonical PMD origin/main commit: 665a249f0139f3586a1d8db69a6b921e91d55d84
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); only the currency pseudo-item is excluded.
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 459030c5c94a3667b07e21bd52b0cf48b5c2d2db79a2889985d9eca1d8c97c6d
+// src/app/shared/config/balance.config.ts: 45bc64ca532cfb4e760165106310764a9747c35c3d558bb4e753dd5eca0e8fc6
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
 // src/app/shared/config/dungeon-registry.ts: 522fcab3da1a9771854a89b3bcecb77d11e1a73704323e372426023612d4546d
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
 // src/app/shared/config/furniture-registry.ts: 285cace5f9341384c64933b2d886800a4b7427e7f19efaf221a9bc2ddced7395
-// src/app/shared/config/item-registry.ts: 30874fb41f2e65d77ea7e532fa51a441c93c8f0799bbba91f9cbc3d2f1aac832
+// src/app/shared/config/item-registry.ts: 769a1c2cf5e72a55c3291a2cb061b5b41bb9668dd66b57f7ac02f30bd18359ca
 // src/app/shared/config/music-registry.ts: f091edcac67ca3e4086e033b92ce54ba9302d5b0996b2fa7d409fcd3f825018f
 // src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
@@ -202,7 +202,6 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'driftwood_table',
     'dusk_stone',
     'dye',
-    'egg',
     'electric_gummi',
     'electrizer',
     'elixir',
@@ -384,6 +383,10 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'kangaskhan_rock',
     'kangaskhanite',
     'kecleon_wares_crate',
+    'keepsake_kite_string',
+    'keepsake_m_shell',
+    'keepsake_ribbon',
+    'keepsake_teacup',
     'key',
     'kings_rock',
     'kitchen_counter',

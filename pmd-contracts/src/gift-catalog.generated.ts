@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 9cc73ce1cf128084b2047328ba0ae4ae703dff7a
+// Canonical PMD origin/main commit: 72cc48bb57bd0bb926f86a7d0d4b602fdd4ed1b4
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,13 +7,13 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 6c9684e8687e3c275212dd090df24a8e539a5cd2e312a5fbf230f7941c4801ad
+// src/app/shared/config/balance.config.ts: 45bc64ca532cfb4e760165106310764a9747c35c3d558bb4e753dd5eca0e8fc6
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
-// src/app/shared/config/dungeon-registry.ts: 981090ca68ccffea29ef77fbf4fd408a61d7452db2b6d3b4a6557d3076a60d58
+// src/app/shared/config/dungeon-registry.ts: 522fcab3da1a9771854a89b3bcecb77d11e1a73704323e372426023612d4546d
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
 // src/app/shared/config/furniture-registry.ts: 285cace5f9341384c64933b2d886800a4b7427e7f19efaf221a9bc2ddced7395
-// src/app/shared/config/item-registry.ts: 9e203fa1ba2279128f171cd1bbb34914921930d60b15e1d1d48642274ef7e0e1
+// src/app/shared/config/item-registry.ts: 769a1c2cf5e72a55c3291a2cb061b5b41bb9668dd66b57f7ac02f30bd18359ca
 // src/app/shared/config/music-registry.ts: f091edcac67ca3e4086e033b92ce54ba9302d5b0996b2fa7d409fcd3f825018f
 // src/app/shared/config/sprite-coverage.ts: c92f6b2abc142dfb2f3847ee0c9da707f8e837cd85c9760c6a7b6a1a77b641a7
 // src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
@@ -45,7 +45,7 @@ export interface GiftCatalog {
     readonly plainItems: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = '8484f5484416a63fcc504acf76495dd78dfd2d43d53e2a6a4d173c4d945f6067';
+export const GIFT_CATALOG_VERSION = 'ebe7cf6ed9bd9cc01efd470bb6cee5de1f00a1e8951c7d06e59bf1753daaa7ec';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -54,7 +54,7 @@ export const GIFT_CATALOG_VERSION = '8484f5484416a63fcc504acf76495dd78dfd2d43d53
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: '9cc73ce1cf128084b2047328ba0ae4ae703dff7a', committedAt: '2026-12-14T08:47:01.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: '72cc48bb57bd0bb926f86a7d0d4b602fdd4ed1b4', committedAt: '2026-12-15T03:48:57.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -2430,6 +2430,10 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "kangaskhan_rock",
         "kangaskhanite",
         "kecleon_wares_crate",
+        "keepsake_kite_string",
+        "keepsake_m_shell",
+        "keepsake_ribbon",
+        "keepsake_teacup",
         "key",
         "kings_rock",
         "kitchen_counter",
