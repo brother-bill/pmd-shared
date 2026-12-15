@@ -478,6 +478,44 @@ async function runTests(): Promise<void> {
         });
     });
 
+    await describe('the register\'s egg mint, POST /pmd/registry/egg (doc 91 EG-2)', async () => {
+        const { pmdMintEgg, pmdRegisterRoutes } = pmd.pmdRegister;
+
+        await it('is a register route for a session only, under registry-write, answering as every mint does', () => {
+            assert.ok(pmdRegisterRoutes.includes(pmdMintEgg));
+            assert.ok(pmdRoutes.includes(pmdMintEgg));
+            assert.equal(`${pmdMintEgg.method} ${pmdMintEgg.path}`, 'post /pmd/registry/egg');
+            assert.deepEqual(pmdMintEgg.tags, ['PmdRegister']);
+            assert.deepEqual(pmdMintEgg.security, [{ cookieAuth: [] }]);
+            assert.equal(pmdMintEgg.body, pmd.MintEggRequestSchema);
+            assert.equal(pmdMintEgg.responses[201].body, pmd.MintResponseSchema);
+            assert.deepEqual(Object.keys(pmdMintEgg.responses).sort(), ['201', '400', '401', '404', '409', '429']);
+            assert.ok(pmdMintEgg.responses[429].description.includes('registry-write'));
+        });
+
+        await it('documents its refusals, and that the coat is the server\'s', () => {
+            assert.match(pmdMintEgg.responses[400].description, /no Egg/);
+            assert.match(pmdMintEgg.responses[400].description, /cannot hatch/);
+            assert.match(pmdMintEgg.responses[404].description, /turned in/);
+            assert.match(pmdMintEgg.responses[409].description, /due instant \(the `message` names it\)/);
+            assert.match(pmdMintEgg.responses[409].description, /roster is full/);
+            assert.match(pmdMintEgg.description, /The server rolls the coat/);
+            assert.match(pmdMintEgg.description, /shows the returned row's coat/);
+            assert.match(pmdMintEgg.description, /eggHatchDueAt/);
+            assert.match(pmdMintEgg.description, /boardEgg/);
+        });
+
+        await it('takes a notice id of at most 64 characters and a species, and no coat', () => {
+            const body = { missionId: 'daily-2026-12-15-3', species: 'Pichu' };
+            assert.deepEqual(pmd.MintEggRequestSchema.parse(body), body);
+            assert.deepEqual(pmd.MintEggRequestSchema.parse({ ...body, shiny: true }), body, 'a coat the client names is stripped');
+            assert.equal(pmd.MintEggRequestSchema.safeParse({ ...body, missionId: 'x'.repeat(64) }).success, true);
+            assert.equal(pmd.MintEggRequestSchema.safeParse({ ...body, missionId: 'x'.repeat(65) }).success, false);
+            assert.equal(pmd.MintEggRequestSchema.safeParse({ missionId: body.missionId }).success, false);
+            assert.equal(pmd.MintEggRequestSchema.safeParse({ species: body.species }).success, false);
+        });
+    });
+
     await describe('pmdSchemas', async () => {
         await it('names every schema the library exports, and the routes\' own components', () => {
             assert.equal(pmdSchemas.PmdSaveBlob, pmd.PmdSaveBlobSchema);

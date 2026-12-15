@@ -10,6 +10,7 @@ import {
     AttestationRequestSchema,
     AttestationResponseSchema,
     ClaimRaidRequestSchema,
+    MintEggRequestSchema,
     MintPartnerRequestSchema,
     MintResponseSchema,
     MintStarterRequestSchema,
@@ -187,6 +188,49 @@ export const pmdClaimRaid = defineRoute({
         201: { description: 'The register row; `alreadyMinted` tells a replay from the first claim', body: MintResponseSchema },
         400: { description: 'Not a valid body, or `weekKey` is not the live raid week', body: PmdErrorResponse },
         ...signedIn,
+        ...throttled('registry-write'),
+    },
+});
+
+export const pmdMintEgg = defineRoute({
+    operationId: 'pmdMintEgg',
+    method: 'post',
+    path: '/pmd/registry/egg',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Register the Pokémon hatched from a daily notice\'s Egg (one per notice)',
+    description: doc`
+        Mints the Pokémon an Egg hatched into the roster (\`origin\`
+        \`egg\`; pmd-online doc 91 §2.1). The Egg is the "???" reward of a
+        daily board notice, named by \`missionId\`, and the server checks the
+        claim itself: this account turned the notice in
+        (\`POST /pmd/board/complete\`), the notice carries an Egg by the
+        shared rule (\`boardEgg\`), and its own clock has reached
+        \`eggHatchDueAt\` of the turn-in's server time. The hatch's dungeon
+        steps are the client's to count; the server never sees them.
+
+        The server rolls the coat (\`shiny\`); nothing in the request names
+        one. The client shows the returned row's coat, never one of its own.
+
+        One row per notice per account. Idempotent: a second call for a
+        notice already hatched answers with that row and
+        \`alreadyMinted: true\`, whatever species it names, and so does the
+        loser of two racing calls.
+
+        Every refusal changes nothing: 400 when the notice carried no Egg
+        or \`species\` cannot hatch from one; 404 when no notice with this
+        \`missionId\` was turned in on the account; 409 before the due
+        instant (the \`message\` names it) or when the account already
+        holds \`REGISTER_CONFIG.rosterCap\` active rows. After a 409 the
+        Egg is still hatchable, once it is due or there is room.
+    `,
+    body: MintEggRequestSchema,
+    responses: {
+        201: { description: 'The register row; `alreadyMinted` tells a replay from the first hatch', body: MintResponseSchema },
+        400: { description: 'Not a valid body, the notice carried no Egg, or `species` cannot hatch from one', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: 'No notice with this `missionId` was turned in on the account', body: PmdErrorResponse },
+        409: { description: 'Before the Egg\'s due instant (the `message` names it), or the roster is full; nothing changed', body: PmdErrorResponse },
         ...throttled('registry-write'),
     },
 });
@@ -373,6 +417,7 @@ export const pmdRegisterRoutes = [
     pmdMintStarter,
     pmdMintPartner,
     pmdClaimRaid,
+    pmdMintEgg,
     pmdReleasePokemon,
     pmdOpenAcquisitionRun,
     pmdReserveAcquisitionSlot,

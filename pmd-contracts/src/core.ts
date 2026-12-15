@@ -640,6 +640,7 @@ export type {
 export {
     ArrivedAsSchema,
     ClaimRaidRequestSchema,
+    MintEggRequestSchema,
     MintPartnerRequestSchema,
     MintResponseSchema,
     MintStarterRequestSchema,
