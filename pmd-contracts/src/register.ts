@@ -510,6 +510,20 @@ export const MintPartnerRequestSchema = z.object({
     slot: SaveSlotIdSchema.optional(),
 });
 
+/**
+ * POST /pmd/registry/egg — hatch the Egg a daily board notice paid
+ * (pmd-online doc 91 §2.1, EG-2). The notice is named by its id alone: the
+ * server finds this account's turn-in of it, re-runs `boardEgg` on it and
+ * checks its own clock against `eggHatchDueAt` of the turn-in. `species` is
+ * the one fixed at turn-in (doc 91 §3.2). The coat is the server's roll, so
+ * nothing here names one.
+ */
+export const MintEggRequestSchema = z.object({
+    /** The daily notice whose "???" was the Egg (`CompleteBoardMissionRequestSchema.missionId`). */
+    missionId: z.string().max(64),
+    species: z.string().max(40),
+});
+
 /** POST /pmd/raid/claim — the week whose prize is being taken home. */
 export const ClaimRaidRequestSchema = z.object({
     weekKey: z.string().max(16),
