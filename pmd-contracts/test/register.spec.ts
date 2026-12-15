@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-    NATURE_STARTERS, PARTNER_CANDIDATES, REGISTER_SPECIES_DEX, RegisteredPokemonSchema,
-    isPartnerCandidate, isStarterForNature, registerDexNo, registerEvolution,
+    NATURE_STARTERS, PARTNER_CANDIDATES, REGISTER_FORM_SWAPS, REGISTER_SPECIES_DEX, RegisteredPokemonSchema,
+    isPartnerCandidate, isStarterForNature, registerDexNo, registerEvolution, registerFormChange,
+    registerSpeciesChange,
 } from '../src';
 
 async function runTests(): Promise<void> {
@@ -33,6 +34,43 @@ async function runTests(): Promise<void> {
             ]) assert.equal(registerEvolution(registered, claimed), null);
         });
 
+        await it('changes between Lycanroc forms in any direction, with the table\'s dex number', () => {
+            const lycanroc = ['Lycanroc', 'Lycanroc-Dusk', 'Lycanroc-Midnight'];
+            assert.deepEqual(REGISTER_FORM_SWAPS, [lycanroc]);
+            for (const registered of lycanroc) {
+                for (const claimed of lycanroc) {
+                    if (registered === claimed) continue;
+                    const expected = { species: claimed, dexNo: 745 };
+                    assert.deepEqual(registerFormChange(registered, claimed), expected);
+                    assert.deepEqual(registerSpeciesChange(registered, claimed), expected);
+                }
+            }
+        });
+
+        await it('refuses a form change to the same species or out of the group', () => {
+            for (const [registered, claimed] of [
+                ['Lycanroc', 'Lycanroc'], ['Lycanroc-Dusk', 'Lycanroc-Dusk'],
+                ['Lycanroc', 'Rockruff'], ['Lycanroc-Midnight', 'Rockruff'], ['Lycanroc', 'Charizard'],
+                ['Rockruff', 'Lycanroc'], ['Charizard', 'Lycanroc'], ['Vaporeon', 'Jolteon'],
+            ]) assert.equal(registerFormChange(registered, claimed), null, `${registered} -> ${claimed}`);
+            for (const [registered, claimed] of [
+                ['Lycanroc', 'Lycanroc'], ['Lycanroc', 'Rockruff'], ['Lycanroc', 'Charizard'],
+                ['Lycanroc-Dusk', 'Rockruff'], ['Vaporeon', 'Jolteon'],
+            ]) assert.equal(registerSpeciesChange(registered, claimed), null, `${registered} -> ${claimed}`);
+        });
+
+        await it('a species change keeps every forward evolution', () => {
+            for (const [registered, claimed, dexNo] of [
+                ['Charmander', 'Charmeleon', 5], ['Charmander', 'Charizard', 6], ['Eevee', 'Vaporeon', 134],
+                ['Rockruff', 'Lycanroc', 745], ['Rockruff', 'Lycanroc-Dusk', 745], ['Rockruff', 'Lycanroc-Midnight', 745],
+            ] as const) {
+                assert.deepEqual(registerSpeciesChange(registered, claimed), { species: claimed, dexNo });
+                assert.deepEqual(registerSpeciesChange(registered, claimed), registerEvolution(registered, claimed));
+            }
+            assert.equal(registerSpeciesChange('Charizard', 'Charmander'), null);
+            assert.equal(registerSpeciesChange('Bulbasaur', 'Rayquaza'), null);
+        });
+
         await it('a row may say the exact form it arrived as; an older server omits it', () => {
             const row = {
                 id: '6b0a8f4e-2c1d-4e3f-9a8b-7c6d5e4f3a2b', holder: 'roster', species: 'Venusaur',
@@ -48,7 +86,7 @@ async function runTests(): Promise<void> {
             }
         });
 
-        await it('refuses prototype names across lookups and both evolution arguments without throwing', () => {
+        await it('refuses prototype names across lookups and both species-change arguments without throwing', () => {
             for (const name of ['constructor', 'toString', '__proto__']) {
                 assert.equal(registerDexNo(name), null);
                 assert.equal(isStarterForNature(name, 'Torchic'), false);
@@ -57,6 +95,12 @@ async function runTests(): Promise<void> {
                 assert.equal(registerEvolution(name, 'Charizard'), null);
                 assert.equal(registerEvolution('Charmander', name), null);
                 assert.equal(registerEvolution(name, name), null);
+                assert.equal(registerFormChange(name, 'Lycanroc-Dusk'), null);
+                assert.equal(registerFormChange('Lycanroc', name), null);
+                assert.equal(registerFormChange(name, name), null);
+                assert.equal(registerSpeciesChange(name, 'Lycanroc-Dusk'), null);
+                assert.equal(registerSpeciesChange('Lycanroc', name), null);
+                assert.equal(registerSpeciesChange(name, name), null);
             }
         });
     });

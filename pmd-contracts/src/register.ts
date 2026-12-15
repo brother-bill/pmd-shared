@@ -250,6 +250,61 @@ export function registerEvolution(
     return null;
 }
 
+/**
+ * Groups of sibling forms a registered Pokémon may change between, freely and
+ * repeatably (owner, 2026-12-15, ticket #6651).
+ *
+ * `registerEvolution` refuses a sibling on purpose (Vaporeon never becomes
+ * Jolteon), and the three Lycanroc forms are siblings: each evolves from
+ * Rockruff, and all three are dex 745. The Spring may nonetheless turn a
+ * Lycanroc into the form of the current hour, when it is not already in it.
+ * The hour is the Spring's to enforce: the server has no clock to check it
+ * against and does not try. It accepts only that one form in a group became
+ * another.
+ *
+ * Source: the client's `HOUR_EVOLUTIONS` (pmd-online
+ * `features/dungeon/lib/progression/evolution.ts`). A pmd-online spec holds
+ * the two equal (ticket `progression`), so a form the Spring can produce is
+ * never refused here, and a group added there must be added here.
+ */
+export const REGISTER_FORM_SWAPS: readonly (readonly string[])[] = Object.freeze([
+    Object.freeze(['Lycanroc', 'Lycanroc-Dusk', 'Lycanroc-Midnight']),
+]);
+
+/**
+ * The identity a registered Pokémon has once `registered` has changed form
+ * into `claimed`, or null when the two are not different forms in one
+ * `REGISTER_FORM_SWAPS` group.
+ *
+ * As in `registerEvolution`, the dex number is `EVOLUTION_EDGES`', never the
+ * caller's, and `Object.prototype.hasOwnProperty.call` guards both names: they
+ * come straight off a request body.
+ */
+export function registerFormChange(
+    registered: string,
+    claimed: string,
+): { species: string; dexNo: number } | null {
+    if (registered === claimed) return null;
+    if (!Object.prototype.hasOwnProperty.call(EVOLUTION_EDGES, registered)) return null;
+    if (!Object.prototype.hasOwnProperty.call(EVOLUTION_EDGES, claimed)) return null;
+    const group = REGISTER_FORM_SWAPS.find((forms) => forms.includes(registered));
+    if (!group || !group.includes(claimed)) return null;
+    return { species: claimed, dexNo: EVOLUTION_EDGES[claimed].dexNo };
+}
+
+/**
+ * Whether a registered Pokémon's species may change from `registered` to
+ * `claimed`, and the identity it then has: a forward evolution
+ * (`registerEvolution`) or a change of form (`registerFormChange`). This is
+ * the one function `putSave` calls.
+ */
+export function registerSpeciesChange(
+    registered: string,
+    claimed: string,
+): { species: string; dexNo: number } | null {
+    return registerEvolution(registered, claimed) ?? registerFormChange(registered, claimed);
+}
+
 // ── the rank ladder, as much of it as the server needs ──────────────────────
 
 /**

@@ -648,6 +648,7 @@ export {
     QUIZ_NATURES,
     RANK_TIER_RP,
     REGISTER_CONFIG,
+    REGISTER_FORM_SWAPS,
     REGISTER_SPECIES_DEX,
     REGISTER_SYNC_ERRORS,
     RegisterHolderSchema,
@@ -663,6 +664,8 @@ export {
     rankTierForRp,
     registerDexNo,
     registerEvolution,
+    registerFormChange,
+    registerSpeciesChange,
 } from './register';
 export type {
     ArrivedAs,
