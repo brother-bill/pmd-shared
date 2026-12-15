@@ -1519,10 +1519,14 @@ export {
     STORY_SUGGESTION_ERROR_CODES,
     STORY_SUGGESTION_LIMITS,
     STORY_SUGGESTION_LOCALES,
+    STORY_SUGGESTION_OUTDATED_REASONS,
     STORY_SUGGESTION_STATUSES,
+    OwnStorySuggestionPageSchema,
+    OwnStorySuggestionSchema,
     StorySuggestionKeySchema,
     StorySuggestionLocaleSchema,
     StorySuggestionNoteSchema,
+    StorySuggestionOutdatedReasonSchema,
     StorySuggestionSchema,
     StorySuggestionStatusSchema,
     StorySuggestionTextSchema,
@@ -1530,9 +1534,12 @@ export {
     storySuggestionNewMarkup,
 } from './story-suggestions';
 export type {
+    OwnStorySuggestion,
+    OwnStorySuggestionPage,
     StorySuggestion,
     StorySuggestionErrorCode,
     StorySuggestionLocale,
+    StorySuggestionOutdatedReason,
     StorySuggestionStatus,
     SubmitStorySuggestionRequest,
 } from './story-suggestions';

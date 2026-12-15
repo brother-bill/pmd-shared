@@ -5,8 +5,17 @@
  * (`/admin/pmd/story/*`, in @singularity/contracts).
  */
 import { defineRoute, doc } from '@singularity/http-contract';
-import { STORY_SUGGESTION_LIMITS, StorySuggestionSchema, SubmitStorySuggestionSchema } from '../../core';
-import { PmdErrorResponse, session, signedIn, throttled } from '../pmd-common/schemas';
+import { z } from 'zod';
+import {
+    OwnStorySuggestionPageSchema,
+    STORY_SUGGESTION_ERRORS,
+    STORY_SUGGESTION_LIMITS,
+    StorySuggestionSchema,
+    SubmitStorySuggestionSchema,
+} from '../../core';
+import { PmdErrorResponse, pageQuery, session, signedIn, throttled, uuidParam } from '../pmd-common/schemas';
+
+const E = STORY_SUGGESTION_ERRORS;
 
 export const pmdSubmitStorySuggestion = defineRoute({
     operationId: 'pmdSubmitStorySuggestion',
@@ -56,4 +65,63 @@ export const pmdSubmitStorySuggestion = defineRoute({
     },
 });
 
-export const pmdStoryRoutes = [pmdSubmitStorySuggestion] as const;
+export const pmdListMyStorySuggestions = defineRoute({
+    operationId: 'pmdListMyStorySuggestions',
+    method: 'get',
+    path: '/pmd/story/suggestions/mine',
+    tags: ['PmdStory'],
+    security: session,
+    summary: 'My suggestions: the caller\'s own, newest first, keyset-paged',
+    description: doc`
+        Only the caller's own suggestions, whatever their status: never
+        another player's. Newest first by \`createdAt\`, \`id\` breaking a
+        tie. Each row carries \`updatedAt\` and whether it still fits the
+        game's text: a \`pending\` suggestion is \`outdated\` when the line
+        on pmd-online's \`main\` is no longer its \`current\`
+        (\`line_changed\`, which includes a translation that was missing and
+        now exists) or the English no longer has the key
+        (\`line_removed\`). When the game's text cannot be read right now,
+        a pending row's \`outdated\` and \`outdatedReason\` are null and the
+        list still answers 200. An approved or rejected suggestion is never
+        outdated. Nothing from the review is included (no review note,
+        reviewer, approved text or pull request).
+    `,
+    query: z.object(pageQuery()),
+    responses: {
+        200: { description: 'A page of the caller\'s suggestions', body: OwnStorySuggestionPageSchema },
+        400: { description: 'The query is not valid, or the cursor is not one this list issued', body: PmdErrorResponse },
+        ...signedIn,
+    },
+});
+
+export const pmdWithdrawStorySuggestion = defineRoute({
+    operationId: 'pmdWithdrawStorySuggestion',
+    method: 'delete',
+    path: '/pmd/story/suggestions/{id}',
+    tags: ['PmdStory'],
+    security: session,
+    summary: 'Withdraw one of my suggestions while it waits',
+    description: doc`
+        The author takes back a suggestion that is still \`pending\`, outdated
+        or not: it is deleted, leaves the review queue and stops counting
+        toward the ${STORY_SUGGESTION_LIMITS.openPerUser} that may wait.
+
+        Refused, with the code as the \`message\`: 404 \`${E.notFound}\` when
+        no suggestion has this id or it is another player's (the two answer
+        alike, so ids cannot be probed); 409 \`${E.notPending}\` once it has
+        been approved or rejected, which keeps it.
+    `,
+    params: z.object({
+        id: uuidParam('The suggestion\'s `id`.'),
+    }),
+    responses: {
+        204: { description: 'Withdrawn: the suggestion is deleted' },
+        400: { description: '`id` is not a uuid', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: `\`${E.notFound}\`: no such suggestion of the caller's`, body: PmdErrorResponse },
+        409: { description: `\`${E.notPending}\`: the suggestion has been reviewed`, body: PmdErrorResponse },
+        ...throttled('story-suggest'),
+    },
+});
+
+export const pmdStoryRoutes = [pmdSubmitStorySuggestion, pmdListMyStorySuggestions, pmdWithdrawStorySuggestion] as const;
