@@ -20,12 +20,18 @@ import {
  * largest blob an honest late-game player can build, and every field bound is
  * pinned in both directions (the honest maximum parses, one past it does not).
  *
- * The worst case is built from the client's real ceilings where it has one
- * (roster cap, largest bag, accepted missions, home placements) and from
- * generous stand-ins where it has none (story beats, settings, storage rows,
- * mission history), with every optional field set and every string at the
- * longest value the game produces: a 36-character uuid, the longest species
- * name in the catalogue, the longest move ids, a full `arrivedAs`.
+ * The worst case is built from what keeps each list bounded (its keeper,
+ * `SAVE_LIMITS` in save-schema.ts), never from a guess: the client's real
+ * ceilings (roster cap, largest bag, home placements), the most a catalog
+ * keeper lets through (`WORST`, below), and generous stand-ins only where
+ * no list is involved (story beats, settings). Every optional field is set
+ * and every string is at the longest value the game produces: a
+ * 36-character uuid, the longest species name in the catalogue, the longest
+ * move ids, a full `arrivedAs`.
+ *
+ * Until 2026-12-16 the storage rows (512) and the mission history (64) were
+ * guesses, and real players passed both (888 rows; 256 missions, the bound),
+ * so this measured a save smaller than the ones being refused.
  */
 
 const stamp = '2026-11-11T12:34:56.789Z';
@@ -40,6 +46,36 @@ const moves = [
     'splintered_stormshards',
 ];
 const item = (n: number) => `item_with_a_long_identifier_${n}`;
+
+/**
+ * Production's largest lists on 2026-12-16 (PMD-ONLINE-CV), for scale: the
+ * worst case below is at least twice each one.
+ */
+const PROD_MAX_2026_12_16 = { storageRows: 888, missions: 256, clearedIds: 104 };
+
+/**
+ * The most each list holds in an honest save, from its keeper:
+ *
+ * - storage: one row per item id, and pmd-online's `save-list-keepers.spec.ts`
+ *   holds the item registry (1,136 ids on 2026-12-16) to at most half of
+ *   `storageMax`. So half the bound is the most an honest save can hold.
+ * - missions: the ledger's safety net drops claimed docs until it fits the
+ *   bound, so a heavy player sits AT the bound (three did on 2026-12-16).
+ * - dungeon ids: one per dungeon, twice production's largest (every dungeon,
+ *   104, cleared).
+ */
+const WORST = {
+    storageRows: SAVE_LIMITS.storageMax / 2,
+    missions: SAVE_LIMITS.missionsMax,
+    dungeonIds: 2 * PROD_MAX_2026_12_16.clearedIds,
+} as const;
+
+/**
+ * Pending collapse credits (`collapseReceipts`) on a storage row: transient,
+ * cleared when the profile's receipt lands, so only the rows a collapse is
+ * crediting carry them. Generously, a bag's worth.
+ */
+const ROWS_WITH_COLLAPSE_RECEIPTS = 56;
 /**
  * Move ranks (pmd-online doc 87 §5): every damaging move gen 9 has, 471 of
  * them (`@pkmn/dex`, 2026-12-12), each at the cap. Their ids carry no
@@ -206,9 +242,44 @@ function fullSuspendedRuns() {
     ];
 }
 
+/**
+ * One mission doc at its largest: a `Mission` (what `missionJson` carries)
+ * with every field set at its longest. A rescue's client is the fallen
+ * team's name (up to `teamNameMax` on the rescue board) and its reward
+ * carries both items; the id is a code rescue's, the longest prefix.
+ */
+function missionDoc(i: number, dungeonIds: readonly string[]) {
+    const id = `player-rescue-code-${uuid(i)}`;
+    return {
+        id,
+        boardDate: '2026-11-11',
+        missionJson: {
+            id,
+            kind: 'player-rescue',
+            type: 'deliver-item',
+            dungeonId: dungeonIds[i % dungeonIds.length],
+            targetFloor: 5,
+            client: 'T'.repeat(SAVE_LIMITS.teamNameMax),
+            target: species,
+            difficulty: 5,
+            reward: {
+                money: 9_999_999,
+                rp: 9_999,
+                item: 'choice_specs_of_the_wise',
+                bonusItem: 'choice_specs_of_the_wise',
+            },
+            expiresAt: stamp,
+        },
+        status: 'claimed',
+        // The game writes one or two steps (`found`, a rescue's `reached`); room for eight.
+        progress: record(8, k => `objective_step_${k}`, true),
+        acceptedAt: stamp,
+    };
+}
+
 /** The largest honest save one PUT carries. */
 function worstCaseBlob() {
-    const dungeonIds = Array.from({ length: 128 }, (_, i) => `dungeon_with_a_long_id_${i}`);
+    const dungeonIds = Array.from({ length: WORST.dungeonIds }, (_, i) => `dungeon_with_a_long_id_${i}`);
     return {
         profile: {
             id: 'main',
@@ -240,11 +311,11 @@ function worstCaseBlob() {
         },
         roster: Array.from({ length: REGISTER_CONFIG.rosterCap }, (_, i) => rosterEntry(i)),
         bag: Array.from({ length: 56 }, (_, i) => ({ itemId: item(i), qty: 99 })),
-        storage: Array.from({ length: 512 }, (_, i) => ({
+        storage: Array.from({ length: WORST.storageRows }, (_, i) => ({
             itemId: item(i),
             qty: 999,
             lockedQty: 999,
-            collapseReceipts: record(4, k => uuid(k), true),
+            ...(i < ROWS_WITH_COLLAPSE_RECEIPTS ? { collapseReceipts: record(4, k => uuid(k), true) } : {}),
         })),
         progress: {
             id: 'main',
@@ -252,25 +323,10 @@ function worstCaseBlob() {
             clearedIds: dungeonIds,
             unlockedIds: dungeonIds,
             arrivedRegionIds: Array.from({ length: 32 }, (_, i) => `region_${i}`),
-            firstClearedAt: record(128, i => dungeonIds[i], stamp),
+            firstClearedAt: record(WORST.dungeonIds, i => dungeonIds[i], stamp),
             updatedAt: stamp,
         },
-        missions: Array.from({ length: 64 }, (_, i) => ({
-            id: uuid(i),
-            boardDate: '2026-11-11',
-            missionJson: {
-                title: 'mission.title.a-long-key',
-                client: species,
-                target: species,
-                dungeonId: dungeonIds[i],
-                floor: 99,
-                rewards: Array.from({ length: 8 }, (_, k) => ({ itemId: item(k), qty: 9 })),
-                text: 'x'.repeat(512),
-            },
-            status: 'accepted',
-            progress: record(8, k => `step_${k}`, true),
-            acceptedAt: stamp,
-        })),
+        missions: Array.from({ length: WORST.missions }, (_, i) => missionDoc(i, dungeonIds)),
         home: fullHome(),
         townRecords: fullTownRecords(),
         suspendedRuns: fullSuspendedRuns(),
@@ -281,6 +337,12 @@ function worstCaseBlob() {
 }
 
 void describe('save size (audit LIB-33)', () => {
+    void it('builds its worst case at least twice the largest lists production has held', () => {
+        assert.ok(WORST.storageRows >= 2 * PROD_MAX_2026_12_16.storageRows);
+        assert.ok(WORST.missions >= PROD_MAX_2026_12_16.missions, 'the ledger is held AT its bound');
+        assert.ok(WORST.dungeonIds >= 2 * PROD_MAX_2026_12_16.clearedIds);
+    });
+
     void it('measures the worst honest save, which parses', () => {
         const blob = worstCaseBlob();
         const parsed = PmdSaveBlobSchema.safeParse(blob);

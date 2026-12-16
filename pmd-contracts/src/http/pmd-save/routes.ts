@@ -74,7 +74,7 @@ export const pmdPutSave = defineRoute({
         local") and overwrites regardless; the overwritten save is kept for
         recovery.
 
-        A body over \`SAVE_LIMITS.maxBodyBytes\` (3 MiB) is refused 413
+        A body over \`SAVE_LIMITS.maxBodyBytes\` (4 MiB) is refused 413
         \`save.tooLarge\` before it is parsed.
 
         Impossible values in a valid save (more of something than the game
@@ -106,7 +106,7 @@ export const pmdPutSave = defineRoute({
             \`save.superseded\` or \`save.sync.stale\` (the stored save's
             \`SaveResponse\` fields beside \`code\` and \`message\`)
         `, body: PmdErrorResponse },
-        413: { description: 'Over 3 MiB: `save.tooLarge`, refused before parsing, nothing written', body: PmdErrorResponse },
+        413: { description: 'Over 4 MiB (`SAVE_LIMITS.maxBodyBytes`): `save.tooLarge`, refused before parsing, nothing written', body: PmdErrorResponse },
     },
 });
 

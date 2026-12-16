@@ -284,7 +284,7 @@ export type {
     SendRescueThanksRequest,
 } from './rescue';
 
-export { generateDailyBoard, rollTargetFloor } from './board-gen';
+export { DAILY_BOARD_MAX_MISSIONS, generateDailyBoard, rollTargetFloor } from './board-gen';
 
 // What a notice pays. Exported so the client can explain the curve (and a
 // spec can assert it) without re-deriving the numbers api-time validates against.
