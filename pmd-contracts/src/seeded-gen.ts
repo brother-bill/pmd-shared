@@ -114,9 +114,9 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // 2026-12-14 and plays from the game day after, as the deploy rule asks.
     { fromDay: '2026-12-15', version: 17 },
     // Generator 18 (pmd-online): Monster Houses are built at last (the floor
-    // profile's fixed_room_id 1 → 0). It lands on 2026-12-15 and plays from
-    // the game day after.
-    { fromDay: '2026-12-16', version: 18 },
+    // profile's fixed_room_id 1 → 0). It lands and deploys on game day
+    // 2026-12-16 and plays from the game day after.
+    { fromDay: '2026-12-17', version: 18 },
 ];
 
 /**

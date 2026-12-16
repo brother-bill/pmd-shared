@@ -235,10 +235,10 @@ void describe('the generator pin (doc 87 §4.3)', () => {
         assert.equal(seededGeneratorVersionFor('2026-12-15'), 17);
     });
 
-    void it('plays generator 18 (Monster Houses built) from 2026-12-16', () => {
-        assert.deepEqual(SEEDED_GENERATOR_PINS[3], { fromDay: '2026-12-16', version: 18 });
-        assert.equal(seededGeneratorVersionFor('2026-12-15'), 17);
-        assert.equal(seededGeneratorVersionFor('2026-12-16'), 18);
+    void it('plays generator 18 (Monster Houses built) from 2026-12-17', () => {
+        assert.deepEqual(SEEDED_GENERATOR_PINS[3], { fromDay: '2026-12-17', version: 18 });
+        assert.equal(seededGeneratorVersionFor('2026-12-16'), 17);
+        assert.equal(seededGeneratorVersionFor('2026-12-17'), 18);
         assert.equal(seededGeneratorVersionFor('2027-03-14'), 18);
     });
 
