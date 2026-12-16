@@ -266,13 +266,13 @@ void describe('save keepers: every list in the save has one', () => {
             if (keeper.kind === 'none' || keeper.max === undefined) continue;
             const collection = found.get(path);
             assert.equal(collection?.kind, 'array', path);
-            assert.equal(collection?.max, keeper.max, `${path} is bounded by ${keeper.limit}`);
+            assert.equal(collection.max, keeper.max, `${path} is bounded by ${keeper.limit}`);
         }
         // Every array is bounded, and states that bound here.
         for (const [path, collection] of found) {
             if (collection.kind !== 'array') continue;
             assert.notEqual(collection.max, null, `${path} has no max`);
-            const keeper = KEEPERS[path];
+            const keeper = KEEPERS[path] as Keeper | undefined;
             assert.ok(keeper && keeper.kind !== 'none' && keeper.max !== undefined, `${path} names no max`);
         }
     });
