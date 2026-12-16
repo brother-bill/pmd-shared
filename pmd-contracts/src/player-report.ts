@@ -33,9 +33,13 @@ import { WorldCardTokenSchema } from './world';
  * - `cheating`: progress or items that cannot be legitimate.
  * - `guild`: their guild's name, tag or emblem (`guilds.ts`); an admin may
  *   reset the name (`pmdAdminResetGuildName`) or disband the guild.
+ * - `story`: a story they made and showed to their party (pmd-online doc 90
+ *   §9, PS-12): its words are the player's own. The note carries the
+ *   story's `scenePackHash` (`story <64 hex>`), so the operator can tell
+ *   which story it was; the story itself never reaches a server.
  * - `other`: anything else; the note says what.
  */
-export const PLAYER_REPORT_REASONS = ['chat', 'name', 'harassment', 'cheating', 'guild', 'other'] as const;
+export const PLAYER_REPORT_REASONS = ['chat', 'name', 'harassment', 'cheating', 'guild', 'story', 'other'] as const;
 export const PlayerReportReasonSchema = z.enum(PLAYER_REPORT_REASONS);
 export type PlayerReportReason = z.infer<typeof PlayerReportReasonSchema>;
 
