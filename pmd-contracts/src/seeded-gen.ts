@@ -117,6 +117,12 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // profile's fixed_room_id 1 → 0). It lands and deploys on game day
     // 2026-12-16 and plays from the game day after.
     { fromDay: '2026-12-17', version: 18 },
+    // Generator 19 (pmd-online #6643): the lookalikes lie on their Explorers
+    // of Sky dungeons' floors, in a draw step of their own, and the Y-Ray
+    // Specs are on dungeon Kecleon stalls from DL 70. Version 18 deploys on
+    // game day 2026-12-16 and 19 cannot share its number, so it lands after
+    // and plays from 2026-12-18, the game day after its expected deploy.
+    { fromDay: '2026-12-18', version: 19 },
 ];
 
 /**
