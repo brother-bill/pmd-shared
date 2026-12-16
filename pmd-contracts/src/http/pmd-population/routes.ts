@@ -37,9 +37,11 @@ export const pmdGetPopulation = defineRoute({
         unknown). \`inTown\`: seats held in Zosma's worlds (null when the world
         server does not answer). \`totalPlayers\`: accounts with a cloud save,
         counted every 10 min. \`totalTrainers\`: \`totalPlayers\` plus installs
-        that saved and never signed in. The body is assembled at most once per
-        15 s per replica; \`at\` is when. It is the same for everyone, so a
-        browser or the edge may hold it that long.
+        that saved and never signed in. \`playedToday\`: distinct tabs
+        (heartbeat sids) seen since the game day began at 02:00 New York time
+        (null if unknown; absent from an older server). The body is assembled
+        at most once per 15 s per replica; \`at\` is when. It is the same for
+        everyone, so a browser or the edge may hold it that long.
     `,
     responses: {
         200: {
