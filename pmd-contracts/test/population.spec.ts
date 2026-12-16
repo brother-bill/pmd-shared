@@ -86,6 +86,37 @@ async function runTests(): Promise<void> {
         });
     });
 
+    await describe('PopulationResponseSchema playedToday', async () => {
+        const body = {
+            online: 3,
+            inTown: 1,
+            totalPlayers: 10,
+            totalTrainers: 14,
+            at: '2026-12-16T12:00:00.000Z',
+        };
+
+        await it('parses a body without it, as an older server sends', () => {
+            const parsed = PopulationResponseSchema.parse(body);
+            assert.equal('playedToday' in parsed, false);
+        });
+
+        await it('takes null and 0', () => {
+            assert.equal(PopulationResponseSchema.parse({ ...body, playedToday: null }).playedToday, null);
+            assert.equal(PopulationResponseSchema.parse({ ...body, playedToday: 0 }).playedToday, 0);
+            assert.equal(PopulationResponseSchema.parse({ ...body, playedToday: 9 }).playedToday, 9);
+        });
+
+        await it('refuses a negative, a fractional count and a string', () => {
+            for (const playedToday of [-1, 1.5, '4']) {
+                assert.equal(
+                    PopulationResponseSchema.safeParse({ ...body, playedToday }).success,
+                    false,
+                    String(playedToday),
+                );
+            }
+        });
+    });
+
     await describe('AttestationRequestSchema', async () => {
         await it('checks only that holderKey is a string: the key itself is the server’s keyed 400', () => {
             assert.deepEqual(AttestationRequestSchema.parse({ holderKey: 'not-a-key' }), {
