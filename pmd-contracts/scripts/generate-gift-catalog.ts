@@ -79,6 +79,10 @@ const PLAIN_ITEM_CATEGORIES: Readonly<Record<string, boolean>> = {
     // Key items: the Key, found and never sold, opens a sealed staircase,
     // and the Link Box is spent linking moves. Not an admin's to hand out.
     key: false,
+    // Eggs hatch into a Pokémon, which is minted with its own register origin
+    // (`egg`); a plain-item gift would hand out a Pokémon around that.
+    // Operator default 2026-12-16 pending the owner's call.
+    egg: false,
 };
 /**
  * Id words (between underscores) never gifted as plain items, and the

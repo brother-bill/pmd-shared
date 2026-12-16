@@ -96,7 +96,7 @@ void it('knows every holdable item id but the currency', () => {
     assert.equal(isGiftItem('Oran Berry'), false);
 });
 
-void it('lists every item an admin may gift into the bag: the items minus key items and ribbons', () => {
+void it('lists every item an admin may gift into the bag: the items minus key items, eggs and ribbons', () => {
     assert.ok(Object.isFrozen(GIFT_CATALOG.plainItems));
     assert.ok(GIFT_CATALOG.plainItems.length >= 200);
     assert.deepEqual([...GIFT_CATALOG.plainItems].sort(), [...GIFT_CATALOG.plainItems]);
@@ -114,10 +114,11 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     ]) {
         assert.equal(isGiftPlainItem(item), true, item);
     }
-    // Key items and the held ribbons are not, nor the currency; a ribbon is
-    // still a held item a gifted Pokémon may hold.
+    // Key items, eggs and the held ribbons are not, nor the currency; a ribbon
+    // is still a held item a gifted Pokémon may hold.
     const excluded = GIFT_CATALOG.items.filter(item => !isGiftPlainItem(item));
     assert.deepEqual(excluded, [
+        'egg',
         'joy_ribbon',
         'keepsake_kite_string',
         'keepsake_m_shell',

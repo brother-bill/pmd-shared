@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 72cc48bb57bd0bb926f86a7d0d4b602fdd4ed1b4
+// Canonical PMD origin/main commit: 5b6403e69108627863fdb6715a8e74959f1f1eb0
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,13 +7,13 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 45bc64ca532cfb4e760165106310764a9747c35c3d558bb4e753dd5eca0e8fc6
+// src/app/shared/config/balance.config.ts: f0dfba9978304cf61dd78573e3176a35c50e950123d6ff7e4c50a6e7297164bd
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
 // src/app/shared/config/dungeon-registry.ts: 522fcab3da1a9771854a89b3bcecb77d11e1a73704323e372426023612d4546d
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
 // src/app/shared/config/furniture-registry.ts: 285cace5f9341384c64933b2d886800a4b7427e7f19efaf221a9bc2ddced7395
-// src/app/shared/config/item-registry.ts: 769a1c2cf5e72a55c3291a2cb061b5b41bb9668dd66b57f7ac02f30bd18359ca
+// src/app/shared/config/item-registry.ts: b3334fcf575ffd711a8a9c8de8556b59692ab313c0f7f34966d609accc5260e6
 // src/app/shared/config/music-registry.ts: f091edcac67ca3e4086e033b92ce54ba9302d5b0996b2fa7d409fcd3f825018f
 // src/app/shared/config/sprite-coverage.ts: c92f6b2abc142dfb2f3847ee0c9da707f8e837cd85c9760c6a7b6a1a77b641a7
 // src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
@@ -45,7 +45,7 @@ export interface GiftCatalog {
     readonly plainItems: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = 'ebe7cf6ed9bd9cc01efd470bb6cee5de1f00a1e8951c7d06e59bf1753daaa7ec';
+export const GIFT_CATALOG_VERSION = '9145dbf577fe48b011badd7c94d8ae5b0015a2ff4b8ef08310816c329c6fffab';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -54,7 +54,7 @@ export const GIFT_CATALOG_VERSION = 'ebe7cf6ed9bd9cc01efd470bb6cee5de1f00a1e8951
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: '72cc48bb57bd0bb926f86a7d0d4b602fdd4ed1b4', committedAt: '2026-12-15T03:48:57.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: '5b6403e69108627863fdb6715a8e74959f1f1eb0', committedAt: '2026-12-16T06:55:57.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -2242,13 +2242,16 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "doll_squirtle",
         "doll_togepi",
         "doom_seed",
+        "dough_seed",
         "dragon_gummi",
         "dragon_scale",
         "dream_juice",
         "dresser",
         "driftwood_table",
+        "dropeye_seed",
         "dusk_stone",
         "dye",
+        "egg",
         "electric_gummi",
         "electrizer",
         "elixir",
@@ -2364,6 +2367,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "fountain_stone",
         "friend_bow",
         "frozen_rock",
+        "gaggle_specs",
         "galladite",
         "garchompite",
         "garden_beehive",
@@ -2384,8 +2388,10 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "golden_apple",
         "golden_seed",
         "golden_thorn",
+        "gone_pebble",
         "grass_gummi",
         "gravelerock",
+        "gravelyrock",
         "grimy_food",
         "ground_gummi",
         "guard_drink",
@@ -2478,6 +2484,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "mewtwonite_x",
         "mewtwonite_y",
         "mission_board",
+        "mix_elixir",
         "moon_stone",
         "mossy_rock",
         "music_drum",
@@ -2490,8 +2497,10 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "nectar",
         "needle",
         "net",
+        "no_slip_cap",
         "normal_gummi",
         "oran_berry",
+        "oren_berry",
         "outlaw_board",
         "oval_stone",
         "paintbrush",
@@ -2510,6 +2519,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "pidgeotite",
         "pierce_band",
         "pinsirite",
+        "plain_seed",
         "plank",
         "plank_shelf",
         "plank_table",
@@ -2539,6 +2549,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "razor_fang",
         "reaper_cloth",
         "recipe_scroll",
+        "reviser_seed",
         "reviver_seed",
         "rock_gummi",
         "rug_long",
@@ -2563,6 +2574,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "sitrus_berry",
         "sleep_seed",
         "sleepless",
+        "slip_seed",
         "slowbronite",
         "slumber_orb",
         "snorlax_beanbag",
@@ -3146,6 +3158,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "tyranitarite",
         "vase",
         "venusaurite",
+        "via_seed",
         "vile_seed",
         "violent_seed",
         "wall_calendar",
@@ -3154,6 +3167,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "wall_plant_shelf",
         "wall_star_chart",
         "wall_wreath",
+        "wander_gummi",
         "wardrobe_closet",
         "warp_orb",
         "warp_seed",
@@ -3182,6 +3196,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "wreath_ribbon",
         "xray_specs",
         "yarn_cushion",
+        "yray_specs",
         "zinc",
         "zinc_band",
     ],
@@ -3364,11 +3379,13 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "doll_squirtle",
         "doll_togepi",
         "doom_seed",
+        "dough_seed",
         "dragon_gummi",
         "dragon_scale",
         "dream_juice",
         "dresser",
         "driftwood_table",
+        "dropeye_seed",
         "dusk_stone",
         "dye",
         "electric_gummi",
@@ -3486,6 +3503,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "fountain_stone",
         "friend_bow",
         "frozen_rock",
+        "gaggle_specs",
         "galladite",
         "garchompite",
         "garden_beehive",
@@ -3506,8 +3524,10 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "golden_apple",
         "golden_seed",
         "golden_thorn",
+        "gone_pebble",
         "grass_gummi",
         "gravelerock",
+        "gravelyrock",
         "grimy_food",
         "ground_gummi",
         "guard_drink",
@@ -3591,6 +3611,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "mewtwonite_x",
         "mewtwonite_y",
         "mission_board",
+        "mix_elixir",
         "moon_stone",
         "mossy_rock",
         "music_drum",
@@ -3603,8 +3624,10 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "nectar",
         "needle",
         "net",
+        "no_slip_cap",
         "normal_gummi",
         "oran_berry",
+        "oren_berry",
         "outlaw_board",
         "oval_stone",
         "paintbrush",
@@ -3623,6 +3646,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "pidgeotite",
         "pierce_band",
         "pinsirite",
+        "plain_seed",
         "plank",
         "plank_shelf",
         "plank_table",
@@ -3652,6 +3676,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "razor_fang",
         "reaper_cloth",
         "recipe_scroll",
+        "reviser_seed",
         "reviver_seed",
         "rock_gummi",
         "rug_long",
@@ -3676,6 +3701,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "sitrus_berry",
         "sleep_seed",
         "sleepless",
+        "slip_seed",
         "slowbronite",
         "slumber_orb",
         "snorlax_beanbag",
@@ -4258,6 +4284,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "tyranitarite",
         "vase",
         "venusaurite",
+        "via_seed",
         "vile_seed",
         "violent_seed",
         "wall_calendar",
@@ -4266,6 +4293,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "wall_plant_shelf",
         "wall_star_chart",
         "wall_wreath",
+        "wander_gummi",
         "wardrobe_closet",
         "warp_orb",
         "warp_seed",
@@ -4294,6 +4322,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "wreath_ribbon",
         "xray_specs",
         "yarn_cushion",
+        "yray_specs",
         "zinc",
         "zinc_band",
     ],
