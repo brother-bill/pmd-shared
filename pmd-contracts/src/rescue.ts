@@ -231,7 +231,10 @@ const itemDeliverySchema = z.strictObject({
 }).refine(row => row.afterQty === row.beforeQty + 1, 'An item gift delivers exactly one item');
 
 /** Durable frontend recovery state. Unknown/newer fields or phases fail closed.
- * Keep completed receipts permanently; the profile owns this journal, while
+ * A settled receipt (a send at `debited`, a receive at `collected`) may be
+ * dropped once `RESCUE_THANKS_KEEP_DAYS` have passed since its `updatedAt`
+ * (`settledThanksPastKeep`), as the server then refuses a second take of it;
+ * an unfinished one is never dropped. The profile owns this journal, while
  * PendingGrantStore implements item placement. Goods and applied state must be
  * checkpointed together before collect. These receipts do not provide a global
  * lease between distinct devices with independently active profiles.
@@ -277,7 +280,11 @@ export const RescueThanksJournalEntrySchema = z.discriminatedUnion('direction', 
 });
 export type RescueThanksJournalEntry = z.infer<typeof RescueThanksJournalEntrySchema>;
 
-/** Namespaced independently of vault integer receipt IDs; never prune completed entries. */
+/**
+ * Namespaced independently of vault integer receipt IDs. Settled entries may
+ * be pruned after the keep window (`settledThanksPastKeep`); unfinished ones
+ * never are.
+ */
 export const RescueThanksJournalSchema = z.record(z.string(), RescueThanksJournalEntrySchema)
     .superRefine((journal, ctx) => {
         for (const [key, entry] of Object.entries(journal)) {
@@ -287,3 +294,49 @@ export const RescueThanksJournalSchema = z.record(z.string(), RescueThanksJourna
         }
     });
 export type RescueThanksJournal = z.infer<typeof RescueThanksJournalSchema>;
+
+/**
+ * Days a settled thank-you receipt stays in the journal after its last
+ * update, as pmd-online keeps a claimed board rescue
+ * (`CLAIMED_RESCUE_KEEP_DAYS`).
+ */
+export const RESCUE_THANKS_KEEP_DAYS = 7;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The journal keys of settled receipts last updated more than `keepDays`
+ * before `nowMs`: what the client may drop to keep the journal bounded.
+ *
+ * Settled means the server refuses a second take, so the receipt no longer
+ * guards anything:
+ * - **send at `debited`**: a job carries one thank-you, checked under its row
+ *   lock, so a second `POST /pmd/rescues/{id}/thanks` gets 409
+ *   `already-thanked`; and the client debits only on its own `requestId`,
+ *   which a dropped receipt no longer holds.
+ * - **receive at `collected`**: a collected thank-you never comes back from
+ *   `GET /pmd/rescues/thanks/pending`, and `POST
+ *   /pmd/rescues/thanks/{id}/collect` is idempotent.
+ *
+ * Every other phase is unfinished work (an intent not yet accepted, a debit
+ * or a delivery in flight, goods applied but not collected) and is never
+ * listed, however old. Nothing is listed for a non-finite `nowMs`, nor an
+ * entry whose `updatedAt` does not parse.
+ */
+export function settledThanksPastKeep(
+    journal: RescueThanksJournal,
+    nowMs: number,
+    keepDays: number = RESCUE_THANKS_KEEP_DAYS,
+): string[] {
+    if (!Number.isFinite(nowMs)) return [];
+    const oldest = nowMs - keepDays * DAY_MS;
+    return Object.entries(journal)
+        .filter(([, entry]) => {
+            const settled = entry.direction === 'send'
+                ? entry.phase === 'debited' : entry.phase === 'collected';
+            if (!settled) return false;
+            const at = Date.parse(entry.updatedAt);
+            return Number.isFinite(at) && at < oldest;
+        })
+        .map(([key]) => key);
+}

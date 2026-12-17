@@ -52,15 +52,44 @@ export const SUPPORTED_SAVE_SCHEMA_VERSIONS = [1, 2] as const;
  * stored save over one of them would be refused on PUT and its GET would no
  * longer serialize. They catch a runaway, not a large honest save.
  *
+ * **Every list and record bound has ONE keeper**, named in its comment below:
+ * the thing that holds an honest save under the bound, so normal play never
+ * meets it. A bound with no keeper is a bug: the save it refuses is a
+ * player's, and a refused save stays on one device (PMD-ONLINE-CV,
+ * 2026-12-16: claimed rescues filled `missionsMax`, and three players'
+ * cloud saves stopped). A keeper is one of:
+ *
+ * - **(a) gameplay refuses first**: the client will not let the list grow
+ *   past a smaller number of its own (the roster cap, the bag).
+ * - **(b) a catalog, with headroom**: the list holds at most one entry per
+ *   thing the game defines (an item, a dungeon, a story quest), and the
+ *   bound is at least twice that catalog.
+ * - **(c) a prune rule with a keep window**: the client drops old entries
+ *   (claimed board jobs and rescues after a week), with a safety net that
+ *   cannot let the list reach the bound.
+ *
+ * A keeper is only as good as its guard test. Catalogs live in pmd-online,
+ * so its `save-list-keepers.spec.ts` fails CI when a catalog outgrows its
+ * headroom or a prune window stops fitting. `test/save-keepers.spec.ts`
+ * here fails when a list or record is added to the save without a keeper.
+ * The guidelines' "Adding to the PMD save" section is the checklist.
+ *
  * Byte counts are UTF-8 bytes of `JSON.stringify` (`serializedSaveBytes`),
  * which is what the parser counts.
  */
 export const SAVE_LIMITS = {
     /**
-     * The `/api/pmd/save` request body ceiling, in bytes (3 MiB): the measured
-     * worst honest PUT is ~1.45 MB (2026-11-11), so this is ~2x headroom.
+     * The `/api/pmd/save` request body ceiling, in bytes (4 MiB): the measured
+     * worst honest PUT is ~1.70 MB (2026-12-16), so this is ~2.4x headroom.
+     *
+     * Raised from 3 MiB on 2026-12-16, when the worst case stopped guessing
+     * its lists (`test/save-size.spec.ts`): built from what each list's
+     * keeper lets through (2,048 storage rows, 256 mission docs), it measured
+     * ~1.70 MB, under 2x headroom at 3 MiB. A real save is far smaller (the
+     * largest in production was ~0.6 MB that day). api-time deploys the new
+     * ceiling before pmd-online ships a client that sends past the old one.
      */
-    maxBodyBytes: 3 * 1024 * 1024,
+    maxBodyBytes: 4 * 1024 * 1024,
     /** Roster, profile, progress and mission ids (a uuid is 36). */
     idMax: 128,
     /** Species, move and item ids, natures, mission states. */
@@ -71,19 +100,57 @@ export const SAVE_LIMITS = {
     stampMax: 64,
     /** A key in any of the save's string-keyed records. */
     recordKeyMax: 128,
-    /** Entries in one such record: story beats, flags, settings, receipts. */
+    /**
+     * Entries in one such record: story beats, flags, settings, receipts.
+     * Keepers, per record (`test/save-keepers.spec.ts` lists them all): (b)
+     * for the story record and flags (beats, choices and scenes the story
+     * defines), `moveRanks` (one per damaging move, 471), `firstClearedAt`
+     * (one per dungeon), a mission's `progress` (its own steps) and
+     * `settings` (one accessory key per Pokémon, so `rosterCap`, plus the
+     * client's own settings); (c) for a storage row's `collapseReceipts`
+     * (cleared when the profile's completed receipt lands) and the rescue
+     * thanks journal (a settled receipt goes `RESCUE_THANKS_KEEP_DAYS` after
+     * its last update, `settledThanksPastKeep`; an unfinished one is kept).
+     */
     recordEntriesMax: 4096,
     /** A string setting's value. */
     settingValueMax: 4096,
     /** A move's rank points: rank 5's threshold, the most a move can bank (doc 87 §3). */
     moveRankPointsMax: 250,
-    /** Bag stacks (the client's largest bag is 56 slots). */
+    /** Bag stacks. Keeper (a): the client's largest bag is 56 slots. */
     bagMax: 256,
-    /** Kangaskhan storage rows, one per item id. */
-    storageMax: 1024,
-    /** Mission docs, accepted to claimed. */
+    /**
+     * Kangaskhan storage rows. Keeper (b): one row per item id (pmd-online's
+     * `pmdStorage` is keyed by it, and an emptied row is removed), so rows
+     * never outnumber the item registry: furniture, wallpapers and floors,
+     * materials, TMs and every other item storage can hold. That registry
+     * was 1,136 ids on 2026-12-16, past the old bound of 1,024, with one
+     * player at 888 rows. pmd-online's `save-list-keepers.spec.ts` keeps the
+     * bound at least twice the registry.
+     *
+     * Raised from 1,024 on 2026-12-16. api-time must deploy a build with
+     * the new bound before pmd-online ships a client that writes past the
+     * old one; until it does, such a save is refused as it was before.
+     */
+    storageMax: 4096,
+    /**
+     * Mission docs, accepted to claimed. Keeper (c): pmd-online drops
+     * claimed daily board jobs seven game days after their board and
+     * claimed board rescues a week after acceptance, then, if the ledger is
+     * still over this bound, the oldest claimed docs until it fits
+     * (`claimed-history.ts`, after PMD-ONLINE-CV). What that net may never
+     * drop is the story quests (one claimed doc each, 32 on 2026-12-16) and
+     * the jobs not yet claimed (at most `BOARD.maxAcceptedMissions`, 8).
+     * pmd-online's `save-list-keepers.spec.ts` keeps those, plus a full
+     * daily-board window, well under this bound.
+     */
     missionsMax: 256,
-    /** Dungeon and region id lists (`clearedIds`, `unlockedIds`, `arrivedRegionIds`). */
+    /**
+     * Dungeon and region id lists (`clearedIds`, `unlockedIds`,
+     * `arrivedRegionIds`). Keeper (b): one entry per dungeon (104 on
+     * 2026-12-16) or per region (10). pmd-online's
+     * `save-list-keepers.spec.ts` keeps the bound at least twice both.
+     */
     dungeonIdsMax: 1024,
     /** One mission's opaque `missionJson`, serialized. */
     missionJsonBytes: 16 * 1024,
@@ -220,8 +287,10 @@ export const PmdProfileSchema = z.object({
     heroRosterId: IdSchema.nullish(),
     /** The one-time post-quiz partner pick (doc 13 §13). Added in v2. */
     partnerRosterId: IdSchema.nullish(),
-    /** Durable rescue gift recovery and permanent receipts. Absent = empty on
-     * the client; preserve absence on the wire for older saves (no version bump). */
+    /** Durable rescue gift recovery and receipts: settled ones may be dropped
+     * after the keep window (`settledThanksPastKeep`), unfinished ones never.
+     * Absent = empty on the client; preserve absence on the wire for older
+     * saves (no version bump). */
     rescueThanksJournal: RescueThanksJournalSchema.refine(fewEnoughKeys, tooManyKeys).optional(),
     settings: boundedRecord(
         z.union([z.string().max(SAVE_LIMITS.settingValueMax), z.number(), z.boolean()]),

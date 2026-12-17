@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import {
-    MIN_ESCORT_FLOOR, MissionSchema, MissionTypeSchema, generateDailyBoard, isUnfinishableEscort,
+    DAILY_BOARD_MAX_MISSIONS, MIN_ESCORT_FLOOR, MissionSchema, MissionTypeSchema, generateDailyBoard, isUnfinishableEscort,
     rollTargetFloor,
 } from '../src';
 import type { Mission } from '../src';
@@ -94,6 +94,15 @@ async function runTests(): Promise<void> {
 
         await it('keeps every notice inside MissionSchema', () => {
             for (const mission of missions) MissionSchema.parse(mission);
+        });
+
+        await it('never posts more than DAILY_BOARD_MAX_MISSIONS notices a day, and reaches it', () => {
+            // The save's mission-ledger keeper sizes its daily window with it.
+            const start = Date.UTC(2026, 0, 1);
+            const sizes = Array.from({ length: 365 }, (_, i) =>
+                generateDailyBoard(new Date(start + i * 86_400_000).toISOString().slice(0, 10)).length,
+            );
+            assert.equal(Math.max(...sizes), DAILY_BOARD_MAX_MISSIONS);
         });
 
         await it('is the same board every time for a day', () => {
