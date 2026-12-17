@@ -142,7 +142,7 @@ const KEEPERS: Record<string, Keeper> = {
         limit: 'recordEntriesMax',
         why: "one key per step of the mission's own objective",
     },
-    'missions[].claim.items': {
+    'missions[].claim.rewardItemIds': {
         kind: 'gameplay',
         limit: 'MISSION_CLAIM_ITEMS_MAX',
         max: MISSION_CLAIM_ITEMS_MAX,

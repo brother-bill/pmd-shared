@@ -514,7 +514,9 @@ export const MISSION_CLAIM_ITEMS_MAX = 3;
  * - `via`: turned in on arrival in the square, or by Claim on the board.
  * - `money` / `rp`: what was credited. A "points only" job and a job whose
  *   rank points were withheld are `money: 0` / `rp: 0`; neither needs a field.
- * - `items`: the item ids granted, at most `MISSION_CLAIM_ITEMS_MAX`.
+ * - `rewardItemIds`: the item ids granted, at most `MISSION_CLAIM_ITEMS_MAX`.
+ *   Not `items`: that is a Trade Post request key, and the save and the
+ *   Trade Post share no vocabulary (api-time `no-save-to-vault.spec`).
  * - `egg`: where an Egg the turn-in gave went (pmd-online's `EggReceipt`).
  *   Absent when it gave none, a duplicate included.
  * - `vaultPoke`: Poké sent to the Post Vault rather than the wallet.
@@ -524,7 +526,7 @@ export const PmdMissionClaimSchema = z.object({
     via: z.enum(['arrival', 'board']),
     money: z.number().int().nonnegative(),
     rp: z.number().int().nonnegative(),
-    items: z.array(IdSchema).max(MISSION_CLAIM_ITEMS_MAX),
+    rewardItemIds: z.array(IdSchema).max(MISSION_CLAIM_ITEMS_MAX),
     egg: z.enum(['bag', 'storage', 'holding']).optional(),
     vaultPoke: z.number().int().nonnegative().optional(),
 });
