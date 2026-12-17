@@ -33,6 +33,12 @@ export const REGISTER_CONFIG = {
      * Enforced on the wire by `PmdSaveBlobSchema.roster.max()`, so a save
      * over the cap is refused rather than silently truncated, and mirrored
      * by the client's `BALANCE.rosterCap` — one number, two readers.
+     *
+     * Keeper (a), as every save list bound needs one (`SAVE_LIMITS` in
+     * save-schema.ts): gameplay refuses first. Every acquisition point checks
+     * `BALANCE.rosterCap` and asks the player to release one instead, and
+     * the server refuses a mint past it, so an honest roster never reaches
+     * the wire bound (860 at most on 2026-12-16).
      */
     rosterCap: 1000,
 

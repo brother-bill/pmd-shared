@@ -16,6 +16,14 @@ import { hashString, mulberry32, pick } from './rng';
 const MIN_MISSIONS = 8;
 const MAX_MISSIONS = 12;
 
+/**
+ * The most notices one day's board holds. A daily job's id carries its date
+ * and index, so this is also the most claimed jobs a single board date can
+ * leave in a save's mission ledger: pmd-online's ledger keepers
+ * (`SAVE_LIMITS.missionsMax`) size the daily window with it.
+ */
+export const DAILY_BOARD_MAX_MISSIONS = MAX_MISSIONS;
+
 const MISSION_TYPES: MissionType[] = [
     'rescue',
     'defeat-outlaw',

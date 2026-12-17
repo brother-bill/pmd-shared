@@ -12,10 +12,12 @@ import {
     PendingRescueThanksResponseSchema,
     RescueJobSchema,
     PmdSaveBlobSchema,
+    RESCUE_THANKS_KEEP_DAYS,
+    settledThanksPastKeep,
     SAVE_SCHEMA_VERSION,
     PmdStorageEntrySchema,
 } from '../src';
-import type { RescueThanksJournalEntry } from '../src';
+import type { RescueThanksJournal, RescueThanksJournalEntry } from '../src';
 
 const requestId = '6cc67019-fc4d-4e88-a080-1fc395a1a1f1';
 const gift = { kind: 'item' as const, itemId: 'oran_berry' };
@@ -144,7 +146,7 @@ async function runTests(): Promise<void> {
         assert.deepEqual(RescueJobSchema.parse({ ...job, requestId, accountId: 'secret' }), job);
     });
 
-    await it('round-trips every recovery phase and permanent receipt through server save parsing and JSON export/import', () => {
+    await it('round-trips every recovery phase and settled receipt through server save parsing and JSON export/import', () => {
         const entries: RescueThanksJournalEntry[] = [send, receive];
         for (const phase of ['intent', 'accepted', 'debiting', 'debited'] as const) {
             entries.push({
@@ -174,7 +176,7 @@ async function runTests(): Promise<void> {
                 journal,
             );
         }
-        const permanent = {
+        const settled = {
             [key({ ...send, phase: 'debited', thanksId: 8 })]: {
                 ...send,
                 phase: 'debited' as const,
@@ -184,8 +186,8 @@ async function runTests(): Promise<void> {
             [key(receive)]: { ...receive, phase: 'collected' as const, itemDelivery },
         };
         assert.deepEqual(
-            PmdSaveBlobSchema.parse(save(permanent)).profile.rescueThanksJournal,
-            permanent,
+            PmdSaveBlobSchema.parse(save(settled)).profile.rescueThanksJournal,
+            settled,
         );
         assert.equal(
             Object.hasOwn(PmdSaveBlobSchema.parse(save()).profile, 'rescueThanksJournal'),
@@ -200,6 +202,78 @@ async function runTests(): Promise<void> {
             }).collapseReceipts,
             { old: true },
         );
+    });
+
+    await it('lists settled receipts past the keep window and never an unfinished one', () => {
+        const DAY_MS = 24 * 60 * 60 * 1000;
+        const now = Date.parse(timestamp);
+        const at = (daysAgo: number) => new Date(now - daysAgo * DAY_MS).toISOString();
+        const journalOf = (...entries: RescueThanksJournalEntry[]): RescueThanksJournal =>
+            Object.fromEntries(entries.map(entry => [key(entry), entry]));
+        const sendAt = (phase: 'intent' | 'accepted' | 'debiting' | 'debited', updatedAt: string) =>
+            ({
+                ...send,
+                gift: { kind: 'poke', amount: 10 },
+                phase,
+                thanksId: phase === 'intent' ? null : 8,
+                updatedAt,
+            }) satisfies RescueThanksJournalEntry;
+        const receiveAt = (
+            phase: 'queued' | 'delivering' | 'applied' | 'collected',
+            updatedAt: string,
+        ) => ({ ...receive, gift: { kind: 'poke', amount: 10 }, phase, updatedAt }) satisfies RescueThanksJournalEntry;
+        const past = RESCUE_THANKS_KEEP_DAYS + 1;
+        assert.equal(RESCUE_THANKS_KEEP_DAYS, 7);
+
+        // Each settled phase past the window is listed.
+        const oldSend = sendAt('debited', at(past));
+        const oldReceive = receiveAt('collected', at(past));
+        assert.deepEqual(settledThanksPastKeep(journalOf(oldSend), now), [key(oldSend)]);
+        assert.deepEqual(settledThanksPastKeep(journalOf(oldReceive), now), [key(oldReceive)]);
+        assert.deepEqual(
+            settledThanksPastKeep(journalOf(oldSend, oldReceive), now).sort(),
+            [key(oldSend), key(oldReceive)].sort(),
+        );
+        // The journal the helper reads is a real one: it parses.
+        assert.equal(RescueThanksJournalSchema.safeParse(journalOf(oldSend, oldReceive)).success, true);
+
+        // Inside the window (and exactly at its edge) nothing is listed.
+        for (const daysAgo of [0, 1, RESCUE_THANKS_KEEP_DAYS - 1, RESCUE_THANKS_KEEP_DAYS]) {
+            assert.deepEqual(
+                settledThanksPastKeep(
+                    journalOf(sendAt('debited', at(daysAgo)), receiveAt('collected', at(daysAgo))),
+                    now,
+                ),
+                [],
+                `${daysAgo} days`,
+            );
+        }
+        // A shorter window lists what the default keeps.
+        assert.deepEqual(
+            settledThanksPastKeep(journalOf(sendAt('debited', at(2))), now, 1),
+            [key(sendAt('debited', at(2)))],
+        );
+
+        // Each unfinished phase is never listed, however old.
+        for (const daysAgo of [past, 365, 10_000]) {
+            const unfinished = [
+                ...(['intent', 'accepted', 'debiting'] as const).map(phase =>
+                    sendAt(phase, at(daysAgo)),
+                ),
+                ...(['queued', 'delivering', 'applied'] as const).map(phase =>
+                    receiveAt(phase, at(daysAgo)),
+                ),
+            ];
+            // Every send here shares one journal key (every receive another), so check each alone.
+            for (const entry of unfinished)
+                assert.deepEqual(settledThanksPastKeep(journalOf(entry), now), [], entry.phase);
+        }
+
+        // An unreadable `updatedAt` and a non-finite `now` list nothing.
+        const unreadable = { ...oldSend, updatedAt: 'not a date' } as RescueThanksJournalEntry;
+        assert.deepEqual(settledThanksPastKeep(journalOf(unreadable), now), []);
+        for (const bad of [NaN, Infinity, -Infinity])
+            assert.deepEqual(settledThanksPastKeep(journalOf(oldSend, oldReceive), bad), [], String(bad));
     });
 
     await it('fails closed on corrupt or newer journals, mismatched keys and exact-stack receipts', () => {

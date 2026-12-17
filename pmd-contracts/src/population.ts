@@ -33,6 +33,13 @@ export const PopulationResponseSchema = z.object({
     totalPlayers: z.number().int().nonnegative(),
     /** `totalPlayers` plus installs that saved and never signed in. */
     totalTrainers: z.number().int().nonnegative(),
+    /**
+     * Distinct heartbeat sids counted since the current game day began (02:00
+     * America/New_York, `gameDayKey`). A sid is one tab, so a player in two
+     * tabs counts twice. Never below `online`. Null when the server cannot
+     * read Valkey; absent from a server older than this field.
+     */
+    playedToday: z.number().int().nonnegative().nullable().optional(),
     /** When this body was assembled; it is served unchanged for 15 s. */
     at: z.iso.datetime(),
 });
