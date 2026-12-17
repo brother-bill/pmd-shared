@@ -282,7 +282,7 @@ function missionDoc(i: number, dungeonIds: readonly string[]) {
             via: 'arrival',
             money: 9_999_999,
             rp: 9_999,
-            items: Array.from({ length: MISSION_CLAIM_ITEMS_MAX }, () => 'choice_specs_of_the_wise'),
+            rewardItemIds: Array.from({ length: MISSION_CLAIM_ITEMS_MAX }, () => 'choice_specs_of_the_wise'),
             egg: 'holding',
             vaultPoke: 9_999_999,
         },

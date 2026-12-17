@@ -31,7 +31,7 @@ const claim: PmdMissionClaim = {
     via: 'arrival',
     money: 300,
     rp: 20,
-    items: ['oran_berry', 'reviver_seed', 'gold_ribbon'],
+    rewardItemIds: ['oran_berry', 'reviver_seed', 'gold_ribbon'],
     egg: 'storage',
     vaultPoke: 150,
 };
@@ -58,7 +58,7 @@ void describe('mission claim record (doc 82 §9)', () => {
     void it('parses a doc with a full claim, and one with only the required fields', () => {
         assert.deepEqual(PmdMissionDocSchema.parse({ ...doc, claim }).claim, claim);
         // "Points only" and "rank points withheld" are zeros, not fields.
-        const bare = { at: stamp, via: 'board', money: 0, rp: 0, items: [] };
+        const bare = { at: stamp, via: 'board', money: 0, rp: 0, rewardItemIds: [] };
         assert.deepEqual(PmdMissionDocSchema.parse({ ...doc, claim: bare }).claim, bare);
     });
 
@@ -69,9 +69,17 @@ void describe('mission claim record (doc 82 §9)', () => {
 
     void it('refuses more items than one turn-in pays', () => {
         assert.equal(MISSION_CLAIM_ITEMS_MAX, 3);
-        const items = Array.from({ length: MISSION_CLAIM_ITEMS_MAX + 1 }, (_, i) => `item_${i}`);
-        assert.equal(parsesWith({ items }), false);
-        assert.equal(parsesWith({ items: items.slice(0, MISSION_CLAIM_ITEMS_MAX) }), true);
+        const rewardItemIds = Array.from({ length: MISSION_CLAIM_ITEMS_MAX + 1 }, (_, i) => `item_${i}`);
+        assert.equal(parsesWith({ rewardItemIds }), false);
+        assert.equal(parsesWith({ rewardItemIds: rewardItemIds.slice(0, MISSION_CLAIM_ITEMS_MAX) }), true);
+    });
+
+    void it('accepts no `items`: the Trade Post speaks that word, the save does not', () => {
+        // The field was `items` before it shipped (#95); nothing stored carries it.
+        const { rewardItemIds, ...rest } = claim;
+        assert.equal(PmdMissionClaimSchema.safeParse({ ...rest, items: rewardItemIds }).success, false);
+        const parsed = PmdMissionClaimSchema.parse({ ...claim, items: rewardItemIds });
+        assert.equal('items' in parsed, false);
     });
 
     void it('refuses a negative or fractional amount', () => {
@@ -84,7 +92,7 @@ void describe('mission claim record (doc 82 §9)', () => {
     void it('refuses an unknown way in or Egg outcome, and a missing required field', () => {
         assert.equal(parsesWith({ via: 'mail' }), false);
         assert.equal(parsesWith({ egg: 'duplicate' }), false);
-        for (const key of ['at', 'via', 'money', 'rp', 'items'] as const) {
+        for (const key of ['at', 'via', 'money', 'rp', 'rewardItemIds'] as const) {
             const { [key]: _dropped, ...rest } = claim;
             assert.equal(PmdMissionClaimSchema.safeParse(rest).success, false, key);
         }
