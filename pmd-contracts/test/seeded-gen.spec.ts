@@ -235,11 +235,11 @@ void describe('the generator pin (doc 87 §4.3)', () => {
         assert.equal(seededGeneratorVersionFor('2026-12-15'), 17);
     });
 
-    void it('plays generator 18 (Monster Houses built) from 2026-12-17', () => {
-        assert.deepEqual(SEEDED_GENERATOR_PINS[3], { fromDay: '2026-12-17', version: 18 });
-        assert.equal(seededGeneratorVersionFor('2026-12-16'), 17);
-        assert.equal(seededGeneratorVersionFor('2026-12-17'), 18);
-        assert.equal(seededGeneratorVersionFor('2027-03-14'), 18);
+    void it('plays generator 19 (Monster Houses and the lookalikes; 18 never played) from 2026-12-18', () => {
+        assert.deepEqual(SEEDED_GENERATOR_PINS[3], { fromDay: '2026-12-18', version: 19 });
+        assert.equal(seededGeneratorVersionFor('2026-12-17'), 17);
+        assert.equal(seededGeneratorVersionFor('2026-12-18'), 19);
+        assert.equal(seededGeneratorVersionFor('2027-03-14'), 19);
     });
 
     void it('is carried by every run, the weekly pinned to its Monday', () => {

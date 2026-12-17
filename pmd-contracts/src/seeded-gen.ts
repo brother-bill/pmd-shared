@@ -113,10 +113,14 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // layout seed, the server's layout salt sits between them. It lands on
     // 2026-12-14 and plays from the game day after, as the deploy rule asks.
     { fromDay: '2026-12-15', version: 17 },
-    // Generator 18 (pmd-online): Monster Houses are built at last (the floor
-    // profile's fixed_room_id 1 → 0). It lands and deploys on game day
-    // 2026-12-16 and plays from the game day after.
-    { fromDay: '2026-12-17', version: 18 },
+    // Generator 19 (pmd-online #6643, #6644): Monster Houses are built at
+    // last (the floor profile's fixed_room_id 1 → 0, first written as
+    // generator 18) and the lookalikes lie on their Explorers of Sky dungeons'
+    // floors, with the Y-Ray Specs on dungeon Kecleon stalls from DL 70. Both
+    // ship in one deploy on game day 2026-12-17, so 18 never played and has no
+    // row (removed 2026-12-17 before any deploy carried it); 19 plays from the
+    // game day after.
+    { fromDay: '2026-12-18', version: 19 },
 ];
 
 /**
