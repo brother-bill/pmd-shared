@@ -6,6 +6,8 @@ import {
     DEFAULT_BOARD_DUNGEONS,
     SEEDED_GENERATOR_PINS,
     SEEDED_RUN_FLOORS,
+    SEEDED_RUN_FLOORS_BY_MODE,
+    SEEDED_RUN_MAX_FLOORS,
     SEEDED_SEGMENT_COUNT,
     SEEDED_SEGMENT_FLOORS,
     SEEDED_WEEKLY_SCHEDULE,
@@ -20,6 +22,7 @@ import {
     seededPresetForWeekKey,
     seededRunFor,
     seededSegmentAt,
+    seededSegmentCount,
     seededWeekFor,
 } from '../src';
 import type { SeededRun, SeededWeek } from '../src';
@@ -115,12 +118,13 @@ void describe('seededRunFor', () => {
         }
     });
 
-    void it('is a daily run: 99 floors, contents rerolled, a uint32 seed', () => {
+    void it('is a daily run: 50 floors, contents rerolled, a uint32 seed', () => {
         const run = seededRunFor('2026-12-12');
         assert.ok(run);
         assert.equal(run.mode, 'daily');
         assert.equal(run.key, '2026-12-12');
-        assert.equal(run.floors, SEEDED_RUN_FLOORS);
+        assert.equal(run.floors, 50);
+        assert.equal(run.floors, SEEDED_RUN_FLOORS_BY_MODE.daily);
         assert.equal(run.contents, 'rerolled');
         assert.equal(run.seed >>> 0, run.seed);
     });
@@ -140,25 +144,51 @@ void describe('seededRunFor', () => {
     });
 });
 
+void describe('the run length by mode (owner, 2026-12-17)', () => {
+    void it('is 50 floors for the daily and 99 for the weekly, on every day', () => {
+        assert.deepEqual(SEEDED_RUN_FLOORS_BY_MODE, { daily: 50, weekly: 99 });
+        assert.equal(SEEDED_RUN_MAX_FLOORS, Math.max(...Object.values(SEEDED_RUN_FLOORS_BY_MODE)));
+        // No date switch: production had played no seeded run when the daily was cut.
+        for (const day of ['2026-12-12', '2026-12-16', '2026-12-17', '2027-03-14']) assert.equal(seededRunFor(day)?.floors, 50, day);
+        for (const week of ['2026-W50', '2026-W51', '2026-W53']) assert.equal(seededWeekFor(week)?.floors, 99, week);
+    });
+
+    void it('cuts a run into one segment per 5 floors, the last maybe short', () => {
+        assert.equal(seededSegmentCount(50), 10);
+        assert.equal(seededSegmentCount(99), 20);
+        assert.equal(seededSegmentCount(5), 1);
+        assert.equal(seededSegmentCount(6), 2);
+    });
+
+    void it('keeps the deprecated 99-floor aliases until the cleanup ticket', () => {
+        assert.equal(SEEDED_RUN_FLOORS, 99);
+        assert.equal(SEEDED_SEGMENT_COUNT, 20);
+    });
+});
+
 void describe('the segments (the Pit shape, order drawn)', () => {
-    const runs: SeededRun[] = [];
+    const dailies: SeededRun[] = [];
     for (let i = 0; i < 120; i++) {
         const day = new Date(Date.UTC(2026, 11, 12 + i)).toISOString().slice(0, 10);
         const run = seededRunFor(day);
         assert.ok(run);
-        runs.push(run);
+        dailies.push(run);
     }
-    for (const week of GOLDEN_WEEKS) {
+    const weeklies: SeededRun[] = [];
+    for (let week = '2026-W50'; week <= '2027-W10'; ) {
         const run = seededWeekFor(week);
         assert.ok(run);
-        runs.push(run);
+        weeklies.push(run);
+        const next = addRaidWeeks(week, 1);
+        assert.ok(next);
+        week = next;
     }
+    const runs = [...dailies, ...weeklies];
 
-    void it('cover floors 1 to 99 in 5-floor stretches, the last one short', () => {
+    void it('cover floors 1 to the run\'s last in 5-floor stretches, the last one short', () => {
         assert.equal(SEEDED_SEGMENT_FLOORS, 5);
-        assert.equal(SEEDED_SEGMENT_COUNT, 20);
         for (const run of runs) {
-            assert.equal(run.segments.length, SEEDED_SEGMENT_COUNT);
+            assert.equal(run.segments.length, seededSegmentCount(run.floors), run.key);
             let next = 1;
             for (const segment of run.segments) {
                 assert.equal(segment.fromFloor, next, run.key);
@@ -166,28 +196,51 @@ void describe('the segments (the Pit shape, order drawn)', () => {
                 assert.ok(segment.toFloor - segment.fromFloor < SEEDED_SEGMENT_FLOORS);
                 next = segment.toFloor + 1;
             }
-            assert.equal(next - 1, SEEDED_RUN_FLOORS, run.key);
+            assert.equal(next - 1, run.floors, run.key);
+        }
+    });
+
+    void it('give the daily 10 segments, the last floors 46 to 50', () => {
+        for (const run of dailies) {
+            assert.equal(run.floors, 50, run.key);
+            assert.equal(run.segments.length, 10, run.key);
+            assert.deepEqual(run.segments.at(-1), { ...run.segments.at(-1)!, fromFloor: 46, toFloor: 50 });
+        }
+    });
+
+    void it('give the weekly 20 segments, the last floors 96 to 99', () => {
+        for (const run of weeklies) {
+            assert.equal(run.floors, 99, run.key);
+            assert.equal(run.segments.length, 20, run.key);
             assert.deepEqual(run.segments.at(-1), { ...run.segments.at(-1)!, fromFloor: 96, toFloor: 99 });
         }
     });
 
-    void it('climb the registry: every segment from its own band, so none repeats', () => {
+    void it('climb the registry: every segment from its own band of the run\'s count, so none repeats', () => {
         const n = DEFAULT_BOARD_DUNGEONS.length;
         for (const run of runs) {
+            const count = run.segments.length;
             run.segments.forEach((segment, k) => {
                 const index = indexOf.get(segment.dungeonId);
                 assert.ok(index !== undefined, `${run.key}: ${segment.dungeonId} is a registry dungeon`);
                 // DEFAULT_BOARD_DUNGEONS is in index order from 1, so position = index - 1.
-                assert.ok(index - 1 >= Math.floor((k * n) / SEEDED_SEGMENT_COUNT), `${run.key} segment ${k}`);
-                assert.ok(index - 1 < Math.floor(((k + 1) * n) / SEEDED_SEGMENT_COUNT), `${run.key} segment ${k}`);
+                assert.ok(index - 1 >= Math.floor((k * n) / count), `${run.key} segment ${k}`);
+                assert.ok(index - 1 < Math.floor(((k + 1) * n) / count), `${run.key} segment ${k}`);
             });
-            assert.equal(new Set(order(run)).size, SEEDED_SEGMENT_COUNT, run.key);
+            assert.equal(new Set(order(run)).size, count, run.key);
+        }
+    });
+
+    void it('end the daily in the registry\'s last band, as the weekly does', () => {
+        const lastBand = new Set(DEFAULT_BOARD_DUNGEONS.slice(Math.floor((9 * DEFAULT_BOARD_DUNGEONS.length) / 10)).map(dungeon => dungeon.id));
+        for (const run of dailies) {
+            const atFifty = seededSegmentAt(run, 50);
+            assert.ok(atFifty !== null && lastBand.has(atFifty), `${run.key}: floor 50 is ${atFifty}`);
         }
     });
 
     void it('reach every dungeon of a band over a season, not one favorite', () => {
-        const seen = new Set(runs.flatMap(order));
-        assert.equal(seen.size, DEFAULT_BOARD_DUNGEONS.length);
+        assert.equal(new Set(dailies.flatMap(order)).size, DEFAULT_BOARD_DUNGEONS.length);
     });
 
     void it('name the dungeon of any floor (seededSegmentAt)', () => {
@@ -196,8 +249,12 @@ void describe('the segments (the Pit shape, order drawn)', () => {
         assert.equal(seededSegmentAt(run, 1), run.segments[0].dungeonId);
         assert.equal(seededSegmentAt(run, 5), run.segments[0].dungeonId);
         assert.equal(seededSegmentAt(run, 6), run.segments[1].dungeonId);
-        assert.equal(seededSegmentAt(run, 99), run.segments[19].dungeonId);
-        for (const floor of [0, -1, 100, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(seededSegmentAt(run, floor), null, String(floor));
+        assert.equal(seededSegmentAt(run, 50), run.segments[9].dungeonId);
+        for (const floor of [0, -1, 51, 99, 100, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(seededSegmentAt(run, floor), null, String(floor));
+        const week = seededWeekFor('2026-W50');
+        assert.ok(week);
+        assert.equal(seededSegmentAt(week, 99), week.segments[19].dungeonId);
+        assert.equal(seededSegmentAt(week, 100), null);
     });
 });
 
@@ -235,9 +292,13 @@ void describe('the generator pin (doc 87 §4.3)', () => {
         assert.equal(seededGeneratorVersionFor('2026-12-15'), 17);
     });
 
-    void it('plays generator 19 (Monster Houses and the lookalikes; 18 never played) from 2026-12-18', () => {
-        assert.deepEqual(SEEDED_GENERATOR_PINS[3], { fromDay: '2026-12-18', version: 19 });
-        assert.equal(seededGeneratorVersionFor('2026-12-17'), 17);
+    void it('plays generator 19 (Monster Houses and the lookalikes; 18 never played) from 2026-12-17', () => {
+        // Owner, 2026-12-17: the day its deploy lands, since no seeded run had been played.
+        assert.deepEqual(SEEDED_GENERATOR_PINS[3], { fromDay: '2026-12-17', version: 19 });
+        assert.equal(seededGeneratorVersionFor('2026-12-16'), 17);
+        assert.equal(seededGeneratorVersionFor('2026-12-17'), 19);
+        assert.equal(seededRunFor('2026-12-16')?.generatorVersion, 17);
+        assert.equal(seededRunFor('2026-12-17')?.generatorVersion, 19);
         assert.equal(seededGeneratorVersionFor('2026-12-18'), 19);
         assert.equal(seededGeneratorVersionFor('2027-03-14'), 19);
     });
@@ -287,12 +348,13 @@ void describe('seededWeekFor and the weekly schedule (doc 87 Q5)', () => {
         }
     });
 
-    void it('is a weekly run: contents pinned, the preset attached', () => {
+    void it('is a weekly run: 99 floors, contents pinned, the preset attached', () => {
         const week = seededWeekFor('2026-W50');
         assert.ok(week);
         assert.equal(week.mode, 'weekly');
         assert.equal(week.contents, 'pinned');
-        assert.equal(week.floors, SEEDED_RUN_FLOORS);
+        assert.equal(week.floors, 99);
+        assert.equal(week.floors, SEEDED_RUN_FLOORS_BY_MODE.weekly);
         assert.equal(week.preset, seededPresetForWeekKey('2026-W50'));
     });
 

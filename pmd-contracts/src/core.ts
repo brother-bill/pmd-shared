@@ -480,6 +480,8 @@ export type { RaidWeek, RaidResponse, RaidOverrideWeek } from './raid-gen';
 export {
     SEEDED_GENERATOR_PINS,
     SEEDED_RUN_FLOORS,
+    SEEDED_RUN_FLOORS_BY_MODE,
+    SEEDED_RUN_MAX_FLOORS,
     SEEDED_SEGMENT_COUNT,
     SEEDED_SEGMENT_FLOORS,
     SEEDED_WEEKLY_SCHEDULE,
@@ -487,6 +489,7 @@ export {
     seededPresetForWeekKey,
     seededRunFor,
     seededSegmentAt,
+    seededSegmentCount,
     seededWeekFor,
 } from './seeded-gen';
 export type {

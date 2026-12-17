@@ -23,7 +23,10 @@ export default tseslint.config(
             '@typescript-eslint/no-deprecated': [
                 'error',
                 {
-                    allow: [{ from: 'file', name: ['raidWeekKey', 'raidForWeek'], path: 'src/raid-gen.ts' }],
+                    allow: [
+                        { from: 'file', name: ['raidWeekKey', 'raidForWeek'], path: 'src/raid-gen.ts' },
+                        { from: 'file', name: ['SEEDED_RUN_FLOORS', 'SEEDED_SEGMENT_COUNT'], path: 'src/seeded-gen.ts' },
+                    ],
                 },
             ],
         },

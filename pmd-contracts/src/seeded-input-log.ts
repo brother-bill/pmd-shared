@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SEEDED_RUN_FLOORS } from './seeded-gen';
+import { SEEDED_RUN_MAX_FLOORS } from './seeded-gen';
 
 /**
  * Seeded runs, phase 3 (pmd-online doc 87 §5.3, ticket SR-6): the input log a
@@ -43,9 +43,11 @@ import { SEEDED_RUN_FLOORS } from './seeded-gen';
 export const SEEDED_INPUT_LOG_VERSION = 1 as const;
 
 /**
- * The bounds, sized for a 99-floor run and for the end's body.
+ * The bounds, sized for the longest mode's run (`SEEDED_RUN_MAX_FLOORS`, the
+ * 99-floor weekly) and for the end's body. The end carries no mode, so one
+ * set of bounds serves both, and a 50-floor daily sits well inside them.
  *
- * - `maxStreamChars`: 80,000 is 808 a floor over `SEEDED_RUN_FLOORS`, room for
+ * - `maxStreamChars`: 80,000 is 808 a floor over `SEEDED_RUN_MAX_FLOORS`, room for
  *   400 commands a floor with no two alike in a row. A seeded floor's wind
  *   blows at 500 turns (pmd-online `BALANCE.pitFloorTurnLimit`), and repeats
  *   fold, so an honest run stays well inside it.
@@ -319,7 +321,7 @@ export class SeededInputLogWriter {
     private tokenOf(entry: SeededLogEntry, added: string[]): string | null {
         switch (entry.kind) {
             case 'floor':
-                return Number.isInteger(entry.floor) && entry.floor >= 1 && entry.floor <= SEEDED_RUN_FLOORS ? `#${entry.floor}` : null;
+                return Number.isInteger(entry.floor) && entry.floor >= 1 && entry.floor <= SEEDED_RUN_MAX_FLOORS ? `#${entry.floor}` : null;
             case 'resumed':
                 return 'r';
             case 'gap':
@@ -434,7 +436,7 @@ function readToken(token: string, names: readonly string[]): { entry: SeededLogE
     if (op === '#') {
         const match = FLOOR_TOKEN.exec(token);
         const floor = match ? Number(match[1]) : 0;
-        return floor >= 1 && floor <= SEEDED_RUN_FLOORS ? { entry: { kind: 'floor', floor }, repeat: 1 } : 'not a floor';
+        return floor >= 1 && floor <= SEEDED_RUN_MAX_FLOORS ? { entry: { kind: 'floor', floor }, repeat: 1 } : 'not a floor';
     }
     if (token === 'r') return { entry: { kind: 'resumed' }, repeat: 1 };
     if (token === '~') return { entry: { kind: 'gap' }, repeat: 1 };

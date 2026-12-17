@@ -4,106 +4,56 @@
             "mode": "daily",
             "key": "2026-12-12",
             "seed": 2397962979,
-            "floors": 99,
+            "floors": 50,
             "segments": [
                 {
                     "fromFloor": 1,
                     "toFloor": 5,
-                    "dungeonId": "frosty-forest"
+                    "dungeonId": "mt-thunder"
                 },
                 {
                     "fromFloor": 6,
                     "toFloor": 10,
-                    "dungeonId": "northwind-field"
+                    "dungeonId": "stormy-sea"
                 },
                 {
                     "fromFloor": 11,
                     "toFloor": 15,
-                    "dungeonId": "aegis-cave-rock"
+                    "dungeonId": "temporal-tower"
                 },
                 {
                     "fromFloor": 16,
                     "toFloor": 20,
-                    "dungeonId": "magma-cavern"
+                    "dungeonId": "great-canyon"
                 },
                 {
                     "fromFloor": 21,
                     "toFloor": 25,
-                    "dungeonId": "foggy-forest"
+                    "dungeonId": "vast-ice-mountain"
                 },
                 {
                     "fromFloor": 26,
                     "toFloor": 30,
-                    "dungeonId": "magma-cavern-pit"
+                    "dungeonId": "electric-maze"
                 },
                 {
                     "fromFloor": 31,
                     "toFloor": 35,
-                    "dungeonId": "waterfall-pond"
+                    "dungeonId": "southern-jungle"
                 },
                 {
                     "fromFloor": 36,
                     "toFloor": 40,
-                    "dungeonId": "final-maze"
+                    "dungeonId": "chasm-cave-depths"
                 },
                 {
                     "fromFloor": 41,
                     "toFloor": 45,
-                    "dungeonId": "wyvern-hill"
+                    "dungeonId": "mystery-jungle-depths"
                 },
                 {
                     "fromFloor": 46,
                     "toFloor": 50,
-                    "dungeonId": "dark-wasteland"
-                },
-                {
-                    "fromFloor": 51,
-                    "toFloor": 55,
-                    "dungeonId": "steam-cave"
-                },
-                {
-                    "fromFloor": 56,
-                    "toFloor": 60,
-                    "dungeonId": "grass-maze"
-                },
-                {
-                    "fromFloor": 61,
-                    "toFloor": 65,
-                    "dungeonId": "thunderwave-cave"
-                },
-                {
-                    "fromFloor": 66,
-                    "toFloor": 70,
-                    "dungeonId": "murky-cave"
-                },
-                {
-                    "fromFloor": 71,
-                    "toFloor": 75,
-                    "dungeonId": "chasm-cave-depths"
-                },
-                {
-                    "fromFloor": 76,
-                    "toFloor": 80,
-                    "dungeonId": "mt-steel"
-                },
-                {
-                    "fromFloor": 81,
-                    "toFloor": 85,
-                    "dungeonId": "mt-travail"
-                },
-                {
-                    "fromFloor": 86,
-                    "toFloor": 90,
-                    "dungeonId": "snow-path"
-                },
-                {
-                    "fromFloor": 91,
-                    "toFloor": 95,
-                    "dungeonId": "desert-region"
-                },
-                {
-                    "fromFloor": 96,
-                    "toFloor": 99,
                     "dungeonId": "uproar-forest"
                 }
             ],
@@ -114,106 +64,56 @@
             "mode": "daily",
             "key": "2027-01-01",
             "seed": 1087824844,
-            "floors": 99,
+            "floors": 50,
             "segments": [
                 {
                     "fromFloor": 1,
                     "toFloor": 5,
-                    "dungeonId": "tiny-woods"
+                    "dungeonId": "frosty-forest"
                 },
                 {
                     "fromFloor": 6,
                     "toFloor": 10,
-                    "dungeonId": "northwind-field"
+                    "dungeonId": "stormy-sea"
                 },
                 {
                     "fromFloor": 11,
                     "toFloor": 15,
-                    "dungeonId": "aegis-cave-steel"
+                    "dungeonId": "the-nightmare"
                 },
                 {
                     "fromFloor": 16,
                     "toFloor": 20,
-                    "dungeonId": "northern-range"
+                    "dungeonId": "sky-peak-summit"
                 },
                 {
                     "fromFloor": 21,
                     "toFloor": 25,
-                    "dungeonId": "foggy-forest"
+                    "dungeonId": "vast-ice-mountain"
                 },
                 {
                     "fromFloor": 26,
                     "toFloor": 30,
-                    "dungeonId": "the-nightmare"
+                    "dungeonId": "solar-cave"
                 },
                 {
                     "fromFloor": 31,
                     "toFloor": 35,
-                    "dungeonId": "hidden-land"
+                    "dungeonId": "buried-relic-vault"
                 },
                 {
                     "fromFloor": 36,
                     "toFloor": 40,
-                    "dungeonId": "great-canyon"
+                    "dungeonId": "mt-steel"
                 },
                 {
                     "fromFloor": 41,
                     "toFloor": 45,
-                    "dungeonId": "northern-desert"
+                    "dungeonId": "dusk-forest"
                 },
                 {
                     "fromFloor": 46,
                     "toFloor": 50,
-                    "dungeonId": "treeshroud-forest"
-                },
-                {
-                    "fromFloor": 51,
-                    "toFloor": 55,
-                    "dungeonId": "joyous-tower"
-                },
-                {
-                    "fromFloor": 56,
-                    "toFloor": 60,
-                    "dungeonId": "sky-peak-7th-pass"
-                },
-                {
-                    "fromFloor": 61,
-                    "toFloor": 65,
-                    "dungeonId": "southern-jungle"
-                },
-                {
-                    "fromFloor": 66,
-                    "toFloor": 70,
-                    "dungeonId": "treeshroud-thicket"
-                },
-                {
-                    "fromFloor": 71,
-                    "toFloor": 75,
-                    "dungeonId": "chasm-cave-depths"
-                },
-                {
-                    "fromFloor": 76,
-                    "toFloor": 80,
-                    "dungeonId": "barren-valley"
-                },
-                {
-                    "fromFloor": 81,
-                    "toFloor": 85,
-                    "dungeonId": "mystery-jungle-depths"
-                },
-                {
-                    "fromFloor": 86,
-                    "toFloor": 90,
-                    "dungeonId": "deep-dusk-forest"
-                },
-                {
-                    "fromFloor": 91,
-                    "toFloor": 95,
-                    "dungeonId": "deep-limestone-cavern"
-                },
-                {
-                    "fromFloor": 96,
-                    "toFloor": 99,
                     "dungeonId": "rock-path"
                 }
             ],
@@ -224,107 +124,57 @@
             "mode": "daily",
             "key": "2027-03-14",
             "seed": 2191796172,
-            "floors": 99,
+            "floors": 50,
             "segments": [
                 {
                     "fromFloor": 1,
                     "toFloor": 5,
-                    "dungeonId": "western-cave"
+                    "dungeonId": "northwind-field"
                 },
                 {
                     "fromFloor": 6,
                     "toFloor": 10,
-                    "dungeonId": "northwind-field"
+                    "dungeonId": "stormy-sea"
                 },
                 {
                     "fromFloor": 11,
                     "toFloor": 15,
-                    "dungeonId": "aegis-cave-ice"
+                    "dungeonId": "magma-cavern-pit"
                 },
                 {
                     "fromFloor": 16,
                     "toFloor": 20,
-                    "dungeonId": "stormy-sea"
+                    "dungeonId": "final-maze"
                 },
                 {
                     "fromFloor": 21,
                     "toFloor": 25,
-                    "dungeonId": "foggy-forest"
+                    "dungeonId": "northern-desert"
                 },
                 {
                     "fromFloor": 26,
                     "toFloor": 30,
-                    "dungeonId": "magma-cavern-pit"
+                    "dungeonId": "steam-cave"
                 },
                 {
                     "fromFloor": 31,
                     "toFloor": 35,
-                    "dungeonId": "hidden-land"
+                    "dungeonId": "buried-relic-vault"
                 },
                 {
                     "fromFloor": 36,
                     "toFloor": 40,
-                    "dungeonId": "mt-steel-depths"
+                    "dungeonId": "chasm-cave-depths"
                 },
                 {
                     "fromFloor": 41,
                     "toFloor": 45,
-                    "dungeonId": "wyvern-hill"
+                    "dungeonId": "mystery-jungle-depths"
                 },
                 {
                     "fromFloor": 46,
                     "toFloor": 50,
-                    "dungeonId": "mystifying-forest"
-                },
-                {
-                    "fromFloor": 51,
-                    "toFloor": 55,
-                    "dungeonId": "steam-cave"
-                },
-                {
-                    "fromFloor": 56,
-                    "toFloor": 60,
-                    "dungeonId": "spacial-cliffs"
-                },
-                {
-                    "fromFloor": 61,
-                    "toFloor": 65,
-                    "dungeonId": "mystery-jungle"
-                },
-                {
-                    "fromFloor": 66,
-                    "toFloor": 70,
-                    "dungeonId": "hidden-highland"
-                },
-                {
-                    "fromFloor": 71,
-                    "toFloor": 75,
-                    "dungeonId": "chasm-cave"
-                },
-                {
-                    "fromFloor": 76,
-                    "toFloor": 80,
-                    "dungeonId": "howling-forest"
-                },
-                {
-                    "fromFloor": 81,
-                    "toFloor": 85,
-                    "dungeonId": "mt-travail"
-                },
-                {
-                    "fromFloor": 86,
-                    "toFloor": 90,
-                    "dungeonId": "snow-path"
-                },
-                {
-                    "fromFloor": 91,
-                    "toFloor": 95,
-                    "dungeonId": "ice-maze"
-                },
-                {
-                    "fromFloor": 96,
-                    "toFloor": 99,
-                    "dungeonId": "rock-path"
+                    "dungeonId": "golden-chamber"
                 }
             ],
             "generatorVersion": 19,
