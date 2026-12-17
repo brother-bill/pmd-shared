@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { FRIEND_LIMITS } from './friends';
 import { LAYOUT_SEED_MAX, LAYOUT_SEED_MAX_GENERATOR, LAYOUT_SEED_MIN_GENERATOR } from './layout-seed';
-import { SEEDED_RUN_FLOORS } from './seeded-gen';
+import { SEEDED_RUN_MAX_FLOORS } from './seeded-gen';
 import { SeededInputLogSchema } from './seeded-input-log';
 
 /**
@@ -40,7 +40,10 @@ import { SeededInputLogSchema } from './seeded-input-log';
 export const SEEDED_ATTEMPT_MODES = ['daily', 'weekly'] as const;
 export type SeededAttemptMode = (typeof SEEDED_ATTEMPT_MODES)[number];
 
-/** How an attempt ended: the 99th floor's stairs, a collapse, or given up (Rest, an Escape Orb). */
+/**
+ * How an attempt ended: the run's last floor's stairs (floor 50 of a daily,
+ * floor 99 of a weekly), a collapse, or given up (Rest, an Escape Orb).
+ */
 export const SEEDED_ATTEMPT_OUTCOMES = ['cleared', 'fainted', 'gave-up'] as const;
 export type SeededAttemptOutcome = (typeof SEEDED_ATTEMPT_OUTCOMES)[number];
 
@@ -56,15 +59,23 @@ export type SeededAttemptOutcome = (typeof SEEDED_ATTEMPT_OUTCOMES)[number];
  * client's save only, so no such data existed when SR-4 was built; it starts
  * at the acquisition run's 15 s a floor, a bound the owner already runs for
  * honest players, until phase 1's records say where it should sit (a
- * 99-floor clear in under 24.5 minutes is refused).
+ * 50-floor daily cleared in under 12.25 minutes is refused, and a 99-floor
+ * weekly in under 24.5).
+ *
+ * `maxTurns` is the wire's limit, sized for the longest run
+ * (`SEEDED_RUN_MAX_FLOORS`), because the end's schema cannot know the
+ * attempt's mode. `maxTurnsByMode` is each mode's own: api-time holds an end
+ * to the attempt's mode.
  */
 export const SEEDED_ATTEMPT_CONFIG = {
     /** Daily attempts an account may open per game day (doc 87 §7 Q4). */
     dailyAttemptsPerDay: 1,
     /** Floor N reaches the server no sooner than `(N − 1) × paceMsPerFloor` after `startedAt`. */
     paceMsPerFloor: 15_000,
-    /** The most turns an end may report: 99 floors at the 1,000-turn floor limit, rounded up. */
+    /** The most turns any end may report: 99 floors at the 1,000-turn floor limit, rounded up. */
     maxTurns: 100_000,
+    /** The most turns an end of each mode may report: its run's floors at the 1,000-turn floor limit, rounded up. */
+    maxTurnsByMode: { daily: 50_000, weekly: 100_000 },
 } as const;
 
 /**
@@ -112,7 +123,12 @@ const ServerTimeSchema = z.iso.datetime();
 const ModeSchema = z.enum(SEEDED_ATTEMPT_MODES);
 const GeneratorSchema = z.int().min(LAYOUT_SEED_MIN_GENERATOR).max(LAYOUT_SEED_MAX_GENERATOR);
 const SeedSchema = z.int().min(0).max(LAYOUT_SEED_MAX);
-const FloorSchema = z.int().min(1).max(SEEDED_RUN_FLOORS);
+/**
+ * Floors 1 to the longest run's last. A checkpoint carries no mode, so the
+ * wire stays at 99; api-time refuses a floor past the attempt's own run (50
+ * for the daily) as a 400.
+ */
+const FloorSchema = z.int().min(1).max(SEEDED_RUN_MAX_FLOORS);
 
 /** One attempt of one account; minted at the open, never shared. */
 export const SeededAttemptKeySchema = z.uuid();
@@ -207,7 +223,10 @@ export type SeededCheckpointReceipt = z.infer<typeof SeededCheckpointReceiptSche
 export const EndSeededAttemptRequestSchema = z.object({
     /** The deepest floor reached (the run's last for a clear). */
     floor: FloorSchema,
-    /** Game turns taken. The client's word. */
+    /**
+     * Game turns taken. The client's word. The wire takes up to `maxTurns`;
+     * api-time holds it to the attempt's mode (`maxTurnsByMode`).
+     */
     turns: z.int().min(0).max(SEEDED_ATTEMPT_CONFIG.maxTurns),
     outcome: z.enum(SEEDED_ATTEMPT_OUTCOMES),
     /**

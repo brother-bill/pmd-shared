@@ -7,7 +7,7 @@ import {
     SEEDED_LOG_CHECKOUT_ANSWERS,
     SEEDED_LOG_DIRECTIONS,
     SEEDED_LOG_YES_NO_OPS,
-    SEEDED_RUN_FLOORS,
+    SEEDED_RUN_MAX_FLOORS,
     SeededInputLogSchema,
     SeededInputLogWriter,
     readSeededInputLog,
@@ -59,7 +59,7 @@ const EVERY_ENTRY: readonly SeededLogEntry[] = [
     { kind: 'floor', floor: 2 },
     { kind: 'resumed' },
     { kind: 'gap' },
-    { kind: 'floor', floor: SEEDED_RUN_FLOORS },
+    { kind: 'floor', floor: SEEDED_RUN_MAX_FLOORS },
 ];
 
 void describe('seeded input log: round trip', () => {
@@ -127,7 +127,7 @@ void describe('seeded input log: round trip', () => {
         const writer = new SeededInputLogWriter();
         assert.equal(writer.append({ kind: 'action', type: 'useItem', name: 'x'.repeat(L.maxNameChars + 1) }), false);
         assert.equal(writer.append({ kind: 'action', type: 'useItem', name: 'say "hi"' }), false);
-        assert.equal(writer.append({ kind: 'floor', floor: SEEDED_RUN_FLOORS + 1 }), false);
+        assert.equal(writer.append({ kind: 'floor', floor: SEEDED_RUN_MAX_FLOORS + 1 }), false);
         assert.equal(writer.append({ kind: 'action', type: 'throwItem', name: 'stick', at: { x: -1, y: 0 } }), false);
         assert.equal(writer.truncated, false);
         assert.deepEqual(writer.toLog(), { v: 1, names: [], stream: '', truncated: false });
@@ -172,7 +172,7 @@ void describe('seeded input log: the size bound', () => {
 
     void it('holds a 99-floor run of 400 unfolded commands a floor', () => {
         const writer = new SeededInputLogWriter();
-        for (let floor = 1; floor <= SEEDED_RUN_FLOORS; floor += 1) {
+        for (let floor = 1; floor <= SEEDED_RUN_MAX_FLOORS; floor += 1) {
             assert.equal(writer.append({ kind: 'floor', floor }), true);
             for (let i = 0; i < 400; i += 1) {
                 assert.equal(writer.append({ kind: 'action', type: 'move', direction: i % 2 ? 'up' : 'down' }), true, `floor ${floor} step ${i}`);
@@ -189,7 +189,7 @@ void describe('seeded input log: the size bound', () => {
         const log: SeededInputLog = { v: 1, names, stream, truncated: true };
         const read = readSeededInputLog(log);
         assert.ok(read.ok, read.ok ? '' : read.error);
-        const body = { floor: SEEDED_RUN_FLOORS, turns: 100_000, outcome: 'gave-up', log };
+        const body = { floor: SEEDED_RUN_MAX_FLOORS, turns: 100_000, outcome: 'gave-up', log };
         assert.equal(EndSeededAttemptRequestSchema.safeParse(body).success, true);
         const bytes = Buffer.byteLength(JSON.stringify(body), 'utf8');
         assert.ok(bytes <= L.maxEndBodyBytes, `${bytes} bytes > ${L.maxEndBodyBytes}`);
@@ -206,7 +206,7 @@ void describe('seeded input log: what does not read', () => {
         ['a repeat past the bound', { stream: `w*${L.maxRepeat + 1}` }],
         ['a folded marker', { stream: 'r*2' }],
         ['floor 0', { stream: '#0' }],
-        ['a floor past the run', { stream: `#${SEEDED_RUN_FLOORS + 1}` }],
+        ['a floor past the run', { stream: `#${SEEDED_RUN_MAX_FLOORS + 1}` }],
         ['a stream that starts mid-token', { stream: '3s2' }],
         ['a checkout answer past the list', { stream: 'P3' }],
         ['a name listed twice', { names: ['Ember', 'Ember'] }],

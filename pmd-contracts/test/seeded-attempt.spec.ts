@@ -10,7 +10,8 @@ import {
     SEEDED_ATTEMPT_ERROR_STATUS,
     SEEDED_ATTEMPT_MODES,
     SEEDED_ATTEMPT_OUTCOMES,
-    SEEDED_RUN_FLOORS,
+    SEEDED_RUN_FLOORS_BY_MODE,
+    SEEDED_RUN_MAX_FLOORS,
     SeededAttemptResultSchema,
     SeededAttemptTicketSchema,
     SeededCheckpointRequestSchema,
@@ -25,8 +26,20 @@ void describe('seeded attempts: the rules', () => {
     void it('are one daily a day, at the acquisition run\'s pace', () => {
         assert.equal(SEEDED_ATTEMPT_CONFIG.dailyAttemptsPerDay, 1);
         assert.equal(SEEDED_ATTEMPT_CONFIG.paceMsPerFloor, ACQUISITION_CONFIG.paceMsPerFloor);
-        // 98 floors after the first, at 15 s each: a clear in under 24.5 minutes is refused.
-        assert.equal((SEEDED_RUN_FLOORS - 1) * SEEDED_ATTEMPT_CONFIG.paceMsPerFloor, 24.5 * 60_000);
+        // 49 floors after the first, at 15 s each: a daily cleared in under 12.25 minutes is refused.
+        assert.equal((SEEDED_RUN_FLOORS_BY_MODE.daily - 1) * SEEDED_ATTEMPT_CONFIG.paceMsPerFloor, 12.25 * 60_000);
+        // 98 floors after the first: a weekly cleared in under 24.5 minutes is refused.
+        assert.equal((SEEDED_RUN_FLOORS_BY_MODE.weekly - 1) * SEEDED_ATTEMPT_CONFIG.paceMsPerFloor, 24.5 * 60_000);
+    });
+
+    void it('bound turns per mode at the 1,000-turn floor limit, the wire at the longest run', () => {
+        assert.deepEqual(SEEDED_ATTEMPT_CONFIG.maxTurnsByMode, { daily: 50_000, weekly: 100_000 });
+        for (const mode of SEEDED_ATTEMPT_MODES) {
+            assert.ok(SEEDED_ATTEMPT_CONFIG.maxTurnsByMode[mode] >= SEEDED_RUN_FLOORS_BY_MODE[mode] * 1_000, mode);
+            assert.ok(SEEDED_ATTEMPT_CONFIG.maxTurnsByMode[mode] <= SEEDED_ATTEMPT_CONFIG.maxTurns, mode);
+        }
+        assert.equal(SEEDED_ATTEMPT_CONFIG.maxTurns, 100_000);
+        assert.equal(SEEDED_ATTEMPT_CONFIG.maxTurns, Math.max(...Object.values(SEEDED_ATTEMPT_CONFIG.maxTurnsByMode)));
     });
 
     void it('name the client\'s modes and ends', () => {
@@ -62,7 +75,11 @@ void describe('seeded attempts: the wire', () => {
 
     void it('take a checkpoint on floors 1 to 99 only, and no time', () => {
         assert.deepEqual(SeededCheckpointRequestSchema.parse({ floor: 1, receivedAt: AT }), { floor: 1 });
-        assert.deepEqual(SeededCheckpointRequestSchema.parse({ floor: SEEDED_RUN_FLOORS }), { floor: 99 });
+        // A checkpoint carries no mode, so the wire stays at the weekly's 99;
+        // api-time refuses a floor past the attempt's own run.
+        assert.equal(SEEDED_RUN_MAX_FLOORS, 99);
+        assert.deepEqual(SeededCheckpointRequestSchema.parse({ floor: 99 }), { floor: 99 });
+        assert.deepEqual(SeededCheckpointRequestSchema.parse({ floor: SEEDED_RUN_FLOORS_BY_MODE.daily + 1 }), { floor: 51 });
         for (const floor of [0, 100, 1.5, -1]) {
             assert.equal(SeededCheckpointRequestSchema.safeParse({ floor }).success, false, String(floor));
         }

@@ -122,6 +122,12 @@ export const pmdSeededCheckpoint = defineRoute({
         answers with its first receipt and records nothing. No
         \`Idempotency-Key\`: the floor is the report's identity.
 
+        A floor past the attempt's own run (\`SEEDED_RUN_FLOORS_BY_MODE\`:
+        50 for the daily, 99 for the weekly) is refused as a 400, as a bad
+        body is. The body's schema takes floors 1 to
+        \`SEEDED_RUN_MAX_FLOORS\` (99), because a checkpoint does not carry
+        its mode; the server reads the mode off the attempt.
+
         The checks run in order, the first failure refusing with its keyed
         code as the \`message\` (\`SEEDED_ATTEMPT_ERRORS\`) and recording
         nothing: 404 \`${E.attemptUnknown}\` (no such attempt of the
@@ -136,7 +142,7 @@ export const pmdSeededCheckpoint = defineRoute({
     body: SeededCheckpointRequestSchema,
     responses: {
         201: { description: 'The floor\'s receipt (on a repeat of the deepest floor, its first)', body: SeededCheckpointReceiptSchema },
-        400: { description: 'Not a valid body (`floor` outside the run), or `attemptKey` is not a uuid', body: PmdErrorResponse },
+        400: { description: 'Not a valid body, `floor` past the attempt\'s own run (50 for the daily), or `attemptKey` is not a uuid', body: PmdErrorResponse },
         ...signedIn,
         404: { description: `\`${E.attemptUnknown}\`: no attempt with this \`attemptKey\` belongs to the caller`, body: PmdErrorResponse },
         409: { description: `\`${E.attemptEnded}\`, \`${E.floorRegressed}\` or \`${E.pace}\``, body: PmdErrorResponse },
@@ -159,6 +165,13 @@ export const pmdEndSeededAttempt = defineRoute({
         request's receipt. \`floorAt − startedAt\` is the attempt's time on
         the server's clock; \`turns\` and the depth are the client's word.
 
+        A floor past the attempt's own run (\`SEEDED_RUN_FLOORS_BY_MODE\`:
+        50 for the daily, 99 for the weekly) is refused as a 400, and so are
+        more turns than its mode allows
+        (\`SEEDED_ATTEMPT_CONFIG.maxTurnsByMode\`). The body's schema is
+        sized for the longest run (floor 99, \`maxTurns\`), because an end
+        does not carry its mode; the server reads the mode off the attempt.
+
         \`log\`, when sent, is the attempt's input log (doc 87 §5.3, SR-6):
         every command the client accepted, as a token stream bounded by
         \`SEEDED_INPUT_LOG_LIMITS\` so the whole body fits the global JSON
@@ -178,7 +191,7 @@ export const pmdEndSeededAttempt = defineRoute({
     body: EndSeededAttemptRequestSchema,
     responses: {
         201: { description: 'The recorded result (on a repeat of the same end, the stored one)', body: SeededAttemptResultSchema },
-        400: { description: `Not a valid body, or \`attemptKey\` is not a uuid; \`${E.clearShort}\``, body: PmdErrorResponse },
+        400: { description: `Not a valid body, \`floor\` or \`turns\` past the attempt's own run (50 floors for the daily), or \`attemptKey\` is not a uuid; \`${E.clearShort}\``, body: PmdErrorResponse },
         ...signedIn,
         404: { description: `\`${E.attemptUnknown}\`: no attempt with this \`attemptKey\` belongs to the caller`, body: PmdErrorResponse },
         409: { description: `\`${E.attemptEnded}\`, \`${E.floorRegressed}\` or \`${E.pace}\``, body: PmdErrorResponse },

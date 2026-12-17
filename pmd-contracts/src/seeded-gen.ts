@@ -21,20 +21,55 @@ import { hashString, mulberry32 } from './rng';
  * from `seed`: swapping the seed later moves no segment.
  */
 
-/** Floors in a seeded run: the Pit's shape, cut at 99 (doc 87 §4.1, Q2). */
-export const SEEDED_RUN_FLOORS = 99;
+export type SeededRunMode = 'daily' | 'weekly';
+
+/**
+ * Floors in a seeded run, by mode: the Pit's shape, cut at the mode's length
+ * (doc 87 §4.1, Q2). The Daily Descent is 50 floors, the Weekly Trial 99
+ * (owner, 2026-12-17). Production had played no seeded run when the daily
+ * was cut to 50, so it is 50 on every day, with no date switch.
+ */
+export const SEEDED_RUN_FLOORS_BY_MODE: Readonly<Record<SeededRunMode, number>> = Object.freeze({
+    daily: 50,
+    weekly: 99,
+});
+
+/**
+ * The longest run of any mode. A wire bound that cannot know the run (a
+ * checkpoint names no mode) is sized for this; api-time refuses a floor past
+ * the attempt's own run.
+ */
+export const SEEDED_RUN_MAX_FLOORS = 99;
 
 /**
  * Floors each registry dungeon skins before the next one takes over. The
  * Pit's own `PIT_SEGMENT_FLOORS` (pmd-online `pit-config.ts`) is the same 5.
- * 99 floors make 20 segments, and the last one is 4 floors long.
+ * 50 floors make 10 segments; 99 make 20, and the last one is 4 floors long.
  */
 export const SEEDED_SEGMENT_FLOORS = 5;
 
-/** The 20 segments of a run, the last one short. */
-export const SEEDED_SEGMENT_COUNT = Math.ceil(SEEDED_RUN_FLOORS / SEEDED_SEGMENT_FLOORS);
+/** The segments a run of `floors` floors is cut into: one per `SEEDED_SEGMENT_FLOORS`, the last one maybe short. */
+export function seededSegmentCount(floors: number): number {
+    return Math.ceil(floors / SEEDED_SEGMENT_FLOORS);
+}
 
-export type SeededRunMode = 'daily' | 'weekly';
+/**
+ * Floors in a seeded run before the daily was cut to 50.
+ *
+ * @deprecated A run's length depends on its mode: read `run.floors`,
+ * `SEEDED_RUN_FLOORS_BY_MODE`, or `SEEDED_RUN_MAX_FLOORS` for a wire bound.
+ * Kept while consumers still import it (ticket "cleanup" removes it).
+ */
+export const SEEDED_RUN_FLOORS = SEEDED_RUN_MAX_FLOORS;
+
+/**
+ * The segments of a 99-floor run.
+ *
+ * @deprecated A run's segment count depends on its length: read
+ * `run.segments.length` or `seededSegmentCount(floors)`. Kept while
+ * consumers still import it (ticket "cleanup" removes it).
+ */
+export const SEEDED_SEGMENT_COUNT = seededSegmentCount(SEEDED_RUN_MAX_FLOORS);
 
 /**
  * What a floor's contents (item draws, shiny coats) roll from (doc 87 Q6):
@@ -69,8 +104,9 @@ export interface SeededRun {
      * pmd-online's `startRun` takes it signed (`seed | 0`, as `seedFor` does).
      */
     seed: number;
+    /** The mode's length (`SEEDED_RUN_FLOORS_BY_MODE`): 50 for the daily, 99 for the weekly. */
     floors: number;
-    /** `SEEDED_SEGMENT_COUNT` stretches covering floors 1 to `floors`, in order. */
+    /** `seededSegmentCount(floors)` stretches covering floors 1 to `floors`, in order. */
     segments: readonly SeededSegment[];
     /** The floor generator the run is played on (`seededGeneratorVersionFor`). */
     generatorVersion: number;
@@ -116,11 +152,12 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // Generator 19 (pmd-online #6643, #6644): Monster Houses are built at
     // last (the floor profile's fixed_room_id 1 → 0, first written as
     // generator 18) and the lookalikes lie on their Explorers of Sky dungeons'
-    // floors, with the Y-Ray Specs on dungeon Kecleon stalls from DL 70. Both
-    // ship in one deploy on game day 2026-12-17, so 18 never played and has no
-    // row (removed 2026-12-17 before any deploy carried it); 19 plays from the
-    // game day after.
-    { fromDay: '2026-12-18', version: 19 },
+    // floors, with the Y-Ray Specs on dungeon Kecleon stalls from DL 70. 18
+    // never played and has no row. This row plays from 2026-12-17, the day
+    // its deploy lands, not the day after (owner, 2026-12-17): production had
+    // played no seeded run, and the append-only rule protects played days,
+    // of which none exist. It first read 2026-12-18.
+    { fromDay: '2026-12-17', version: 19 },
 ];
 
 /**
@@ -146,27 +183,31 @@ export function seededGeneratorVersionFor(dayKey: string): number | null {
  *
  * The Pit's shape with the order drawn: the registry, in its main-quest
  * order (`DEFAULT_BOARD_DUNGEONS`, the 104-dungeon mirror), is cut into
- * `SEEDED_SEGMENT_COUNT` bands, and segment k takes one dungeon from band k.
+ * `seededSegmentCount(floors)` bands, one per segment of THIS run, and
+ * segment k takes one dungeon from band k.
  * So the run still climbs from the early dungeons to the late ones as the
  * Pit does, no dungeon comes twice, and which dungeon of each band a day
- * gets is the day's draw. One draw per segment.
+ * gets is the day's draw. One draw per segment. A 50-floor daily cuts the
+ * registry into 10 bands, so its floor 50 is in the last band, as a 99-floor
+ * weekly's floor 99 is in the last of its 20.
  *
  * A registry mirror that grows or reorders moves every day's segments; the
  * golden vectors in `test/seeded-gen.spec.ts` fail on it, and such a change
  * plays from the next game day like a generator bump.
  */
-function drawSegments(label: string): SeededSegment[] {
+function drawSegments(label: string, floors: number): SeededSegment[] {
     const rng = mulberry32(hashString(label));
     const universe = DEFAULT_BOARD_DUNGEONS;
+    const count = seededSegmentCount(floors);
     const segments: SeededSegment[] = [];
-    for (let k = 0; k < SEEDED_SEGMENT_COUNT; k++) {
-        const bandStart = Math.floor((k * universe.length) / SEEDED_SEGMENT_COUNT);
-        const bandEnd = Math.floor(((k + 1) * universe.length) / SEEDED_SEGMENT_COUNT);
+    for (let k = 0; k < count; k++) {
+        const bandStart = Math.floor((k * universe.length) / count);
+        const bandEnd = Math.floor(((k + 1) * universe.length) / count);
         const dungeon = universe[bandStart + Math.floor(rng() * (bandEnd - bandStart))];
         const fromFloor = k * SEEDED_SEGMENT_FLOORS + 1;
         segments.push({
             fromFloor,
-            toFloor: Math.min(SEEDED_RUN_FLOORS, fromFloor + SEEDED_SEGMENT_FLOORS - 1),
+            toFloor: Math.min(floors, fromFloor + SEEDED_SEGMENT_FLOORS - 1),
             dungeonId: dungeon.id,
         });
     }
@@ -188,19 +229,20 @@ export function seededSegmentAt(run: Pick<SeededRun, 'segments'>, floor: number)
 // ── the Daily Descent ──────────────────────────────────────────────────────
 
 /**
- * Game day `dayKey`'s Daily Descent: any team of your own, one attempt,
- * contents rerolled for each attempt. Null when `dayKey` is not a real
+ * Game day `dayKey`'s Daily Descent: 50 floors, any team of your own, one
+ * attempt, contents rerolled for each attempt. Null when `dayKey` is not a real
  * `YYYY-MM-DD` date.
  */
 export function seededRunFor(dayKey: string): SeededRun | null {
     const generatorVersion = seededGeneratorVersionFor(dayKey);
     if (generatorVersion === null) return null;
+    const floors = SEEDED_RUN_FLOORS_BY_MODE.daily;
     return {
         mode: 'daily',
         key: dayKey,
         seed: hashString(`seeded-daily:${dayKey}`),
-        floors: SEEDED_RUN_FLOORS,
-        segments: drawSegments(`seeded-daily-segments:${dayKey}`),
+        floors,
+        segments: drawSegments(`seeded-daily-segments:${dayKey}`, floors),
         generatorVersion,
         contents: 'rerolled',
     };
@@ -350,8 +392,8 @@ export function seededPresetForWeekKey(weekKey: string): SeededWeeklyPreset | nu
 }
 
 /**
- * Game week `weekKey`'s Weekly Trial: the week's preset team and kit,
- * unlimited attempts, contents pinned. Null when `weekKey` is malformed or
+ * Game week `weekKey`'s Weekly Trial: 99 floors, the week's preset team and
+ * kit, unlimited attempts, contents pinned. Null when `weekKey` is malformed or
  * names a week its year lacks (`2025-W53`).
  *
  * The whole week plays on ONE generator, the one pinned for its Monday, so
@@ -363,12 +405,13 @@ export function seededWeekFor(weekKey: string): SeededWeek | null {
     if (monday === null || preset === null) return null;
     const generatorVersion = seededGeneratorVersionFor(monday);
     if (generatorVersion === null) return null;
+    const floors = SEEDED_RUN_FLOORS_BY_MODE.weekly;
     return {
         mode: 'weekly',
         key: weekKey,
         seed: hashString(`seeded-weekly:${weekKey}`),
-        floors: SEEDED_RUN_FLOORS,
-        segments: drawSegments(`seeded-weekly-segments:${weekKey}`),
+        floors,
+        segments: drawSegments(`seeded-weekly-segments:${weekKey}`, floors),
         generatorVersion,
         contents: 'pinned',
         preset,
