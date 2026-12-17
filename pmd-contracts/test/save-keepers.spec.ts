@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { z } from 'zod';
-import { PmdSaveBlobSchema, REGISTER_CONFIG, SAVE_LIMITS, SAVE_SLOT_IDS } from '../src';
+import { MISSION_CLAIM_ITEMS_MAX, PmdSaveBlobSchema, REGISTER_CONFIG, SAVE_LIMITS, SAVE_SLOT_IDS } from '../src';
 
 /**
  * Every list and record in the save has a keeper (`SAVE_LIMITS` in
@@ -141,6 +141,12 @@ const KEEPERS: Record<string, Keeper> = {
         kind: 'catalog',
         limit: 'recordEntriesMax',
         why: "one key per step of the mission's own objective",
+    },
+    'missions[].claim.items': {
+        kind: 'gameplay',
+        limit: 'MISSION_CLAIM_ITEMS_MAX',
+        max: MISSION_CLAIM_ITEMS_MAX,
+        why: 'a turn-in pays at most the reward item, the SOS offer and a treasure',
     },
     slots: {
         kind: 'gameplay',

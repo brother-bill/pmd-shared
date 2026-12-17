@@ -5,6 +5,7 @@ import {
     FLOWER_PLANTED_AT_MAX_MS,
     HOME_LAYOUT_RULES_MAX,
     HOME_LIMITS,
+    MISSION_CLAIM_ITEMS_MAX,
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
     REGISTER_CONFIG,
@@ -274,6 +275,17 @@ function missionDoc(i: number, dungeonIds: readonly string[]) {
         // The game writes one or two steps (`found`, a rescue's `reached`); room for eight.
         progress: record(8, k => `objective_step_${k}`, true),
         acceptedAt: stamp,
+        // What the turn-in paid (doc 82 §9), every field set: the reward
+        // item, the SOS offer and a treasure, an Egg and a vault share.
+        claim: {
+            at: stamp,
+            via: 'arrival',
+            money: 9_999_999,
+            rp: 9_999,
+            items: Array.from({ length: MISSION_CLAIM_ITEMS_MAX }, () => 'choice_specs_of_the_wise'),
+            egg: 'holding',
+            vaultPoke: 9_999_999,
+        },
     };
 }
 
