@@ -5,10 +5,8 @@ import { describe, it } from 'node:test';
 import {
     DEFAULT_BOARD_DUNGEONS,
     SEEDED_GENERATOR_PINS,
-    SEEDED_RUN_FLOORS,
     SEEDED_RUN_FLOORS_BY_MODE,
     SEEDED_RUN_MAX_FLOORS,
-    SEEDED_SEGMENT_COUNT,
     SEEDED_SEGMENT_FLOORS,
     SEEDED_WEEKLY_SCHEDULE,
     SPECIES_CATALOG,
@@ -158,11 +156,6 @@ void describe('the run length by mode (owner, 2026-12-17)', () => {
         assert.equal(seededSegmentCount(99), 20);
         assert.equal(seededSegmentCount(5), 1);
         assert.equal(seededSegmentCount(6), 2);
-    });
-
-    void it('keeps the deprecated 99-floor aliases until the cleanup ticket', () => {
-        assert.equal(SEEDED_RUN_FLOORS, 99);
-        assert.equal(SEEDED_SEGMENT_COUNT, 20);
     });
 });
 

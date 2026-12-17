@@ -479,10 +479,8 @@ export type { RaidWeek, RaidResponse, RaidOverrideWeek } from './raid-gen';
 // weekly preset table. Pure, keyed by the game day and week.
 export {
     SEEDED_GENERATOR_PINS,
-    SEEDED_RUN_FLOORS,
     SEEDED_RUN_FLOORS_BY_MODE,
     SEEDED_RUN_MAX_FLOORS,
-    SEEDED_SEGMENT_COUNT,
     SEEDED_SEGMENT_FLOORS,
     SEEDED_WEEKLY_SCHEDULE,
     seededGeneratorVersionFor,

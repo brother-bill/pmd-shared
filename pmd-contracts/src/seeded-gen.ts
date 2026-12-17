@@ -54,24 +54,6 @@ export function seededSegmentCount(floors: number): number {
 }
 
 /**
- * Floors in a seeded run before the daily was cut to 50.
- *
- * @deprecated A run's length depends on its mode: read `run.floors`,
- * `SEEDED_RUN_FLOORS_BY_MODE`, or `SEEDED_RUN_MAX_FLOORS` for a wire bound.
- * Kept while consumers still import it (ticket "cleanup" removes it).
- */
-export const SEEDED_RUN_FLOORS = SEEDED_RUN_MAX_FLOORS;
-
-/**
- * The segments of a 99-floor run.
- *
- * @deprecated A run's segment count depends on its length: read
- * `run.segments.length` or `seededSegmentCount(floors)`. Kept while
- * consumers still import it (ticket "cleanup" removes it).
- */
-export const SEEDED_SEGMENT_COUNT = seededSegmentCount(SEEDED_RUN_MAX_FLOORS);
-
-/**
  * What a floor's contents (item draws, shiny coats) roll from (doc 87 Q6):
  * - `rerolled`: a fresh contents salt for each attempt (`rerollFloorContents`
  *   in pmd-online), so every player meets the same floors and Pokémon but
