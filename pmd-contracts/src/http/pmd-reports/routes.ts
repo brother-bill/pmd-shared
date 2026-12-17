@@ -3,7 +3,7 @@
  * files a report that api-time turns into a fleet ticket.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
-import { BUG_REPORT_LIMITS, BugReportRequestSchema, BugReportResponseSchema } from '../../core';
+import { BUG_REPORT_CONNECTION_LIMITS, BUG_REPORT_LIMITS, BugReportRequestSchema, BugReportResponseSchema } from '../../core';
 import { PmdErrorResponse, optionalSession } from '../pmd-common/schemas';
 
 export const pmdFileBugReport = defineRoute({
@@ -25,6 +25,19 @@ export const pmdFileBugReport = defineRoute({
         ${String(BUG_REPORT_LIMITS.errorMessageMaxChars)} characters each. An unknown key
         anywhere in the body is a 400.
 
+        \`diagnostics.connection\` (#6942) is optional, so a client from
+        before it still reports: \`BugReportConnectionSchema\`, the player's
+        multiplayer links, anonymised. The party's report tag, size and
+        place; each link's round trip, ICE route and relay protocol; the
+        connectivity line, intent delivery, the turn clock, link health and
+        Zosma's state; at most ${String(BUG_REPORT_CONNECTION_LIMITS.attemptsMax)} join
+        attempts; the event log's counts; the floor's round state (null off a
+        floor); and the newest ${String(BUG_REPORT_CONNECTION_LIMITS.recentEventsMax)} event-log
+        entries. Closed words, numbers, times and bounded strings, every
+        list capped, every level strict, and a peer named only by its
+        event-log alias (\`P1\`, \`me\`, \`relay\`), never an id, a name or an
+        address.
+
         Only the ticket is stored: its text, which is the player's \`text\`
         through \`scrubReportText\` (URL query strings and fragments, email
         addresses, tokens, cookie pairs and long hex or base64 runs taken
@@ -43,7 +56,7 @@ export const pmdFileBugReport = defineRoute({
     body: BugReportRequestSchema,
     responses: {
         201: { description: 'Filed; the ticket\'s id', body: BugReportResponseSchema },
-        400: { description: 'Not a valid body: an unknown key, an over-long text, too many errors', body: PmdErrorResponse },
+        400: { description: 'Not a valid body: an unknown key, an over-long text or list, a word or alias it does not know', body: PmdErrorResponse },
         429: { description: '`report-limit` (an account\'s, a guest IP\'s or all guests\' cap), or over the `bug-report` rate limit; retry later', body: PmdErrorResponse },
         503: { description: '`reports-closed`: this server files no tickets', body: PmdErrorResponse },
     },

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BugReportConnectionSchema } from './bug-report-connection';
 
 /**
  * `POST /pmd/reports/bug` (#6342): the game's "Report a bug" form. A player,
@@ -11,7 +12,8 @@ import { z } from 'zod';
  * add a field (a save, a token, a user id) by accident. There is no user id
  * field at all: api-time takes the account, if any, from the session.
  *
- * Free text (the report's `text`, each recent error's `message`) goes through
+ * Free text (the report's `text`, each recent error's `message`, and the
+ * connection section's round reasons and event details) goes through
  * `scrubReportText`: the client runs it to show the player what will be sent,
  * and api-time runs it again on what arrives, so both see the same redaction.
  */
@@ -123,6 +125,12 @@ export const BugReportDiagnosticsSchema = z.strictObject({
     /** The most recent errors the client caught, at most `recentErrorsMax`. */
     errors: z.array(BugReportErrorSchema).max(BUG_REPORT_LIMITS.recentErrorsMax),
     device: BugReportDeviceSchema,
+    /**
+     * The player's multiplayer links (`BugReportConnectionSchema`, #6942).
+     * Optional, so a client from before it still sends a valid report; null
+     * when the client has nothing to say about them.
+     */
+    connection: BugReportConnectionSchema.nullable().optional(),
 });
 export type BugReportDiagnostics = z.infer<typeof BugReportDiagnosticsSchema>;
 
