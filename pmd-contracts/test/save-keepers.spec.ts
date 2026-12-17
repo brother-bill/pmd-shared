@@ -59,11 +59,12 @@ const KEEPERS: Record<string, Keeper> = {
         why: 'one key per scene the story defines',
     },
     'profile.rescueThanksJournal': {
-        kind: 'none',
+        kind: 'prune',
         limit: 'recordEntriesMax',
-        gap:
-            'completed receipts are never pruned (each refuses a second apply of its thank-you), ' +
-            'so the journal grows by one per thank-you sent or received',
+        why:
+            'settled receipts (a send debited, a receive collected) go RESCUE_THANKS_KEEP_DAYS ' +
+            'after their last update, as the server refuses a second take of either ' +
+            '(settledThanksPastKeep); unfinished ones are kept',
     },
     'profile.settings': {
         kind: 'catalog',
@@ -152,7 +153,7 @@ const KEEPERS: Record<string, Keeper> = {
  * The lists that have no keeper yet. This only shrinks: giving one a keeper
  * takes it off, and a new list is never added here (give it a keeper).
  */
-const KNOWN_GAPS = ['profile.rescueThanksJournal'];
+const KNOWN_GAPS: string[] = [];
 
 interface Collection {
     kind: 'array' | 'record';

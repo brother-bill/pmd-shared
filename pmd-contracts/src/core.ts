@@ -257,7 +257,9 @@ export type {
 export {
     RESCUE_ERROR_CODES,
     RESCUE_LIMITS,
+    RESCUE_THANKS_KEEP_DAYS,
     RESCUE_THANKS_POKE_CAP,
+    settledThanksPastKeep,
     RescueThanksReceiptSchema,
     RescueThanksReceiptResponseSchema,
     RescueThanksJournalEntrySchema,

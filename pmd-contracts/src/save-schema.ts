@@ -108,10 +108,9 @@ export const SAVE_LIMITS = {
      * (one per dungeon), a mission's `progress` (its own steps) and
      * `settings` (one accessory key per Pokémon, so `rosterCap`, plus the
      * client's own settings); (c) for a storage row's `collapseReceipts`
-     * (cleared when the profile's completed receipt lands). The rescue
-     * thanks journal has NONE yet: its completed receipts are never pruned,
-     * one per thank-you sent or received, so it is the one record that grows
-     * with play (the known gap the keepers spec names).
+     * (cleared when the profile's completed receipt lands) and the rescue
+     * thanks journal (a settled receipt goes `RESCUE_THANKS_KEEP_DAYS` after
+     * its last update, `settledThanksPastKeep`; an unfinished one is kept).
      */
     recordEntriesMax: 4096,
     /** A string setting's value. */
@@ -288,8 +287,10 @@ export const PmdProfileSchema = z.object({
     heroRosterId: IdSchema.nullish(),
     /** The one-time post-quiz partner pick (doc 13 §13). Added in v2. */
     partnerRosterId: IdSchema.nullish(),
-    /** Durable rescue gift recovery and permanent receipts. Absent = empty on
-     * the client; preserve absence on the wire for older saves (no version bump). */
+    /** Durable rescue gift recovery and receipts: settled ones may be dropped
+     * after the keep window (`settledThanksPastKeep`), unfinished ones never.
+     * Absent = empty on the client; preserve absence on the wire for older
+     * saves (no version bump). */
     rescueThanksJournal: RescueThanksJournalSchema.refine(fewEnoughKeys, tooManyKeys).optional(),
     settings: boundedRecord(
         z.union([z.string().max(SAVE_LIMITS.settingValueMax), z.number(), z.boolean()]),
