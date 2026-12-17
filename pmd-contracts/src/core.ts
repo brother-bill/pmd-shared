@@ -8,6 +8,8 @@ export {
     PmdStorageEntrySchema,
     PmdProgressSchema,
     PmdMissionDocSchema,
+    PmdMissionClaimSchema,
+    MISSION_CLAIM_ITEMS_MAX,
     PmdSaveBlobSchema,
     PutSaveRequestSchema,
     ResetSaveSlotRequestSchema,
@@ -26,6 +28,8 @@ export {
 } from './save-schema';
 export type {
     ExportSaveRequest,
+    PmdMissionClaim,
+    PmdMissionDoc,
     PmdSaveBlob,
     PmdStoryRecord,
     PutSaveRequest,

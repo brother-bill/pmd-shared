@@ -500,6 +500,37 @@ export const PmdProgressSchema = z.object({
     updatedAt: StampSchema,
 });
 
+/**
+ * The most items one turn-in pays: the reward item, the SOS offer and a
+ * treasure (pmd-online doc 82 §9).
+ */
+export const MISSION_CLAIM_ITEMS_MAX = 3;
+
+/**
+ * What a mission's turn-in paid (pmd-online doc 82 §9), written in the same
+ * write as the doc's flip to `claimed`, so the board can say what a job paid
+ * after the fact.
+ *
+ * - `via`: turned in on arrival in the square, or by Claim on the board.
+ * - `money` / `rp`: what was credited. A "points only" job and a job whose
+ *   rank points were withheld are `money: 0` / `rp: 0`; neither needs a field.
+ * - `items`: the item ids granted, at most `MISSION_CLAIM_ITEMS_MAX`.
+ * - `egg`: where an Egg the turn-in gave went (pmd-online's `EggReceipt`).
+ *   Absent when it gave none, a duplicate included.
+ * - `vaultPoke`: Poké sent to the Post Vault rather than the wallet.
+ */
+export const PmdMissionClaimSchema = z.object({
+    at: StampSchema,
+    via: z.enum(['arrival', 'board']),
+    money: z.number().int().nonnegative(),
+    rp: z.number().int().nonnegative(),
+    items: z.array(IdSchema).max(MISSION_CLAIM_ITEMS_MAX),
+    egg: z.enum(['bag', 'storage', 'holding']).optional(),
+    vaultPoke: z.number().int().nonnegative().optional(),
+});
+
+export type PmdMissionClaim = z.infer<typeof PmdMissionClaimSchema>;
+
 /** An accepted-mission doc, synced verbatim (doc 09 §2 blob `missions`). */
 export const PmdMissionDocSchema = z.object({
     id: IdSchema,
@@ -513,7 +544,16 @@ export const PmdMissionDocSchema = z.object({
     status: z.enum(['accepted', 'completed', 'claimed']),
     progress: boundedRecord(z.boolean()),
     acceptedAt: StampSchema,
+    /**
+     * What the turn-in paid, on a `claimed` doc (doc 82 §9). Optional, so no
+     * schema version: every save from before has none, and a doc claimed
+     * with no record reads as plain "Claimed". A server on an older contract
+     * strips it from a restored blob, which leaves exactly that.
+     */
+    claim: PmdMissionClaimSchema.optional(),
 });
+
+export type PmdMissionDoc = z.infer<typeof PmdMissionDocSchema>;
 
 export const PmdSaveBlobSchema = z.object({
     profile: PmdProfileSchema,
