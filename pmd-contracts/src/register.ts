@@ -225,7 +225,12 @@ export function isPartnerCandidate(species: string): boolean {
  *    Charmander, and never across to a sibling branch (Vaporeon → Jolteon).
  *  - **Along the Spring's own edges**, generated from the client's dex into
  *    `EVOLUTION_EDGES`. A Bulbasaur re-skinned into Rayquaza is not on any
- *    of them, and is refused exactly as before.
+ *    of them, and is refused exactly as before. A usual form may also
+ *    become its own regional form (Cubone → Marowak-Alola, Pikachu →
+ *    Raichu-Alola): the table carries those edges without their region,
+ *    because which region's form a Pokémon may take is the Spring's to
+ *    enforce, as `REGISTER_FORM_SWAPS` leaves the hour to it. A regional
+ *    form of another line (Pikachu → Weezing-Galar) is on no edge.
  *  - **The dex number is the table's**, not the save's, so the row never
  *    learns an identity from a client payload.
  *
