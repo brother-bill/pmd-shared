@@ -1,9 +1,12 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
 //
-// Source: apps/pmd-online `evolutionTargets`
-// (shared/lib/dungeon/progression/evolution.ts), the edges the Luminous Spring
-// walks. Regenerate with `pnpm run generate:evolution-edges` in apps/pmd-online;
-// `evolution.spec.ts` there fails when this table and the Spring disagree.
+// Source: apps/pmd-online `evolutionTargets` and `regionalEvolutionTargets`
+// (features/dungeon/lib/progression/evolution.ts), the edges the Luminous
+// Spring walks. A regional edge (Cubone → Marowak-Alola) is here without its
+// region: the Spring alone enforces which region's form it offers, as
+// `REGISTER_FORM_SWAPS` leaves the hour to it. Regenerate with
+// `pnpm run generate:evolution-edges` in apps/pmd-online; `evolution.spec.ts`
+// there fails when this table and the Spring disagree.
 //
 // Why this file exists: the Guild Register (doc 28) owns a registered
 // Pokémon's species, and evolution (doc 12) is the one legitimate way it
@@ -45,6 +48,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Aromatisse": { dexNo: 683, from: ["Spritzee"] },
     "Aurorus": { dexNo: 699, from: ["Amaura"] },
     "Avalugg": { dexNo: 713, from: ["Bergmite"] },
+    "Avalugg-Hisui": { dexNo: 713, from: ["Bergmite"] },
     "Azumarill": { dexNo: 184, from: ["Marill"] },
     "Banette": { dexNo: 354, from: ["Shuppet"] },
     "Barbaracle": { dexNo: 689, from: ["Binacle"] },
@@ -70,6 +74,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Braixen": { dexNo: 654, from: ["Fennekin"] },
     "Brambleghast": { dexNo: 947, from: ["Bramblin"] },
     "Braviary": { dexNo: 628, from: ["Rufflet"] },
+    "Braviary-Hisui": { dexNo: 628, from: ["Rufflet"] },
     "Breloom": { dexNo: 286, from: ["Shroomish"] },
     "Brionne": { dexNo: 729, from: ["Popplio"] },
     "Bronzong": { dexNo: 437, from: ["Bronzor"] },
@@ -119,6 +124,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Darmanitan-Galar": { dexNo: 555, from: ["Darumaka-Galar"] },
     "Dartrix": { dexNo: 723, from: ["Rowlet"] },
     "Decidueye": { dexNo: 724, from: ["Dartrix"] },
+    "Decidueye-Hisui": { dexNo: 724, from: ["Dartrix"] },
     "Delcatty": { dexNo: 301, from: ["Skitty"] },
     "Delphox": { dexNo: 655, from: ["Braixen"] },
     "Dewgong": { dexNo: 87, from: ["Seel"] },
@@ -161,6 +167,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Espeon": { dexNo: 196, from: ["Eevee"] },
     "Excadrill": { dexNo: 530, from: ["Drilbur"] },
     "Exeggutor": { dexNo: 103, from: ["Exeggcute"] },
+    "Exeggutor-Alola": { dexNo: 103, from: ["Exeggcute"] },
     "Exploud": { dexNo: 295, from: ["Loudred"] },
     "Farigiraf": { dexNo: 981, from: ["Girafarig"] },
     "Fearow": { dexNo: 22, from: ["Spearow"] },
@@ -276,6 +283,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Lickilicky": { dexNo: 463, from: ["Lickitung"] },
     "Liepard": { dexNo: 510, from: ["Purrloin"] },
     "Lilligant": { dexNo: 549, from: ["Petilil"] },
+    "Lilligant-Hisui": { dexNo: 549, from: ["Petilil"] },
     "Linoone": { dexNo: 264, from: ["Zigzagoon"] },
     "Linoone-Galar": { dexNo: 264, from: ["Zigzagoon-Galar"] },
     "Lokix": { dexNo: 920, from: ["Nymble"] },
@@ -307,6 +315,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Mantine": { dexNo: 226, from: ["Mantyke"] },
     "Marill": { dexNo: 183, from: ["Azurill"] },
     "Marowak": { dexNo: 105, from: ["Cubone"] },
+    "Marowak-Alola": { dexNo: 105, from: ["Cubone"] },
     "Marshtomp": { dexNo: 259, from: ["Mudkip"] },
     "Masquerain": { dexNo: 284, from: ["Surskit"] },
     "Maushold": { dexNo: 925, from: ["Tandemaus"] },
@@ -325,6 +334,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Morgrem": { dexNo: 860, from: ["Impidimp"] },
     "Mothim": { dexNo: 414, from: ["Burmy"] },
     "Mr. Mime": { dexNo: 122, from: ["Mime Jr."] },
+    "Mr. Mime-Galar": { dexNo: 122, from: ["Mime Jr."] },
     "Mr. Rime": { dexNo: 866, from: ["Mr. Mime-Galar"] },
     "Mudsdale": { dexNo: 750, from: ["Mudbray"] },
     "Muk": { dexNo: 89, from: ["Grimer"] },
@@ -385,6 +395,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Raboot": { dexNo: 814, from: ["Scorbunny"] },
     "Rabsca": { dexNo: 954, from: ["Rellor"] },
     "Raichu": { dexNo: 26, from: ["Pikachu"] },
+    "Raichu-Alola": { dexNo: 26, from: ["Pikachu"] },
     "Rampardos": { dexNo: 409, from: ["Cranidos"] },
     "Rapidash": { dexNo: 78, from: ["Ponyta"] },
     "Rapidash-Galar": { dexNo: 78, from: ["Ponyta-Galar"] },
@@ -402,6 +413,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Salamence": { dexNo: 373, from: ["Shelgon"] },
     "Salazzle": { dexNo: 758, from: ["Salandit"] },
     "Samurott": { dexNo: 503, from: ["Dewott"] },
+    "Samurott-Hisui": { dexNo: 503, from: ["Dewott"] },
     "Sandaconda": { dexNo: 844, from: ["Silicobra"] },
     "Sandslash": { dexNo: 28, from: ["Sandshrew"] },
     "Sandslash-Alola": { dexNo: 28, from: ["Sandshrew-Alola"] },
@@ -434,6 +446,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Skuntank": { dexNo: 435, from: ["Stunky"] },
     "Slaking": { dexNo: 289, from: ["Vigoroth"] },
     "Sliggoo": { dexNo: 705, from: ["Goomy"] },
+    "Sliggoo-Hisui": { dexNo: 705, from: ["Goomy"] },
     "Slowbro": { dexNo: 80, from: ["Slowpoke"] },
     "Slowbro-Galar": { dexNo: 80, from: ["Slowpoke-Galar"] },
     "Slowking": { dexNo: 199, from: ["Slowpoke"] },
@@ -480,6 +493,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Trumbeak": { dexNo: 732, from: ["Pikipek"] },
     "Tsareena": { dexNo: 763, from: ["Steenee"] },
     "Typhlosion": { dexNo: 157, from: ["Quilava"] },
+    "Typhlosion-Hisui": { dexNo: 157, from: ["Quilava"] },
     "Tyranitar": { dexNo: 248, from: ["Pupitar"] },
     "Tyrantrum": { dexNo: 697, from: ["Tyrunt"] },
     "Umbreon": { dexNo: 197, from: ["Eevee"] },
@@ -507,6 +521,7 @@ export const EVOLUTION_EDGES: Readonly<Record<string, EvolutionEdge>> = Object.f
     "Weavile": { dexNo: 461, from: ["Sneasel"] },
     "Weepinbell": { dexNo: 70, from: ["Bellsprout"] },
     "Weezing": { dexNo: 110, from: ["Koffing"] },
+    "Weezing-Galar": { dexNo: 110, from: ["Koffing"] },
     "Whimsicott": { dexNo: 547, from: ["Cottonee"] },
     "Whirlipede": { dexNo: 544, from: ["Venipede"] },
     "Whiscash": { dexNo: 340, from: ["Barboach"] },

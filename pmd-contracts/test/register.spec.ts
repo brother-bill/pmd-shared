@@ -34,6 +34,18 @@ async function runTests(): Promise<void> {
             ]) assert.equal(registerEvolution(registered, claimed), null);
         });
 
+        await it('lets a usual form become its regional form, the region being the Spring\'s to enforce', () => {
+            // #6996: a registered quiz-starter Cubone evolved into Marowak-Alola at Saltlight.
+            assert.deepEqual(registerEvolution('Cubone', 'Marowak-Alola'), { species: 'Marowak-Alola', dexNo: 105 });
+            assert.deepEqual(registerEvolution('Pikachu', 'Raichu-Alola'), { species: 'Raichu-Alola', dexNo: 26 });
+            assert.deepEqual(registerSpeciesChange('Cubone', 'Marowak-Alola'), { species: 'Marowak-Alola', dexNo: 105 });
+            // Still forward and along the line: no regional form of another line, nor back.
+            assert.equal(registerEvolution('Pikachu', 'Weezing-Galar'), null);
+            assert.equal(registerEvolution('Cubone', 'Raichu-Alola'), null);
+            assert.equal(registerEvolution('Marowak-Alola', 'Cubone'), null);
+            assert.equal(registerEvolution('Marowak', 'Marowak-Alola'), null);
+        });
+
         await it('changes between Lycanroc forms in any direction, with the table\'s dex number', () => {
             const lycanroc = ['Lycanroc', 'Lycanroc-Dusk', 'Lycanroc-Midnight'];
             assert.deepEqual(REGISTER_FORM_SWAPS, [lycanroc]);
