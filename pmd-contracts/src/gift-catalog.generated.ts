@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 5b6403e69108627863fdb6715a8e74959f1f1eb0
+// Canonical PMD origin/main commit: f9f69e54cef693c768f3439f0f55d49c44b01759
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,15 +7,15 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: f0dfba9978304cf61dd78573e3176a35c50e950123d6ff7e4c50a6e7297164bd
+// src/app/shared/config/balance.config.ts: 0c0eaa54f4ddb142e16d6c3c168018abdb3c199ac36480d4da8570b54cb5e796
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
-// src/app/shared/config/dungeon-registry.ts: 522fcab3da1a9771854a89b3bcecb77d11e1a73704323e372426023612d4546d
+// src/app/shared/config/dungeon-registry.ts: 28546f008be6e1d56e617502c596811fc56ce3e36875f6cb0e556edeee70186d
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
 // src/app/shared/config/furniture-registry.ts: 285cace5f9341384c64933b2d886800a4b7427e7f19efaf221a9bc2ddced7395
-// src/app/shared/config/item-registry.ts: b3334fcf575ffd711a8a9c8de8556b59692ab313c0f7f34966d609accc5260e6
+// src/app/shared/config/item-registry.ts: cc4f8ab56830369e39845bdf04f51465cfaf3b095fa624b166efd9d455558d8f
 // src/app/shared/config/music-registry.ts: f091edcac67ca3e4086e033b92ce54ba9302d5b0996b2fa7d409fcd3f825018f
-// src/app/shared/config/sprite-coverage.ts: c92f6b2abc142dfb2f3847ee0c9da707f8e837cd85c9760c6a7b6a1a77b641a7
+// src/app/shared/config/sprite-coverage.ts: 320a5887008629b22b87e9d5421152b6048345407ddd204c6b0cb08f72c0b7d4
 // src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
@@ -45,7 +45,7 @@ export interface GiftCatalog {
     readonly plainItems: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = '9145dbf577fe48b011badd7c94d8ae5b0015a2ff4b8ef08310816c329c6fffab';
+export const GIFT_CATALOG_VERSION = '128513933a2f677217fdb043822c3b76e2223d9a5bd065ac29fb425cfed5f460';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -54,7 +54,7 @@ export const GIFT_CATALOG_VERSION = '9145dbf577fe48b011badd7c94d8ae5b0015a2ff4b8
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: '5b6403e69108627863fdb6715a8e74959f1f1eb0', committedAt: '2026-12-16T06:55:57.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: 'f9f69e54cef693c768f3439f0f55d49c44b01759', committedAt: '2026-12-18T13:47:53.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -136,6 +136,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "Banette": { dexNo: 354, gender: { male: 0.5 } },
         "Barbaracle": { dexNo: 689, gender: { male: 0.5 } },
         "Barboach": { dexNo: 339, gender: { male: 0.5 } },
+        "Barraskewda": { dexNo: 847, gender: { male: 0.5 } },
         "Basculegion": { dexNo: 902, gender: "M" },
         "Basculegion-F": { dexNo: 902, gender: "F" },
         "Basculin": { dexNo: 550, gender: { male: 0.5 } },
@@ -165,9 +166,11 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "Blissey": { dexNo: 242, gender: "F" },
         "Boldore": { dexNo: 525, gender: { male: 0.5 } },
         "Boltund": { dexNo: 836, gender: { male: 0.5 } },
+        "Bombirdier": { dexNo: 962, gender: { male: 0.5 } },
         "Bonsly": { dexNo: 438, gender: { male: 0.5 } },
         "Bounsweet": { dexNo: 761, gender: "F" },
         "Braixen": { dexNo: 654, gender: { male: 0.875 } },
+        "Bramblin": { dexNo: 946, gender: { male: 0.5 } },
         "Braviary": { dexNo: 628, gender: "M" },
         "Braviary-Hisui": { dexNo: 628, gender: "M" },
         "Breloom": { dexNo: 286, gender: { male: 0.5 } },
@@ -262,6 +265,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "Cryogonal": { dexNo: 615, gender: "N" },
         "Cubchoo": { dexNo: 613, gender: { male: 0.5 } },
         "Cubone": { dexNo: 104, gender: { male: 0.5 } },
+        "Cufant": { dexNo: 878, gender: { male: 0.5 } },
         "Cursola": { dexNo: 864, gender: { male: 0.25 } },
         "Cutiefly": { dexNo: 742, gender: { male: 0.5 } },
         "Cyclizar": { dexNo: 967, gender: { male: 0.5 } },
@@ -434,6 +438,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "Glaceon": { dexNo: 471, gender: { male: 0.875 } },
         "Glalie": { dexNo: 362, gender: { male: 0.5 } },
         "Glameow": { dexNo: 431, gender: { male: 0.25 } },
+        "Glastrier": { dexNo: 896, gender: "N" },
         "Gligar": { dexNo: 207, gender: { male: 0.5 } },
         "Glimmet": { dexNo: 969, gender: { male: 0.5 } },
         "Glimmora": { dexNo: 970, gender: { male: 0.5 } },
@@ -894,6 +899,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "Rockruff": { dexNo: 744, gender: { male: 0.5 } },
         "Rockruff-Dusk": { dexNo: 744, gender: { male: 0.5 } },
         "Roggenrola": { dexNo: 524, gender: { male: 0.5 } },
+        "Rolycoly": { dexNo: 837, gender: { male: 0.5 } },
         "Rookidee": { dexNo: 821, gender: { male: 0.5 } },
         "Roselia": { dexNo: 315, gender: { male: 0.5 } },
         "Roserade": { dexNo: 407, gender: { male: 0.5 } },
@@ -1214,6 +1220,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "Yamper": { dexNo: 835, gender: { male: 0.5 } },
         "Yanma": { dexNo: 193, gender: { male: 0.5 } },
         "Yanmega": { dexNo: 469, gender: { male: 0.5 } },
+        "Yungoos": { dexNo: 734, gender: { male: 0.5 } },
         "Yveltal": { dexNo: 717, gender: "N" },
         "Zacian": { dexNo: 888, gender: "N" },
         "Zamazenta": { dexNo: 889, gender: "N" },
