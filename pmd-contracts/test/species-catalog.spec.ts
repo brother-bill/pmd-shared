@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     EVOLUTION_EDGES,
+    REGISTER_FORM_SWAPS,
     SPECIES_CATALOG,
     SPECIES_CATALOG_VERSION,
     findSpecies,
@@ -116,9 +117,14 @@ void describe('species catalogue', () => {
     });
 
     void it("agrees with PMD's own evolution edges", () => {
+        // PMD evolves Rockruff into the Lycanroc form of the hour (owner,
+        // 2026-12-14, #73 / ticket #6648): an edge into a form-swap sibling
+        // holds when the catalogue has the edge into that group's base form.
+        const hourForm = (from: string, to: string) =>
+            REGISTER_FORM_SWAPS.some(group => group.includes(to) && isForwardEvolution(from, group[0]));
         for (const [to, edge] of Object.entries(EVOLUTION_EDGES)) {
             for (const from of edge.from) {
-                assert.equal(isForwardEvolution(from, to), true, `${from} → ${to}`);
+                assert.equal(isForwardEvolution(from, to) || hourForm(from, to), true, `${from} → ${to}`);
             }
             assert.equal(findSpecies(to)?.dexNo, edge.dexNo, to);
         }
