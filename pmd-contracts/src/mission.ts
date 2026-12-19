@@ -129,13 +129,25 @@ export const MissionTypeSchema = z.enum([
 ]);
 export type MissionType = z.infer<typeof MissionTypeSchema>;
 
+/**
+ * The deepest floor a mission may point at: as deep as a dungeon goes, so a
+ * player rescue posted from a deep floor keeps its floor (player report
+ * 2026-12-15, "even if someone faints on the 23rd floor, the rescue will be
+ * at B5 max"; owner 2026-12-16: "90floor rescues are meant to exist"). The
+ * registry's deepest dungeon is pmd-online's (`MAX_DUNGEON_FLOORS`, 98
+ * regular floors), and its boss floor is 99; pmd-shared carries no registry
+ * constant, so this is 99, the same depth as `SEEDED_RUN_MAX_FLOORS`. The
+ * daily board still rolls floors 1 to `BOARD_MAX_TARGET_FLOOR` only.
+ */
+export const MISSION_MAX_TARGET_FLOOR = 99;
+
 /** Doc 05 §1 mission model (daily missions; story/rescue reuse the shape). */
 export const MissionSchema = z.object({
     id: z.string(),
     kind: z.enum(['daily', 'story', 'player-rescue']),
     type: MissionTypeSchema,
     dungeonId: z.string(),
-    targetFloor: z.number().int().min(1).max(5),
+    targetFloor: z.number().int().min(1).max(MISSION_MAX_TARGET_FLOOR),
     client: z.string(),
     target: z.string().optional(),
     difficulty: z.number().int().min(1).max(5),
