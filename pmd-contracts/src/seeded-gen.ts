@@ -140,6 +140,12 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // played no seeded run, and the append-only rule protects played days,
     // of which none exist. It first read 2026-12-18.
     { fromDay: '2026-12-17', version: 19 },
+    // Generator 20 (pmd-online, player report 2026-12-10): buried items lie
+    // only in walls something can open, never in the floor's border or other
+    // impassable rock. Every item 19 buried in a wall that can be opened is
+    // unchanged; a floor loses only the ones nobody could reach. It plays
+    // from the game day after its deploy, as the deploy rule asks.
+    { fromDay: '2026-12-21', version: 20 },
 ];
 
 /**
