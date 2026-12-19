@@ -140,6 +140,11 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // played no seeded run, and the append-only rule protects played days,
     // of which none exist. It first read 2026-12-18.
     { fromDay: '2026-12-17', version: 19 },
+    // Generator 20 (pmd-online, Discord 2026-12-19): fewer Monster Houses on
+    // the later dungeons (DL 9+ chances 10/15/20 → 8/10/12), so a floor whose
+    // roll fell between the two lost its house. It lands on 2026-12-19 and
+    // plays from the game day after, as the deploy rule asks.
+    { fromDay: '2026-12-20', version: 20 },
 ];
 
 /**
