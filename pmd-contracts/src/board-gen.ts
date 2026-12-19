@@ -58,8 +58,14 @@ function difficultyFor(index: number): BoardDifficulty {
     return 5;
 }
 
-/** Floors a notice can point at: 1 to this. `MissionSchema` caps it too. */
-const MAX_TARGET_FLOOR = 5;
+/**
+ * Floors a daily board notice can point at: 1 to this. Narrower than the
+ * schema's `MISSION_MAX_TARGET_FLOOR`, which a player rescue from a deep
+ * floor needs: the board's own roll is unchanged, so every board is
+ * byte-identical. Anything describing what the BOARD pays (pmd-online's
+ * wiki) reads this, never the schema's cap.
+ */
+export const BOARD_MAX_TARGET_FLOOR = 5;
 
 /**
  * A notice's target floor from its ONE floor draw `u` (in [0, 1)).
@@ -73,15 +79,15 @@ const MAX_TARGET_FLOOR = 5;
  * that already rolled floor 2 or deeper keeps it.
  */
 export function rollTargetFloor(u: number, type: MissionType): number {
-    const floor = 1 + Math.floor(u * MAX_TARGET_FLOOR);
+    const floor = 1 + Math.floor(u * BOARD_MAX_TARGET_FLOOR);
     if (type !== 'escort' || floor >= MIN_ESCORT_FLOOR) return floor;
     // u fell in the shallow slice [0, (MIN_ESCORT_FLOOR - 1) / 5): rescale it
     // to [0, 1) over that slice and lay it across the floors an escort may
     // take. Multiplied out rather than divided by the slice, which is not a
     // binary fraction.
-    const within = (u * MAX_TARGET_FLOOR) / (MIN_ESCORT_FLOOR - 1);
-    const span = MAX_TARGET_FLOOR - MIN_ESCORT_FLOOR + 1;
-    return Math.min(MAX_TARGET_FLOOR, MIN_ESCORT_FLOOR + Math.floor(within * span));
+    const within = (u * BOARD_MAX_TARGET_FLOOR) / (MIN_ESCORT_FLOOR - 1);
+    const span = BOARD_MAX_TARGET_FLOOR - MIN_ESCORT_FLOOR + 1;
+    return Math.min(BOARD_MAX_TARGET_FLOOR, MIN_ESCORT_FLOOR + Math.floor(within * span));
 }
 
 /**
