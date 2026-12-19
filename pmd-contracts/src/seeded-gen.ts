@@ -153,6 +153,15 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // it is live: the next deploy has no date yet, and every seeded run of a
     // day must be played on one generator.
     { fromDay: '2026-12-23', version: 20 },
+    // Generator 21 (pmd-online, player report 2026-12-19: six traps in one
+    // small room): a Monster House lays at most two traps (one at DL 12-14,
+    // none below), DL 9-11 lays one trap a floor where it laid none, and
+    // Ghost types cross chasms (owner 2026-12-20, #7048 (c)), so a Ghost may
+    // spawn on a chasm tile of the sky and space dungeons. 20 had shipped,
+    // so these are a version of their own. It plays from
+    // 2026-12-24, the next free day after 20's row, so no day is played on
+    // two generators.
+    { fromDay: '2026-12-24', version: 21 },
 ];
 
 /**
