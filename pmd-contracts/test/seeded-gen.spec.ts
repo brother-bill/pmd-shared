@@ -293,7 +293,20 @@ void describe('the generator pin (doc 87 §4.3)', () => {
         assert.equal(seededRunFor('2026-12-16')?.generatorVersion, 17);
         assert.equal(seededRunFor('2026-12-17')?.generatorVersion, 19);
         assert.equal(seededGeneratorVersionFor('2026-12-18'), 19);
-        assert.equal(seededGeneratorVersionFor('2027-03-14'), 19);
+        assert.equal(seededGeneratorVersionFor('2026-12-20'), 19);
+    });
+
+    void it('plays generator 20 (buried items only in walls something can open, fewer Monster Houses on the later dungeons) from 2026-12-23', () => {
+        // Owner, 2026-12-19: moved from 2026-12-21 so it cannot start before a deploy carrying it.
+        assert.deepEqual(SEEDED_GENERATOR_PINS[4], { fromDay: '2026-12-23', version: 20 });
+        assert.equal(seededGeneratorVersionFor('2026-12-22'), 19);
+        assert.equal(seededRunFor('2026-12-22')?.generatorVersion, 19);
+        assert.equal(seededGeneratorVersionFor('2026-12-23'), 20);
+        assert.equal(seededRunFor('2026-12-23')?.generatorVersion, 20);
+        assert.equal(seededGeneratorVersionFor('2027-03-14'), 20);
+        // One row for both changes: the Monster House rates joined 20 rather than taking a 21.
+        assert.equal(SEEDED_GENERATOR_PINS.filter(pin => pin.version === 20).length, 1);
+        assert.equal(SEEDED_GENERATOR_PINS.at(-1)?.version, 20);
     });
 
     void it('is carried by every run, the weekly pinned to its Monday', () => {

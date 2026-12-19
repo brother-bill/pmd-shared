@@ -140,6 +140,19 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // played no seeded run, and the append-only rule protects played days,
     // of which none exist. It first read 2026-12-18.
     { fromDay: '2026-12-17', version: 19 },
+    // Generator 20 (pmd-online, player report 2026-12-10): buried items lie
+    // only in walls something can open, never in the floor's border or other
+    // impassable rock. Every item 19 buried in a wall that can be opened is
+    // unchanged; a floor loses only the ones nobody could reach. The same
+    // version carries fewer Monster Houses on the later dungeons (Discord
+    // 2026-12-19: DL 9+ chances 10/15/20 → 8/10/12), so a floor whose roll
+    // fell between the two loses its house; folded in before any day on 20
+    // was played, rather than a pin of its own. It plays
+    // from 2026-12-23 (owner, 2026-12-19; first written as 2026-12-21, before
+    // any day on it was played), so it cannot start before a deploy carrying
+    // it is live: the next deploy has no date yet, and every seeded run of a
+    // day must be played on one generator.
+    { fromDay: '2026-12-23', version: 20 },
 ];
 
 /**
