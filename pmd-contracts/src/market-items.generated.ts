@@ -932,6 +932,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "tm_substitute": { id: "tm_substitute", category: "tm", refBuy: 6500, refSell: 650, vaultEligible: true, band: "unique" },
     "tm_sunny_day": { id: "tm_sunny_day", category: "tm", refBuy: 6500, refSell: 650, vaultEligible: true, band: "unique" },
     "tm_super_fang": { id: "tm_super_fang", category: "tm", refBuy: 6500, refSell: 650, vaultEligible: true, band: "unique" },
+    "tm_supercell_slam": { id: "tm_supercell_slam", category: "tm", refBuy: 6500, refSell: 650, vaultEligible: true, band: "unique" },
     "tm_surf": { id: "tm_surf", category: "tm", refBuy: 7500, refSell: 750, vaultEligible: true, band: "unique" },
     "tm_swagger": { id: "tm_swagger", category: "tm", refBuy: 6500, refSell: 650, vaultEligible: true, band: "unique" },
     "tm_swift": { id: "tm_swift", category: "tm", refBuy: 6500, refSell: 650, vaultEligible: true, band: "unique" },
