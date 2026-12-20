@@ -1,0 +1,127 @@
+[
+    {
+        "id": "daily-2026-12-23-0",
+        "kind": "daily",
+        "type": "rescue",
+        "dungeonId": "buried-relic",
+        "targetFloor": 5,
+        "client": "Sentret",
+        "difficulty": 1,
+        "reward": {
+            "money": 160,
+            "rp": 16
+        },
+        "expiresAt": "2026-12-23T23:59:59.999Z",
+        "target": "Buneary"
+    },
+    {
+        "id": "daily-2026-12-23-1",
+        "kind": "daily",
+        "type": "deliver-item",
+        "dungeonId": "temporal-tower",
+        "targetFloor": 5,
+        "client": "Spearow",
+        "difficulty": 2,
+        "reward": {
+            "money": 400,
+            "rp": 40,
+            "item": "ground_gummi"
+        },
+        "expiresAt": "2026-12-23T23:59:59.999Z",
+        "target": "apple_red"
+    },
+    {
+        "id": "daily-2026-12-23-2",
+        "kind": "daily",
+        "type": "defeat-outlaw",
+        "dungeonId": "hidden-land",
+        "targetFloor": 1,
+        "client": "Smoochum",
+        "difficulty": 3,
+        "reward": {
+            "money": 500,
+            "rp": 50,
+            "item": "warp_orb"
+        },
+        "expiresAt": "2026-12-23T23:59:59.999Z",
+        "target": "Zangoose"
+    },
+    {
+        "id": "daily-2026-12-23-3",
+        "kind": "daily",
+        "type": "defeat-outlaw",
+        "dungeonId": "far-amp-plains",
+        "targetFloor": 2,
+        "client": "Hoothoot",
+        "difficulty": 3,
+        "reward": {
+            "money": 700,
+            "rp": 70,
+            "item": "fighting_gummi"
+        },
+        "expiresAt": "2026-12-23T23:59:59.999Z",
+        "target": "Scyther"
+    },
+    {
+        "id": "daily-2026-12-23-4",
+        "kind": "daily",
+        "type": "escort",
+        "dungeonId": "steam-cave",
+        "targetFloor": 2,
+        "client": "Wooper",
+        "difficulty": 3,
+        "reward": {
+            "money": 640,
+            "rp": 64,
+            "item": "eyedrop_seed"
+        },
+        "expiresAt": "2026-12-23T23:59:59.999Z"
+    },
+    {
+        "id": "daily-2026-12-23-5",
+        "kind": "daily",
+        "type": "defeat-outlaw",
+        "dungeonId": "dark-hill-summit",
+        "targetFloor": 2,
+        "client": "Skitty",
+        "difficulty": 4,
+        "reward": {
+            "money": 1260,
+            "rp": 126
+        },
+        "expiresAt": "2026-12-23T23:59:59.999Z",
+        "target": "Scyther"
+    },
+    {
+        "id": "daily-2026-12-23-6",
+        "kind": "daily",
+        "type": "deliver-item",
+        "dungeonId": "mt-steel",
+        "targetFloor": 4,
+        "client": "Poochyena",
+        "difficulty": 4,
+        "reward": {
+            "money": 1130,
+            "rp": 113,
+            "item": "calcium"
+        },
+        "expiresAt": "2026-12-23T23:59:59.999Z",
+        "target": "oran_berry"
+    },
+    {
+        "id": "daily-2026-12-23-7",
+        "kind": "daily",
+        "type": "defeat-outlaw",
+        "dungeonId": "rock-path",
+        "targetFloor": 5,
+        "client": "Poochyena",
+        "difficulty": 5,
+        "reward": {
+            "money": 2780,
+            "rp": 278,
+            "item": "calcium"
+        },
+        "expiresAt": "2026-12-23T23:59:59.999Z",
+        "target": "Nuzleaf"
+    }
+]
