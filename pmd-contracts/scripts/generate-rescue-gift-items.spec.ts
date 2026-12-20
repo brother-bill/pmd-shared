@@ -20,14 +20,16 @@ const inputs: Record<string, string> = {
     [registryPath]: `
         import { furniture } from './furniture-registry';
         export const POKE_MONEY_ITEM_ID = 'poke_money';
+        export const EGG_ITEM_ID = 'egg';
         export const ITEM_REGISTRY = Object.fromEntries([
             ...Array.from({length: 200}, (_, i) => ({id: 'item_' + i, category: 'material'})),
-            {id: 'tool', category: 'tool'}, {id: 'poke_money', category: 'currency'}, ...furniture,
+            {id: 'tool', category: 'tool'}, {id: 'poke_money', category: 'currency'},
+            {id: 'egg', category: 'egg'}, ...furniture,
         ].map(item => [item.id, item]));`,
     [furniturePath]: `export const furniture = [{id: 'crafted_only', category: 'furniture'}];`,
 };
 
-void it('evaluates mapped entries and imported crafted furniture reproducibly, excluding only money', () => {
+void it('evaluates mapped entries and imported crafted furniture reproducibly, excluding only money and the Egg', () => {
     const output = evaluateRegistry('canonical-commit', path => inputs[path]);
     assert.equal(
         evaluateRegistry('canonical-commit', path => inputs[path]),
@@ -37,6 +39,8 @@ void it('evaluates mapped entries and imported crafted furniture reproducibly, e
     assert.match(output, /'item_199'/);
     assert.match(output, /'tool'/);
     assert.doesNotMatch(output, /'poke_money'/);
+    // The Egg is tied to the save's eggs record, so a rescue may never carry one.
+    assert.doesNotMatch(output, /'egg'/);
     assert.match(output, /canonical-commit/);
     assert.match(output, /furniture-registry.ts: [a-f0-9]{64}/);
     assert.notEqual(
@@ -76,6 +80,22 @@ void it('rejects empty, syntactically truncated, missing and incomplete input in
                 inputs[path].replace("'./furniture-registry'", "'external-package'"),
             ),
         /Unsupported import/,
+    );
+    // A registry without the Egg's id, or without its row, fails closed rather
+    // than letting an Egg back into the list under another name.
+    assert.throws(
+        () =>
+            evaluateRegistry('commit', path =>
+                inputs[path].replace("export const EGG_ITEM_ID = 'egg';", ''),
+            ),
+        /Missing EGG_ITEM_ID/,
+    );
+    assert.throws(
+        () =>
+            evaluateRegistry('commit', path =>
+                inputs[path].replace("{id: 'egg', category: 'egg'}, ", ''),
+            ),
+        /missing or truncated/,
     );
 });
 

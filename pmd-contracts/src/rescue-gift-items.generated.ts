@@ -1,7 +1,7 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
 // Canonical PMD origin/main commit: 4ea4131005773c56a100c63224630857864d2b77
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
-// Every evaluated runtime input (SHA-256); only the currency pseudo-item is excluded.
+// Every evaluated runtime input (SHA-256); only the currency pseudo-item and the Egg are excluded.
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
 // src/app/shared/config/balance.config.ts: 77e526c6763cce56a144ff720c7b6b8c519a4c1d0b1057375cc44bde886fde14
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
@@ -204,7 +204,6 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'dropeye_seed',
     'dusk_stone',
     'dye',
-    'egg',
     'electric_gummi',
     'electrizer',
     'elixir',
