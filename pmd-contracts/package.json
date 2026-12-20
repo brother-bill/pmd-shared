@@ -9,6 +9,10 @@
         ".": {
             "types": "./dist/index.d.ts",
             "default": "./dist/index.js"
+        },
+        "./acquisition-catalog-previous": {
+            "types": "./dist/acquisition-catalog-previous.generated.d.ts",
+            "default": "./dist/acquisition-catalog-previous.generated.js"
         }
     },
     "sideEffects": [
