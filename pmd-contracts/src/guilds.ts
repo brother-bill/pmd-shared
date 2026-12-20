@@ -12,7 +12,7 @@ import { pageOf } from './paging';
  * `http/pmd-guilds/routes.ts`) and nothing else does: there is no shared
  * storage, no guild bank, no guild chat. A guild's card shows only facts the
  * server already holds: its roster, how many members hold each badge, the
- * SOS rescues its members had confirmed and the raid claims they made.
+ * board rescues its members were paid for and the raid claims they made.
  *
  * `z.object` strips unknown keys, as in `world.ts`: a newer server adding a
  * field must not break an older client.
@@ -224,8 +224,12 @@ export type GuildBadgeCount = z.infer<typeof GuildBadgeCountSchema>;
  *
  * - `membersByBadge`: per badge, how many members hold it; a badge no member
  *   holds is absent.
- * - `confirmedRescues`: SOS rescues by current members that the rescued
- *   player confirmed, counted while each was a member.
+ * - `confirmedRescues`: rescues from the rescue board that a current member
+ *   was paid for, whenever each was made (before or after they joined), with
+ *   or without the rescued player's thank-you (owner, 2026-12-20, #7037).
+ *   Rescue codes never count, and one rescue counts once, for its paid
+ *   rescuer. The field keeps its old name, from when only confirmed rescues
+ *   counted, for wire compatibility.
  * - `raidClaims`: raid rewards current members claimed while members.
  */
 export const GuildStatsSchema = z.object({
