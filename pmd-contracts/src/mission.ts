@@ -167,11 +167,38 @@ export const MissionSchema = z.object({
 export type Mission = z.infer<typeof MissionSchema>;
 
 /**
- * The shallowest floor an escort may lead to. An escort to floor 1 cannot be
- * completed (player report; owner ruling 2026-12-04: an escort to floor 1
- * should not exist), so `generateDailyBoard` never posts one.
+ * The shallowest floor a daily board notice of any type may point at. An
+ * escort to floor 1 cannot be completed (player report; owner ruling
+ * 2026-12-04: an escort to floor 1 should not exist), and no other notice
+ * belongs there either (owner, 2026-12-19: a daily rescue on the first floor
+ * "shouldn't be possible"). `generateDailyBoard` posts no escort to floor 1
+ * on any board, and no notice of any type there on a board from
+ * `BOARD_FLOOR_RULE_FROM_DAY` on.
  */
-export const MIN_ESCORT_FLOOR = 2;
+export const MIN_BOARD_TARGET_FLOOR = 2;
+
+/**
+ * The first game day (`YYYY-MM-DD`) whose board holds every notice type to
+ * `MIN_BOARD_TARGET_FLOOR`. Earlier boards keep their floor-1 rescues,
+ * find-item, deliver-item and outlaw notices exactly as they were served,
+ * because api-time regenerates a past board to check what it was handed: a
+ * turn-in by the notice's id, and an Egg's hatch against the notice's floor
+ * (`mintEgg`, for an Egg of any age), which a moved floor would refuse.
+ *
+ * The deploy rule of the seeded generator pin (`SEEDED_GENERATOR_PINS`, doc
+ * 87 §4.3) applies: this day must not start before a deploy carrying it is
+ * live on both the client and api-time. It is the day the owner set for the
+ * next deploy's generator 20 pin (2026-12-19); if that deploy slips past it,
+ * move both before deploying. Never move it to a day already played.
+ */
+export const BOARD_FLOOR_RULE_FROM_DAY = '2026-12-23';
+
+/**
+ * The shallowest floor an escort may lead to, on every board: the same floor
+ * as `MIN_BOARD_TARGET_FLOOR`, kept under its own name for its importers
+ * (pmd-online) and `isUnfinishableEscort`.
+ */
+export const MIN_ESCORT_FLOOR = MIN_BOARD_TARGET_FLOOR;
 
 /**
  * An escort whose destination is shallower than `MIN_ESCORT_FLOOR`: a job
