@@ -1096,6 +1096,12 @@ export {
     WORLD_CHAT_KINDS_DEFAULT,
     WORLD_CHAT_TEXT_MAX_CHARS,
     WORLD_CLOSE_CODES,
+    WORLD_DM_KINDS,
+    WORLD_DM_REFUSALS,
+    WORLD_FRIENDS_FRAME_MAX_BYTES,
+    WORLD_FRIENDS_TOKEN_AUDIENCE,
+    WORLD_FRIENDS_TOKEN_MAX_CHARS,
+    WORLD_FRIENDS_TOKEN_TTL_S,
     WORLD_HELLO_TIMEOUT_MS,
     WORLD_MAX_FRAME_BYTES,
     WORLD_NAMES_DEFAULT,
@@ -1124,6 +1130,7 @@ export {
     WORLD_UNKNOWN_BYE_REASON,
     WORLD_UNKNOWN_REFUSE_REASON,
     SUPPORTED_WORLD_PROTOCOL_VERSIONS,
+    WorldAccountIdSchema,
     WorldActionNameSchema,
     WorldAwaySchema,
     WorldByeFrameSchema,
@@ -1139,6 +1146,15 @@ export {
     WorldClientMsgFrameSchema,
     WorldDirectoryEntrySchema,
     WorldDirectorySchema,
+    WorldDmClientFrameSchema,
+    WorldDmPayloadSchema,
+    WorldDmRefusalSchema,
+    WorldDmReplyFrameSchema,
+    WorldDmServerFrameSchema,
+    WorldFriendsClientFrameSchema,
+    WorldFriendsOnlineFrameSchema,
+    WorldFriendsTokenClaimsSchema,
+    WorldFriendsTokenSchema,
     WorldHelloFrameSchema,
     WorldIdSchema,
     WorldNoticeFrameSchema,
@@ -1183,6 +1199,13 @@ export type {
     WorldClientFrame,
     WorldDirectory,
     WorldDirectoryEntry,
+    WorldDmClientFrame,
+    WorldDmRefusal,
+    WorldDmReplyFrame,
+    WorldDmServerFrame,
+    WorldFriendsClientFrame,
+    WorldFriendsOnlineFrame,
+    WorldFriendsTokenClaims,
     WorldNoticeFrame,
     WorldPayload,
     WorldPhase,
@@ -1192,6 +1215,7 @@ export type {
     WorldRecentLine,
     WorldRefuseReason,
     WorldRelayKind,
+    WorldReportFrame,
     WorldRegionId,
     WorldRegionRoom,
     WorldRoomKey,
@@ -1220,8 +1244,9 @@ export type { WorldHealth, WorldVersion } from './world-http';
 export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-filter';
 
 // The world ticket api-time issues; its claims are WorldTicketClaimsSchema above.
-export { WorldTicketRequestSchema, WorldTicketResponseSchema } from './world-ticket';
-export type { WorldTicketRequest } from './world-ticket';
+// The friends token likewise (Friends chat, doc 84): WorldFriendsTokenClaimsSchema.
+export { WorldFriendsTokenResponseSchema, WorldTicketRequestSchema, WorldTicketResponseSchema } from './world-ticket';
+export type { WorldFriendsTokenResponse, WorldTicketRequest } from './world-ticket';
 
 // The player's online standing (anti-cheat): consent to the online-play
 // notice, admin notices, bans, and the refusals the world ticket answers.
@@ -1414,8 +1439,12 @@ export type { TurnCredentials } from './turn';
 export { DevToolsAccessSchema } from './dev-tools';
 export type { DevToolsAccess } from './dev-tools';
 
-// Account friends and friend-plot deeds (doc 19 §4 / doc 22 §6.4).
+// Account friends and friend-plot deeds (doc 19 §4 / doc 22 §6.4), and blocks (doc 84).
 export {
+    BLOCK_LIMITS,
+    BlockWorldPlayerSchema,
+    BlockedPlayerSchema,
+    BlocksResponseSchema,
     FRIEND_LIMITS,
     FRIEND_ERROR_CODES,
     FriendSchema,
@@ -1426,6 +1455,9 @@ export {
     SendWorldFriendRequestSchema,
 } from './friends';
 export type {
+    BlockWorldPlayer,
+    BlockedPlayer,
+    BlocksResponse,
     Friend,
     FriendRequest,
     FriendsResponse,

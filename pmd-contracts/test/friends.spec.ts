@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import {
+    BLOCK_LIMITS,
+    BlockWorldPlayerSchema,
+    BlockedPlayerSchema,
+    BlocksResponseSchema,
     FRIEND_ERROR_CODES,
     FRIEND_LIMITS,
     FriendSchema,
@@ -46,6 +50,26 @@ async function runTests(): Promise<void> {
         assert.ok(FRIEND_ERROR_CODES.includes('friend-limit'));
         assert.ok(FRIEND_ERROR_CODES.includes('pending-outgoing-limit'));
         assert.ok(FRIEND_ERROR_CODES.includes('request-gone'));
+    });
+    await it('lists blocked players by card and since, at most maxBlocked', () => {
+        const blocked = { ...card, since: friend.since };
+        assert.deepEqual(BLOCK_LIMITS, { maxBlocked: 200 });
+        assert.deepEqual(BlockedPlayerSchema.parse(blocked), blocked);
+        assert.equal(BlockedPlayerSchema.safeParse(card).success, false);
+        assert.deepEqual(BlocksResponseSchema.parse({ blocked: [blocked] }), { blocked: [blocked] });
+        assert.equal(BlocksResponseSchema.safeParse({ blocked: Array.from({ length: 200 }, () => blocked) }).success, true);
+        assert.equal(BlocksResponseSchema.safeParse({ blocked: Array.from({ length: 201 }, () => blocked) }).success, false);
+    });
+    await it('blocks a world stranger by a card token, never by an account id', () => {
+        assert.deepEqual(BlockWorldPlayerSchema.parse({ token: 'a.b.c' }), { token: 'a.b.c' });
+        assert.deepEqual(BlockWorldPlayerSchema.parse({ token: 'a.b.c', userId: 2 }), { token: 'a.b.c' });
+        for (const token of ['', 'x'.repeat(2049), 2, null]) {
+            assert.equal(BlockWorldPlayerSchema.safeParse({ token }).success, false);
+        }
+    });
+    await it('refuses a request to a blocked account, and a block past the limit, with codes of their own', () => {
+        assert.ok(FRIEND_ERROR_CODES.includes('blocked'));
+        assert.ok(FRIEND_ERROR_CODES.includes('block-limit'));
     });
 }
 
