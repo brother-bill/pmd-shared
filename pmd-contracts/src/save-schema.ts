@@ -407,9 +407,13 @@ export const PmdRosterEntrySchema = z.object({
      * is a typo is refused instead of stored.
      *
      * Closed also means an older api-time REFUSES a blob carrying a value it
-     * has not heard of: `'gift'` (a player gift accepted, gifts.ts) and
+     * has not heard of: `'gift'` (a player gift accepted, gifts.ts),
      * `'minecraft'` (a Pokémon brought in from Minecraft, minecraft-travel.ts)
-     * must each be deployed on api-time before any client sends it.
+     * and `'egg'` (a hatchling, pmd-online doc 91 §4; the register's own
+     * `RegisterOrigin` has said `egg` since the hatch shipped) must each be
+     * deployed on api-time before any client sends it. Rows saved before a
+     * value existed keep what they were saved with (a hatchling from before
+     * `'egg'` stays `'unfiled'`); nothing migrates them.
      */
     origin: z
         .enum([
@@ -424,6 +428,7 @@ export const PmdRosterEntrySchema = z.object({
             'brobot',
             'gift',
             'minecraft',
+            'egg',
         ])
         .optional(),
     /** Historical vault withdrawal identity, not proof of registration. Preserve

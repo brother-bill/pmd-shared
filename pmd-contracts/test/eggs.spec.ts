@@ -3,7 +3,11 @@ import { describe, it } from 'node:test';
 import {
     EGG_BOARD_CHANCE,
     EGG_HATCH_SLACK_MINUTES,
+    PmdRosterEntrySchema,
+    PutSaveRequestSchema,
     RegisterOriginSchema,
+    SAVE_SCHEMA_VERSION,
+    SaveResponseSchema,
     boardEgg,
     eggHatchDueAt,
     gameDayKey,
@@ -106,6 +110,42 @@ async function runTests(): Promise<void> {
     await describe('the register origin', async () => {
         await it('names a hatch as `egg`', () => {
             assert.equal(RegisterOriginSchema.safeParse('egg').success, true);
+        });
+    });
+
+    await describe('the save\'s roster origin (doc 91 §4)', async () => {
+        const stamp = '2026-12-20T12:00:00.000Z';
+        const hatchling = {
+            id: '00000000-0000-4000-8000-000000000091', species: 'Togepi', dexNo: 175, level: 1, xp: 0,
+            moves: ['Growl'], heldItem: null, partySlot: -1, isBossRecruit: false,
+            recruitedAt: stamp, origin: 'egg',
+        };
+        const blob = (entry: Record<string, unknown>) => ({
+            profile: { id: 'main', teamName: 'Riverbank', money: 0, rankPoints: 0, storyFlags: {}, updatedAt: stamp },
+            roster: [entry], bag: [], storage: [], missions: [], savedAt: stamp, schemaVersion: SAVE_SCHEMA_VERSION,
+            progress: { id: 'main', highestUnlockedIndex: 1, clearedIds: [], updatedAt: stamp },
+        });
+
+        await it('files a hatchling as `egg`', () => {
+            assert.deepEqual(PmdRosterEntrySchema.parse(hatchling), hatchling);
+        });
+
+        await it('is accepted by the PUT body api-time reads, and comes back unchanged on a restore', () => {
+            const sent = PutSaveRequestSchema.parse(blob(hatchling));
+            const restored = SaveResponseSchema.parse(JSON.parse(JSON.stringify({
+                savedAt: stamp, schemaVersion: SAVE_SCHEMA_VERSION, blob: sent,
+            }))).blob;
+            assert.ok(restored);
+            assert.equal(restored.roster[0]?.origin, 'egg');
+        });
+
+        await it('still accepts a hatchling saved before `egg` as `unfiled` (nothing migrates it)', () => {
+            assert.equal(PmdRosterEntrySchema.safeParse({ ...hatchling, origin: 'unfiled' }).success, true);
+        });
+
+        await it('stays closed: a near miss is refused rather than stored', () => {
+            assert.equal(PmdRosterEntrySchema.safeParse({ ...hatchling, origin: 'eggs' }).success, false);
+            assert.equal(PmdRosterEntrySchema.safeParse({ ...hatchling, origin: 'Egg' }).success, false);
         });
     });
 }
