@@ -296,17 +296,36 @@ void describe('the generator pin (doc 87 §4.3)', () => {
         assert.equal(seededGeneratorVersionFor('2026-12-20'), 19);
     });
 
-    void it('plays generator 20 (buried items only in walls something can open, fewer Monster Houses on the later dungeons) from 2026-12-23', () => {
-        // Owner, 2026-12-19: moved from 2026-12-21 so it cannot start before a deploy carrying it.
-        assert.deepEqual(SEEDED_GENERATOR_PINS[4], { fromDay: '2026-12-23', version: 20 });
-        assert.equal(seededGeneratorVersionFor('2026-12-22'), 19);
-        assert.equal(seededRunFor('2026-12-22')?.generatorVersion, 19);
-        assert.equal(seededGeneratorVersionFor('2026-12-23'), 20);
-        assert.equal(seededRunFor('2026-12-23')?.generatorVersion, 20);
-        assert.equal(seededGeneratorVersionFor('2027-03-14'), 20);
-        // One row for both changes: the Monster House rates joined 20 rather than taking a 21.
-        assert.equal(SEEDED_GENERATOR_PINS.filter(pin => pin.version === 20).length, 1);
-        assert.equal(SEEDED_GENERATOR_PINS.at(-1)?.version, 20);
+    void it('never plays generator 20, which shipped but whose day was never reached (#7345)', () => {
+        // Its row (2026-12-23) was dropped before that day: a client plays only
+        // its own GENERATOR_VERSION, so the generator-21 build would refuse it.
+        assert.ok(!SEEDED_GENERATOR_PINS.some(pin => pin.version === 20));
+        for (const day of ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']) {
+            assert.notEqual(seededGeneratorVersionFor(day), 20, day);
+        }
+    });
+
+    void it('plays generator 21 (at most two traps in a Monster House, one trap a floor on DL 9-11, Ghosts over chasms) from 2026-12-23, or 2026-12-21', () => {
+        // Operator, 2026-12-20 (#7345): 2026-12-23, which may move to
+        // 2026-12-21 if the deploy lands before 07:00 UTC that day. Never a
+        // day already served on 19 (2026-12-20 or earlier). Everything below
+        // follows the row, so moving it is a one-line change.
+        const v21 = SEEDED_GENERATOR_PINS.at(-1);
+        assert.ok(v21);
+        assert.equal(v21.version, 21);
+        assert.ok(v21.fromDay === '2026-12-23' || v21.fromDay === '2026-12-21', v21.fromDay);
+        assert.equal(SEEDED_GENERATOR_PINS.length, 5);
+        const dayBefore = v21.fromDay === '2026-12-23' ? '2026-12-22' : '2026-12-20';
+        assert.equal(seededGeneratorVersionFor(dayBefore), 19);
+        assert.equal(seededRunFor(dayBefore)?.generatorVersion, 19);
+        assert.equal(seededGeneratorVersionFor('2026-12-20'), 19);
+        assert.equal(seededGeneratorVersionFor(v21.fromDay), 21);
+        assert.equal(seededRunFor(v21.fromDay)?.generatorVersion, 21);
+        assert.equal(seededGeneratorVersionFor('2027-03-14'), 21);
+        // A week plays its Monday's pin: 2026-W52 (Monday 2026-12-21) is 21
+        // only if the row moves to 2026-12-21; 2026-W53 is 21 either way.
+        assert.equal(seededWeekFor('2026-W52')?.generatorVersion, v21.fromDay === '2026-12-21' ? 21 : 19);
+        assert.equal(seededWeekFor('2026-W53')?.generatorVersion, 21);
     });
 
     void it('is carried by every run, the weekly pinned to its Monday', () => {

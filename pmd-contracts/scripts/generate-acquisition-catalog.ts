@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import {
     canonical,
     compare,
@@ -52,6 +54,12 @@ const MIN_DUNGEONS = 100;
 const SUBSTITUTE_SPRITE_ID = '0000';
 
 const OUTPUT = resolve(__dirname, '../../src/acquisition-catalog.generated.ts');
+/**
+ * The catalog before the current one (owner 2026-12-20, #7062): api-time
+ * accepts both, so a recruit seals in the gap after an api-time deploy moved
+ * the catalog and before the client's deploy caught up.
+ */
+const PREVIOUS_OUTPUT = resolve(__dirname, '../../src/acquisition-catalog-previous.generated.ts');
 const ROOT = resolve(__dirname, '../../../../..');
 
 interface PoolEntry {
@@ -227,17 +235,53 @@ function sortedRecord<T>(record: Record<string, T>): Record<string, T> {
     return Object.fromEntries(Object.entries(record).sort(([a], [b]) => compare(a, b)));
 }
 
+const FREEZE: readonly string[] = [
+    'function freeze<T>(value: T): T {',
+    "    if (value && typeof value === 'object') {",
+    '        for (const item of Object.values(value)) freeze(item);',
+    '        Object.freeze(value);',
+    '    }',
+    '    return value;',
+    '}',
+];
+
+/** `export const <name>: AcquisitionCatalog = freeze({ … });`, one line per entry. */
+function renderCatalogLiteral(name: string, catalog: Catalog): string[] {
+    const json = JSON.stringify;
+    const pool = (entry: PoolEntry): string =>
+        `            { species: ${json(entry.species)}, floors: ${
+            entry.floors ? `[${entry.floors.join(', ')}]` : 'null'
+        } },`;
+    return [
+        `export const ${name}: AcquisitionCatalog = freeze({`,
+        `    rareCoatChance: ${json(catalog.rareCoatChance)},`,
+        '    dungeons: {',
+        ...Object.entries(catalog.dungeons).flatMap(([id, dungeon]) => [
+            `        ${json(id)}: { floors: ${dungeon.floors}, pool: [`,
+            ...dungeon.pool.map(pool),
+            '        ] },',
+        ]),
+        '    },',
+        '    species: {',
+        ...Object.entries(catalog.species).map(
+            ([species, entry]) =>
+                `        ${json(species)}: { dexNo: ${entry.dexNo}, gender: ${
+                    typeof entry.gender === 'string'
+                        ? json(entry.gender)
+                        : `{ male: ${json(entry.gender.male)} }`
+                } },`,
+        ),
+        '    },',
+        '});',
+    ];
+}
+
 function render(
     commit: string,
     inputs: readonly (readonly [string, string])[],
     version: string,
     catalog: Catalog,
 ): string {
-    const json = JSON.stringify;
-    const pool = (entry: PoolEntry): string =>
-        `            { species: ${json(entry.species)}, floors: ${
-            entry.floors ? `[${entry.floors.join(', ')}]` : 'null'
-        } },`;
     return [
         '// GENERATED FILE — DO NOT EDIT BY HAND.',
         '// Canonical PMD origin/main commit: ' + commit,
@@ -276,34 +320,9 @@ function render(
         '',
         `export const ACQUISITION_CATALOG_VERSION = '${version}';`,
         '',
-        'function freeze<T>(value: T): T {',
-        "    if (value && typeof value === 'object') {",
-        '        for (const item of Object.values(value)) freeze(item);',
-        '        Object.freeze(value);',
-        '    }',
-        '    return value;',
-        '}',
+        ...FREEZE,
         '',
-        'export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({',
-        `    rareCoatChance: ${json(catalog.rareCoatChance)},`,
-        '    dungeons: {',
-        ...Object.entries(catalog.dungeons).flatMap(([id, dungeon]) => [
-            `        ${json(id)}: { floors: ${dungeon.floors}, pool: [`,
-            ...dungeon.pool.map(pool),
-            '        ] },',
-        ]),
-        '    },',
-        '    species: {',
-        ...Object.entries(catalog.species).map(
-            ([name, species]) =>
-                `        ${json(name)}: { dexNo: ${species.dexNo}, gender: ${
-                    typeof species.gender === 'string'
-                        ? json(species.gender)
-                        : `{ male: ${json(species.gender.male)} }`
-                } },`,
-        ),
-        '    },',
-        '});',
+        ...renderCatalogLiteral('ACQUISITION_CATALOG', catalog),
         '',
         '// Own keys only: an id such as `constructor` or `__proto__` is never a catalog entry.',
         'const own = (record: object, key: string): boolean =>',
@@ -331,6 +350,125 @@ function render(
     ].join('\n');
 }
 
+const VERSION_LINE = /^export const ACQUISITION_CATALOG_VERSION = '([a-f0-9]{64})';$/m;
+const COMMIT_LINE = /^\/\/ Canonical PMD origin\/main commit: ([a-f0-9]{40})$/m;
+
+function catalogVersionOf(text: string, what: string): string {
+    const version = VERSION_LINE.exec(text)?.[1];
+    if (!version) throw new Error(`${what} has no ACQUISITION_CATALOG_VERSION`);
+    return version;
+}
+
+/**
+ * The catalog a generated `acquisition-catalog.generated.ts` holds, read by
+ * evaluating it (it imports nothing), so the outgoing catalog is carried over
+ * exactly as it was written.
+ */
+export function readGeneratedCatalog(text: string): {
+    version: string;
+    commit: string | undefined;
+    catalog: Catalog;
+} {
+    const version = catalogVersionOf(text, 'The recorded acquisition catalog');
+    const result = ts.transpileModule(text, {
+        fileName: 'acquisition-catalog.generated.ts',
+        reportDiagnostics: true,
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    if (result.diagnostics?.some(d => d.category === ts.DiagnosticCategory.Error)) {
+        throw new Error('The recorded acquisition catalog is not valid TypeScript');
+    }
+    const exports: Record<string, unknown> = {};
+    runInNewContext(
+        result.outputText,
+        {
+            exports,
+            require: (specifier: string) => {
+                throw new Error(`The recorded acquisition catalog imports ${specifier}`);
+            },
+        },
+        { filename: 'acquisition-catalog.generated.ts', timeout: 5000 },
+    );
+    const catalog = exports.ACQUISITION_CATALOG as Partial<Catalog> | undefined;
+    if (
+        exports.ACQUISITION_CATALOG_VERSION !== version ||
+        !catalog ||
+        typeof catalog.rareCoatChance !== 'number' ||
+        !catalog.dungeons ||
+        typeof catalog.dungeons !== 'object' ||
+        !catalog.species ||
+        typeof catalog.species !== 'object'
+    ) {
+        throw new Error('The recorded acquisition catalog has no ACQUISITION_CATALOG');
+    }
+    // A plain, unfrozen copy in the evaluated key order (already sorted).
+    const plain = JSON.parse(JSON.stringify(catalog)) as Catalog;
+    return { version, commit: COMMIT_LINE.exec(text)?.[1], catalog: plain };
+}
+
+/** `acquisition-catalog-previous.generated.ts` for the catalog `recorded` holds. */
+export function renderPreviousCatalog(recorded: string): string {
+    const { version, commit, catalog } = readGeneratedCatalog(recorded);
+    return [
+        '// GENERATED FILE — DO NOT EDIT BY HAND.',
+        '// The acquisition catalog before the current one (owner 2026-12-20, #7062). api-time',
+        '// accepts it beside ACQUISITION_CATALOG, so a recruit seals in the gap after an api-time',
+        '// deploy moved the catalog and before the client caught up. generate:acquisition-catalog',
+        '// writes it from the outgoing acquisition-catalog.generated.ts whenever it writes one',
+        '// with another ACQUISITION_CATALOG_VERSION. Nothing under the package root imports it:',
+        "// it is the package's ./acquisition-catalog-previous subpath, kept out of client bundles.",
+        `// Outgoing catalog read at PMD origin/main commit: ${commit ?? 'unrecorded'}`,
+        '',
+        "import type { AcquisitionCatalog } from './acquisition-catalog.generated';",
+        '',
+        `export const ACQUISITION_CATALOG_PREVIOUS_VERSION = '${version}';`,
+        '',
+        ...FREEZE,
+        '',
+        ...renderCatalogLiteral('ACQUISITION_CATALOG_PREVIOUS', catalog),
+        '',
+    ].join('\n');
+}
+
+export interface CatalogFiles {
+    /** `src/acquisition-catalog.generated.ts`. */
+    readonly current: string;
+    /** `src/acquisition-catalog-previous.generated.ts`. */
+    readonly previous: string;
+}
+
+/**
+ * Check or write a freshly generated catalog. `--check` compares the current
+ * file alone, so the previous file never fails it. A write that moves
+ * `ACQUISITION_CATALOG_VERSION` first rotates the outgoing catalog into the
+ * previous file; no write (an identical rerun, or `--content-only` over the
+ * same content) rotates nothing. A missing previous file is seeded from the
+ * catalog on disk, so it always exists.
+ */
+export function writeAcquisitionCatalog(
+    output: string,
+    { check, contentOnly }: { check: boolean; contentOnly: boolean },
+    files: CatalogFiles = { current: OUTPUT, previous: PREVIOUS_OUTPUT },
+): void {
+    const recorded = readFileSync(files.current, 'utf8');
+    if (check) {
+        if (!generatedMatches(recorded, output, contentOnly))
+            throw new Error(
+                staleCatalogMessage('Acquisition catalog', 'generate:acquisition-catalog', output),
+            );
+        return;
+    }
+    const write = !contentOnly || !sameCatalogContent(recorded, output);
+    const rotate =
+        write &&
+        catalogVersionOf(recorded, 'The recorded acquisition catalog') !==
+            catalogVersionOf(output, 'The generated acquisition catalog');
+    if (rotate || !existsSync(files.previous)) {
+        writeFileSync(files.previous, renderPreviousCatalog(recorded));
+    }
+    if (write) writeFileSync(files.current, output);
+}
+
 export function main(args: string[]): void {
     const { source, at, candidate, check, contentOnly } = parseGeneratorArgs(args);
     // The compiled script lives in .test-dist/scripts; output is always this root lib.
@@ -343,14 +481,7 @@ export function main(args: string[]): void {
         at,
         candidate,
     });
-    if (check) {
-        if (!generatedMatches(readFileSync(OUTPUT, 'utf8'), output, contentOnly))
-            throw new Error(
-                staleCatalogMessage('Acquisition catalog', 'generate:acquisition-catalog', output),
-            );
-    } else if (!contentOnly || !sameCatalogContent(readFileSync(OUTPUT, 'utf8'), output)) {
-        writeFileSync(OUTPUT, output);
-    }
+    writeAcquisitionCatalog(output, { check, contentOnly });
 }
 
 if (require.main === module) main(process.argv.slice(2));
