@@ -289,9 +289,19 @@ export const pmdOpenAcquisitionRun = defineRoute({
         Every refusal is a keyed \`acquisition.*\` code (\`ACQUISITION_ERRORS\`)
         as the \`message\`, which the client treats as a missed slot: 400
         \`acquisition.protocol-unsupported\`, \`acquisition.catalog-mismatch\`
-        (not exactly the server's catalog) or \`acquisition.dungeon-unknown\`;
-        409 \`acquisition.run-day-cap\` past
+        or \`acquisition.dungeon-unknown\`; 409 \`acquisition.run-day-cap\` past
         \`ACQUISITION_CONFIG.runGrantsPerDay\` run grants this game day.
+
+        The server accepts two catalogs: its current one and the one before
+        it (\`ACQUISITION_CATALOG_PREVIOUS\`), so a recruit still seals in the
+        gap after an api-time deploy moved the catalog and before the
+        client's deploy caught up. \`acquisition.catalog-mismatch\` means
+        \`catalogVersion\` is neither; its body
+        (\`AcquisitionCatalogMismatchRefusalSchema\`) carries the key as both
+        \`code\` and \`message\`, and the server's CURRENT \`catalogVersion\`.
+        The dungeon is looked up in the catalog the request names, and the
+        run grant echoes that \`catalogVersion\`: the run stays under the
+        catalog it was opened with.
 
         The bag carried in (\`loadout\`) is stored on the run row for
         \`ACQUISITION_CONFIG.retentionMs\` (14 days) past the window and
@@ -305,11 +315,14 @@ export const pmdOpenAcquisitionRun = defineRoute({
     headers: idempotencyKeyHeader(),
     body: OpenAcquisitionRunRequestSchema,
     responses: {
-        201: { description: 'The run grant (or, on a retry, the one already opened under the key)', body: AcquisitionRunGrantSchema },
+        201: { description: 'The run grant (or, on a retry, the one already opened under the key), echoing the catalog it was opened under', body: AcquisitionRunGrantSchema },
         400: { description: doc`
             Not a valid body; no \`Idempotency-Key\` uuid
             (\`idempotency-required\`); \`acquisition.protocol-unsupported\`,
-            \`acquisition.catalog-mismatch\` or \`acquisition.dungeon-unknown\`
+            \`acquisition.catalog-mismatch\` (neither the server's current nor
+            its previous catalog; the body carries the server's current
+            \`catalogVersion\`, \`AcquisitionCatalogMismatchRefusalSchema\`) or
+            \`acquisition.dungeon-unknown\`
         `, body: PmdErrorResponse },
         ...signedIn,
         409: { description: '`acquisition.run-day-cap`: the game day\'s run grants are spent', body: PmdErrorResponse },
@@ -350,6 +363,13 @@ export const pmdReserveAcquisitionSlot = defineRoute({
         \`acquisition.run-cap\` (\`slotsPerRun\`, or any slot on a
         loadout-only run, whose cap is 0) and \`acquisition.day-cap\`
         (\`slotsPerDay\`).
+
+        \`acquisition.catalog-mismatch\` means \`catalogVersion\` is neither
+        the server's current catalog nor the one before it; its body
+        (\`AcquisitionCatalogMismatchRefusalSchema\`) carries the server's
+        CURRENT \`catalogVersion\`. The floor and pool are checked against
+        the catalog the run was opened under, and the slot grant echoes that
+        run's \`catalogVersion\`, as the run grant did.
     `,
     params: z.object({
         runKey: uuidParam('The run grant\'s `runKey`.'),
@@ -357,11 +377,13 @@ export const pmdReserveAcquisitionSlot = defineRoute({
     headers: idempotencyKeyHeader(),
     body: ReserveAcquisitionSlotRequestSchema,
     responses: {
-        201: { description: 'The slot grant: the identity the offer must show', body: AcquisitionSlotGrantSchema },
+        201: { description: 'The slot grant: the identity the offer must show, echoing the catalog its run was opened under', body: AcquisitionSlotGrantSchema },
         400: { description: doc`
             Not a valid body, or \`runKey\` is not a uuid; no
             \`Idempotency-Key\` uuid (\`idempotency-required\`);
-            \`acquisition.protocol-unsupported\`, \`acquisition.catalog-mismatch\`,
+            \`acquisition.protocol-unsupported\`, \`acquisition.catalog-mismatch\`
+            (neither the server's current nor its previous catalog; the body
+            carries the server's current \`catalogVersion\`),
             \`acquisition.dungeon-unknown\`, \`acquisition.floor-out-of-range\` or
             \`acquisition.species-not-in-pool\`
         `, body: PmdErrorResponse },

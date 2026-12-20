@@ -1,5 +1,7 @@
 import type { BoardDungeon, Mission, MissionType } from './mission';
-import { DEFAULT_BOARD_DUNGEONS, MIN_ESCORT_FLOOR } from './mission';
+import {
+    BOARD_FLOOR_RULE_FROM_DAY, DEFAULT_BOARD_DUNGEONS, MIN_BOARD_TARGET_FLOOR, MIN_ESCORT_FLOOR,
+} from './mission';
 import type { BoardDifficulty } from './board-rewards';
 import { rollBoardReward } from './board-rewards';
 import { hashString, mulberry32, pick } from './rng';
@@ -61,38 +63,58 @@ function difficultyFor(index: number): BoardDifficulty {
 /**
  * Floors a daily board notice can point at: 1 to this. Narrower than the
  * schema's `MISSION_MAX_TARGET_FLOOR`, which a player rescue from a deep
- * floor needs: the board's own roll is unchanged, so every board is
- * byte-identical. Anything describing what the BOARD pays (pmd-online's
+ * floor needs: raising that cap left the board's own roll as it was.
+ * Anything describing what the BOARD pays (pmd-online's
  * wiki) reads this, never the schema's cap.
  */
 export const BOARD_MAX_TARGET_FLOOR = 5;
 
 /**
+ * The shallowest floor a notice of `type` on game day `dayKey`'s board may
+ * point at. An escort never goes shallower than `MIN_ESCORT_FLOOR` (owner
+ * ruling 2026-12-04), on every board. Every other type is held to
+ * `MIN_BOARD_TARGET_FLOOR` from `BOARD_FLOOR_RULE_FROM_DAY` on (owner,
+ * 2026-12-19), and keeps floor 1 on the boards before it, as they were
+ * served. An omitted `dayKey` means a board under today's rule.
+ */
+export function minTargetFloorFor(type: MissionType, dayKey?: string): number {
+    if (type === 'escort') return MIN_ESCORT_FLOOR;
+    // `YYYY-MM-DD` keys order as strings.
+    if (dayKey !== undefined && dayKey < BOARD_FLOOR_RULE_FROM_DAY) return 1;
+    return MIN_BOARD_TARGET_FLOOR;
+}
+
+/**
  * A notice's target floor from its ONE floor draw `u` (in [0, 1)).
  *
- * Every type takes floor 1 + floor(u * 5), as the board always has, except
- * an escort, which never goes shallower than `MIN_ESCORT_FLOOR` (owner
- * ruling 2026-12-04: an escort to floor 1 cannot be completed). Only the
- * floor-1 slice of an escort's draw moves, spread evenly over floors 2-5 by
- * where the draw fell inside that slice. The draw count is unchanged, so
- * every other notice on every board stays byte-identical, and an escort
- * that already rolled floor 2 or deeper keeps it.
+ * The draw lands on floor 1 + floor(u * 5), as the board always has; a
+ * floor shallower than the notice's minimum (`minTargetFloorFor`) is moved.
+ * Only that shallow slice of the draw moves, spread evenly over the floors
+ * the notice may take by where the draw fell inside the slice. The draw
+ * count is unchanged, so every other field of every notice stays as it was
+ * (only `reward`, which reads the floor, follows it), and a notice that
+ * already rolled deep enough keeps its floor.
+ *
+ * @param dayKey - the board's game day; omitted means today's rule
  */
-export function rollTargetFloor(u: number, type: MissionType): number {
+export function rollTargetFloor(u: number, type: MissionType, dayKey?: string): number {
     const floor = 1 + Math.floor(u * BOARD_MAX_TARGET_FLOOR);
-    if (type !== 'escort' || floor >= MIN_ESCORT_FLOOR) return floor;
-    // u fell in the shallow slice [0, (MIN_ESCORT_FLOOR - 1) / 5): rescale it
-    // to [0, 1) over that slice and lay it across the floors an escort may
-    // take. Multiplied out rather than divided by the slice, which is not a
-    // binary fraction.
-    const within = (u * BOARD_MAX_TARGET_FLOOR) / (MIN_ESCORT_FLOOR - 1);
-    const span = BOARD_MAX_TARGET_FLOOR - MIN_ESCORT_FLOOR + 1;
-    return Math.min(BOARD_MAX_TARGET_FLOOR, MIN_ESCORT_FLOOR + Math.floor(within * span));
+    const min = minTargetFloorFor(type, dayKey);
+    if (floor >= min) return floor;
+    // u fell in the shallow slice [0, (min - 1) / 5): rescale it to [0, 1)
+    // over that slice and lay it across the floors this notice may take.
+    // Multiplied out rather than divided by the slice, which is not a binary
+    // fraction.
+    const within = (u * BOARD_MAX_TARGET_FLOOR) / (min - 1);
+    const span = BOARD_MAX_TARGET_FLOOR - min + 1;
+    return Math.min(BOARD_MAX_TARGET_FLOOR, min + Math.floor(within * span));
 }
 
 /**
  * The day's mission board: 8–12 missions spanning difficulty 1–5. Never an
- * escort to floor 1 (`rollTargetFloor`, `isUnfinishableEscort`).
+ * escort to floor 1 (`isUnfinishableEscort`), and from
+ * `BOARD_FLOOR_RULE_FROM_DAY` on no notice of any type there
+ * (`rollTargetFloor`).
  *
  * @param dateUtc - 'YYYY-MM-DD' (UTC); boards reset at 00:00 UTC
  * @param universe - dungeon pool; defaults to the shared registry snapshot
@@ -113,7 +135,7 @@ export function generateDailyBoard(
 
         const type = pick(rng, MISSION_TYPES);
         const difficulty = difficultyFor(dungeon.index);
-        const targetFloor = rollTargetFloor(rng(), type);
+        const targetFloor = rollTargetFloor(rng(), type, dateUtc);
 
         const mission: Mission = {
             id: `daily-${dateUtc}-${i}`,
