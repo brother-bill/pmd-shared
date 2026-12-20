@@ -309,8 +309,10 @@ async function runTests(): Promise<void> {
         assert.equal(new Set(RESCUE_GIFT_ITEM_IDS).size, RESCUE_GIFT_ITEM_IDS.length);
         for (const id of ['oran_berry', 'watering_can', 'toolbox', 'wood', 'craft_barrel_of_wood'])
             assert.equal(isRescueGiftItemId(id), true, id);
-        for (const id of ['', 'poke_money', 'unknown_item'])
-            assert.equal(isRescueGiftItemId(id), false);
+        // The Egg is tied to the save's eggs record (pmd-online doc 91 §8), so a
+        // crafted request naming one is refused like Poké.
+        for (const id of ['', 'poke_money', 'egg', 'unknown_item'])
+            assert.equal(isRescueGiftItemId(id), false, id);
     });
 }
 
