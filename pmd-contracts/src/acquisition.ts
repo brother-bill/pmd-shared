@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import {
-    ACQUISITION_CATALOG_VERSION,
-    acquisitionDungeon,
-    acquisitionSpecies,
-    isAcquisitionPoolMember,
+import { ACQUISITION_CATALOG, ACQUISITION_CATALOG_VERSION } from './acquisition-catalog.generated';
+import type {
+    AcquisitionCatalog,
+    AcquisitionDungeon,
+    AcquisitionGender,
+    AcquisitionSpecies,
 } from './acquisition-catalog.generated';
-import type { AcquisitionGender } from './acquisition-catalog.generated';
 import { MintResponseSchema } from './register';
 import { RunLoadoutSchema } from './run-loadout';
 import { SaveSlotIdSchema } from './save-slots';
@@ -115,7 +115,11 @@ export const ACQUISITION_LIMITS = {
 export const ACQUISITION_ERRORS = {
     /** `protocolVersion` is not one this server speaks. */
     protocolUnsupported: 'acquisition.protocol-unsupported',
-    /** `catalogVersion` is not exactly the server's catalog (C6). */
+    /**
+     * `catalogVersion` is neither the server's current catalog nor the one
+     * before it (C6; owner 2026-12-20, #7062). The refusal carries the
+     * server's current version (`AcquisitionCatalogMismatchRefusalSchema`).
+     */
     catalogMismatch: 'acquisition.catalog-mismatch',
     /** Run grant: the dungeon is not in the catalog. */
     dungeonUnknown: 'acquisition.dungeon-unknown',
@@ -164,8 +168,31 @@ export const AcquisitionKeySchema = z.uuid();
  */
 const RequestProtocolVersionSchema = z.number().int().positive();
 
-/** The catalog hash, in the generator's format; equality is the server's check (C6). */
+/**
+ * The catalog hash, in the generator's format. The server's check (C6) is
+ * equality with one of the catalogs it accepts: its current one and the one
+ * before it (`acquisitionEligibilityIn`).
+ */
 export const AcquisitionCatalogVersionSchema = z.string().regex(/^[a-f0-9]{64}$/);
+
+/**
+ * The 400 body of an `acquisition.catalog-mismatch` refusal, on a run open or
+ * a slot reserve: the request named a catalog that is neither the server's
+ * current one nor the one before it. `catalogVersion` is the server's CURRENT
+ * version, so a client can tell "the server moved on" (a newer build will
+ * speak it) from "this build is ahead of the server" (wait for its deploy).
+ * The key is both `code` and `message`, the keyed shape of `PmdErrorResponse`.
+ * Extra fields a server adds (`error`) are stripped, never refused.
+ */
+export const AcquisitionCatalogMismatchRefusalSchema = z.object({
+    statusCode: z.literal(400),
+    code: z.literal(ACQUISITION_ERRORS.catalogMismatch),
+    message: z.literal(ACQUISITION_ERRORS.catalogMismatch),
+    catalogVersion: AcquisitionCatalogVersionSchema,
+});
+export type AcquisitionCatalogMismatchRefusal = z.infer<
+    typeof AcquisitionCatalogMismatchRefusalSchema
+>;
 
 const ServerTimeSchema = z.iso.datetime();
 const DungeonIdSchema = z.string().min(1).max(ACQUISITION_LIMITS.idChars);
@@ -221,6 +248,10 @@ export type OpenAcquisitionRunRequest = z.infer<typeof OpenAcquisitionRunRequest
 /** The run grant. `slotsUntil` is `grantedAt + runWindowMs`, both server receipt times. */
 export const AcquisitionRunGrantSchema = z.object({
     protocolVersion: z.literal(ACQUISITION_PROTOCOL_VERSION),
+    /**
+     * The catalog the run was opened under: the request's, which the server
+     * accepted as its current or its previous catalog.
+     */
     catalogVersion: AcquisitionCatalogVersionSchema,
     runKey: AcquisitionRunKeySchema,
     dungeonId: DungeonIdSchema,
@@ -252,6 +283,7 @@ export type ReserveAcquisitionSlotRequest = z.infer<typeof ReserveAcquisitionSlo
  */
 export const AcquisitionSlotGrantSchema = z.object({
     protocolVersion: z.literal(ACQUISITION_PROTOCOL_VERSION),
+    /** The run's catalog (`AcquisitionRunGrant.catalogVersion`), which the slot was checked against. */
     catalogVersion: AcquisitionCatalogVersionSchema,
     runKey: AcquisitionRunKeySchema,
     slotKey: AcquisitionSlotKeySchema,
@@ -290,6 +322,72 @@ export const RedeemAcquisitionResponseSchema = MintResponseSchema;
 
 // ── eligibility ─────────────────────────────────────────────────────────────
 
+/**
+ * A catalog and the version that names it. The server accepts two: its
+ * current catalog and the one before it (owner 2026-12-20, #7062), so a
+ * recruit still seals in the gap after an api-time deploy moved the catalog
+ * and before the client's own deploy caught up. The current one is
+ * `CURRENT_ACQUISITION_CATALOG`; the previous one is
+ * `ACQUISITION_CATALOG_PREVIOUS` with `ACQUISITION_CATALOG_PREVIOUS_VERSION`,
+ * on the package's `./acquisition-catalog-previous` subpath only, so it never
+ * reaches a client bundle.
+ */
+export interface NamedAcquisitionCatalog {
+    readonly version: string;
+    readonly catalog: AcquisitionCatalog;
+}
+
+/** The catalog this build was generated with, under its version. */
+export const CURRENT_ACQUISITION_CATALOG: NamedAcquisitionCatalog = Object.freeze({
+    version: ACQUISITION_CATALOG_VERSION,
+    catalog: ACQUISITION_CATALOG,
+});
+
+// Own keys only: `dungeonId` and `species` come straight off a request body,
+// and `constructor` or `__proto__` must never resolve to an entry.
+const own = (record: object, key: string): boolean =>
+    Object.prototype.hasOwnProperty.call(record, key);
+
+/** The first of `catalogs` named `version`, if any. */
+export function namedAcquisitionCatalog(
+    catalogs: readonly NamedAcquisitionCatalog[],
+    version: string,
+): NamedAcquisitionCatalog | undefined {
+    return catalogs.find(named => named.version === version);
+}
+
+/** `acquisitionDungeon` over a given catalog: own keys only. */
+export function acquisitionDungeonIn(
+    catalog: AcquisitionCatalog,
+    dungeonId: string,
+): AcquisitionDungeon | undefined {
+    return own(catalog.dungeons, dungeonId) ? catalog.dungeons[dungeonId] : undefined;
+}
+
+/** `acquisitionSpecies` over a given catalog: own keys only. */
+export function acquisitionSpeciesIn(
+    catalog: AcquisitionCatalog,
+    species: string,
+): AcquisitionSpecies | undefined {
+    return own(catalog.species, species) ? catalog.species[species] : undefined;
+}
+
+/** `isAcquisitionPoolMember` over a given catalog: own keys only. */
+export function isAcquisitionPoolMemberIn(
+    catalog: AcquisitionCatalog,
+    dungeonId: string,
+    floor: number,
+    species: string,
+): boolean {
+    const dungeon = acquisitionDungeonIn(catalog, dungeonId);
+    if (!dungeon || !Number.isInteger(floor) || floor < 1 || floor > dungeon.floors) return false;
+    return dungeon.pool.some(
+        entry =>
+            entry.species === species &&
+            (!entry.floors || (floor >= entry.floors[0] && floor <= entry.floors[1])),
+    );
+}
+
 export interface AcquisitionEligibilityQuery {
     readonly catalogVersion: string;
     readonly dungeonId: string;
@@ -310,26 +408,41 @@ export type AcquisitionEligibility =
 
 /**
  * Whether `species` could have been recruited on `floor` of `dungeonId` under
- * the catalog the caller names — the catalog half of a slot check, with the
- * catalog's dex number and gender rule on success. Pure: no run, cap, pace or
- * clock is read, so the server orders its own run checks around it.
+ * the catalog the query names, among the `catalogs` the caller accepts — the
+ * catalog half of a slot check, with that catalog's dex number and gender
+ * rule on success. A version none of them carries is
+ * `acquisition.catalog-mismatch`, before anything else is read. Pure: no run,
+ * cap, pace or clock is read, so the server orders its own run checks around
+ * it.
  *
- * Every lookup is own-property only (the catalog's `acquisitionDungeon` and
- * `acquisitionSpecies`): `dungeonId` and `species` come straight off a request
- * body, and `constructor` or `__proto__` must never resolve to an entry.
+ * api-time passes `[CURRENT_ACQUISITION_CATALOG, <the previous catalog>]`
+ * (the previous one from the `./acquisition-catalog-previous` subpath). Every
+ * lookup is own-property only.
  */
-export function acquisitionEligibility(query: AcquisitionEligibilityQuery): AcquisitionEligibility {
-    if (query.catalogVersion !== ACQUISITION_CATALOG_VERSION) {
-        return { eligible: false, code: ACQUISITION_ERRORS.catalogMismatch };
-    }
-    const dungeon = acquisitionDungeon(query.dungeonId);
+export function acquisitionEligibilityIn(
+    catalogs: readonly NamedAcquisitionCatalog[],
+    query: AcquisitionEligibilityQuery,
+): AcquisitionEligibility {
+    const named = namedAcquisitionCatalog(catalogs, query.catalogVersion);
+    if (!named) return { eligible: false, code: ACQUISITION_ERRORS.catalogMismatch };
+    const { catalog } = named;
+    const dungeon = acquisitionDungeonIn(catalog, query.dungeonId);
     if (!dungeon) return { eligible: false, code: ACQUISITION_ERRORS.dungeonUnknown };
     if (!Number.isInteger(query.floor) || query.floor < 1 || query.floor > dungeon.floors) {
         return { eligible: false, code: ACQUISITION_ERRORS.floorOutOfRange };
     }
-    const species = acquisitionSpecies(query.species);
-    if (!species || !isAcquisitionPoolMember(query.dungeonId, query.floor, query.species)) {
+    const species = acquisitionSpeciesIn(catalog, query.species);
+    if (!species || !isAcquisitionPoolMemberIn(catalog, query.dungeonId, query.floor, query.species)) {
         return { eligible: false, code: ACQUISITION_ERRORS.speciesNotInPool };
     }
     return { eligible: true, dexNo: species.dexNo, gender: species.gender };
+}
+
+/**
+ * `acquisitionEligibilityIn` against this build's catalog alone: what a
+ * client asks about its own catalog. Anything but exactly
+ * `ACQUISITION_CATALOG_VERSION` is `acquisition.catalog-mismatch`.
+ */
+export function acquisitionEligibility(query: AcquisitionEligibilityQuery): AcquisitionEligibility {
+    return acquisitionEligibilityIn([CURRENT_ACQUISITION_CATALOG], query);
 }

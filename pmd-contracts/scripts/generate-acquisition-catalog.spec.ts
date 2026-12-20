@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import {
     evaluateCatalog,
@@ -10,6 +10,9 @@ import {
     lockedPackage,
     main,
     pmdLockfile,
+    readGeneratedCatalog,
+    renderPreviousCatalog,
+    writeAcquisitionCatalog,
     type PackageLoader,
 } from './generate-acquisition-catalog';
 import { sameCatalogContent, sameGeneratedCatalog, type GitReader } from './pmd-source';
@@ -554,6 +557,153 @@ void it('pins the installed species data by the lockfile committed at the genera
             () => generate(() => ''),
             /Installed @pkmn\/dex@0\.10\.10 is not the locked 0\.10\.11; run pnpm install/,
         );
+    } finally {
+        f.dispose();
+    }
+});
+
+// ── the previous catalog (owner 2026-12-20, #7062) ─────────────────────────
+
+/** A scratch src/ holding a current catalog (and, optionally, a previous one). */
+function catalogFiles(current: string, previous?: string) {
+    const dir = mkdtempSync(join(tmpdir(), 'acquisition-catalog-rotation-'));
+    const files = {
+        current: join(dir, 'acquisition-catalog.generated.ts'),
+        previous: join(dir, 'acquisition-catalog-previous.generated.ts'),
+    };
+    writeFileSync(files.current, current);
+    if (previous !== undefined) writeFileSync(files.previous, previous);
+    return {
+        files,
+        read: (file: keyof typeof files): string => readFileSync(files[file], 'utf8'),
+        dispose: () => rmSync(dir, { recursive: true, force: true }),
+    };
+}
+
+const previousVersionOf = (text: string): string =>
+    /^export const ACQUISITION_CATALOG_PREVIOUS_VERSION = '([a-f0-9]{64})';$/m.exec(text)![1];
+
+/** The fixture catalog with the shiny rate halved: other content, another version. */
+const moved = (): string => generate(p => inputs[p].replace('1 / 256', '1 / 512'));
+
+void it('renders the committed catalog as the previous one, entry for entry', () => {
+    const committed = readFileSync(resolve(__dirname, '../../src/acquisition-catalog.generated.ts'), 'utf8');
+    const previous = renderPreviousCatalog(committed);
+    const literal = (text: string, name: string): string =>
+        text.slice(text.indexOf(`export const ${name}: AcquisitionCatalog`), text.indexOf('\n});\n') + 4);
+    assert.equal(
+        literal(previous, 'ACQUISITION_CATALOG_PREVIOUS').replace('ACQUISITION_CATALOG_PREVIOUS', 'ACQUISITION_CATALOG'),
+        literal(committed, 'ACQUISITION_CATALOG'),
+    );
+    assert.equal(previousVersionOf(previous), versionOf(committed));
+    // Types only from the current catalog: the emitted module requires nothing.
+    assert.deepEqual(
+        previous.split('\n').filter(line => line.startsWith('import')),
+        ["import type { AcquisitionCatalog } from './acquisition-catalog.generated';"],
+    );
+    // The seeded file is this rendering of the committed catalog.
+    assert.equal(
+        readFileSync(resolve(__dirname, '../../src/acquisition-catalog-previous.generated.ts'), 'utf8'),
+        previous,
+    );
+});
+
+void it('reads a generated catalog back exactly, and refuses text that is not one', () => {
+    const output = generate();
+    const read = readGeneratedCatalog(output);
+    assert.equal(read.version, versionOf(output));
+    assert.equal(read.commit, 'a'.repeat(40));
+    assert.deepEqual(Object.keys(read.catalog.dungeons), ['dungeon-1', 'dungeon-3']);
+    assert.deepEqual(read.catalog.species.Chansey, { dexNo: 113, gender: 'F' });
+    assert.equal(read.catalog.rareCoatChance, 1 / 256);
+    assert.throws(() => readGeneratedCatalog('// header\nexport const X = 1;\n'), /no ACQUISITION_CATALOG_VERSION/);
+    assert.throws(
+        () => readGeneratedCatalog(output.replace(/export const ACQUISITION_CATALOG: [^]*$/, '')),
+        /has no ACQUISITION_CATALOG/,
+    );
+    assert.throws(
+        () => readGeneratedCatalog(`import './x';\n${output}`),
+        /imports \.\/x/,
+    );
+});
+
+void it('rotates the outgoing catalog into the previous file when a write moves the version', () => {
+    for (const contentOnly of [false, true]) {
+        const outgoing = generate();
+        const f = catalogFiles(outgoing, renderPreviousCatalog(moved()));
+        try {
+            const next = generate(p => inputs[p].replace('1 / 256', '1 / 1024'));
+            assert.notEqual(versionOf(next), versionOf(outgoing));
+            writeAcquisitionCatalog(next, { check: false, contentOnly }, f.files);
+            assert.equal(f.read('current'), next);
+            assert.equal(f.read('previous'), renderPreviousCatalog(outgoing));
+            assert.equal(previousVersionOf(f.read('previous')), versionOf(outgoing));
+        } finally {
+            f.dispose();
+        }
+    }
+});
+
+void it('does not rotate on a rerun with identical output, or a write that keeps the version', () => {
+    const output = generate();
+    const kept = renderPreviousCatalog(moved());
+    const f = catalogFiles(output, kept);
+    try {
+        for (const contentOnly of [false, true]) {
+            writeAcquisitionCatalog(output, { check: false, contentOnly }, f.files);
+            assert.equal(f.read('current'), output);
+            assert.equal(f.read('previous'), kept);
+        }
+        // A newer PMD commit that changed no input: the header is rewritten, the version kept.
+        const advanced = evaluateCatalog('b'.repeat(40), path => inputs[path], packagesFor());
+        writeAcquisitionCatalog(advanced, { check: false, contentOnly: false }, f.files);
+        assert.equal(f.read('current'), advanced);
+        assert.equal(f.read('previous'), kept);
+        // Only the pins moved: --content-only writes nothing, so nothing rotates either.
+        const repinned = generate(undefined, packagesFor(species, { '@pkmn/dex': '0.10.11 sha512-other==' }));
+        assert.notEqual(versionOf(repinned), versionOf(advanced));
+        writeAcquisitionCatalog(repinned, { check: false, contentOnly: true }, f.files);
+        assert.equal(f.read('current'), advanced);
+        assert.equal(f.read('previous'), kept);
+    } finally {
+        f.dispose();
+    }
+});
+
+void it('checks the current file alone: a previous file present never fails --check or --content-only', () => {
+    const output = generate();
+    const kept = renderPreviousCatalog(moved());
+    const f = catalogFiles(output, kept);
+    try {
+        writeAcquisitionCatalog(output, { check: true, contentOnly: false }, f.files);
+        writeAcquisitionCatalog(output, { check: true, contentOnly: true }, f.files);
+        const repinned = generate(undefined, packagesFor(species, { '@pkmn/dex': '0.10.11 sha512-other==' }));
+        writeAcquisitionCatalog(repinned, { check: true, contentOnly: true }, f.files);
+        assert.throws(
+            () => writeAcquisitionCatalog(repinned, { check: true, contentOnly: false }, f.files),
+            /Acquisition catalog is stale/,
+        );
+        assert.throws(
+            () => writeAcquisitionCatalog(moved(), { check: true, contentOnly: true }, f.files),
+            /Acquisition catalog is stale/,
+        );
+        // A check writes nothing.
+        assert.equal(f.read('current'), output);
+        assert.equal(f.read('previous'), kept);
+    } finally {
+        f.dispose();
+    }
+});
+
+void it('seeds a missing previous file from the catalog on disk, and never on --check', () => {
+    const output = generate();
+    const f = catalogFiles(output);
+    try {
+        writeAcquisitionCatalog(output, { check: true, contentOnly: false }, f.files);
+        assert.equal(existsSync(f.files.previous), false);
+        writeAcquisitionCatalog(output, { check: false, contentOnly: true }, f.files);
+        assert.equal(f.read('previous'), renderPreviousCatalog(output));
+        assert.equal(previousVersionOf(f.read('previous')), versionOf(output));
     } finally {
         f.dispose();
     }

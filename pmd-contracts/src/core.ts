@@ -1547,7 +1547,14 @@ export {
     AcquisitionSlotGrantSchema,
     RedeemAcquisitionRequestSchema,
     RedeemAcquisitionResponseSchema,
+    AcquisitionCatalogMismatchRefusalSchema,
+    CURRENT_ACQUISITION_CATALOG,
+    namedAcquisitionCatalog,
+    acquisitionDungeonIn,
+    acquisitionSpeciesIn,
+    isAcquisitionPoolMemberIn,
     acquisitionEligibility,
+    acquisitionEligibilityIn,
 } from './acquisition';
 export type {
     AcquisitionErrorCode,
@@ -1559,6 +1566,8 @@ export type {
     RedeemAcquisitionRequest,
     AcquisitionEligibilityQuery,
     AcquisitionEligibility,
+    AcquisitionCatalogMismatchRefusal,
+    NamedAcquisitionCatalog,
 } from './acquisition';
 
 // Per-locale translation staleness: the manifest pmd-online's i18n
