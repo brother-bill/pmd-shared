@@ -907,6 +907,20 @@ export {
     speciesByName,
     toShowdownId,
 } from './species-catalog';
+// The wiki's discussion topics (#7235): every move and ability a player can
+// meet, generated from the pinned @pkmn/dex, each one Discord forum post made
+// on demand by GET /pmd/wiki/discuss/{kind}/{id}.
+export { DISCUSSION_TOPICS, DISCUSSION_TOPICS_VERSION } from './discussion-topics.generated';
+export type { DiscussionTopicEntry, DiscussionTopicKind } from './discussion-topics.generated';
+export {
+    DISCUSSION_TOPIC_COUNT,
+    DISCUSSION_TOPIC_ERRORS,
+    DISCUSSION_TOPIC_KEY_MAX,
+    DISCUSSION_TOPIC_KINDS,
+    discussionTopicKey,
+    findDiscussionTopic,
+} from './discussion-topics';
+export type { DiscussionTopic } from './discussion-topics';
 // Cobblemon form ↔ species catalogue (parent #2973): the id the Minecraft mod
 // sends, the entry it travels as, and the form a catalogue entry comes back as.
 export {
