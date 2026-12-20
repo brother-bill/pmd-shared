@@ -156,6 +156,12 @@ void describe('oldestLiveGeneratorVersion', () => {
         assert.equal(oldestLiveGeneratorVersion('2026-12-24'), 20);
     });
 
+    void it('keeps generator 20 answered on 2026-12-24, the day 21 starts playing', () => {
+        assert.equal(seededGeneratorVersionFor('2026-12-24'), 21);
+        assert.equal(oldestLiveGeneratorVersion('2026-12-24'), 20);
+        assert.equal(oldestLiveGeneratorVersion('2026-12-25'), 21);
+    });
+
     void it('steps back across a month, a year and a leap day', () => {
         for (const [day, before] of [
             ['2027-01-01', '2026-12-31'],
