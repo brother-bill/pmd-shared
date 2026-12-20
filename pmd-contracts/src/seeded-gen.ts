@@ -140,28 +140,28 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // played no seeded run, and the append-only rule protects played days,
     // of which none exist. It first read 2026-12-18.
     { fromDay: '2026-12-17', version: 19 },
-    // Generator 20 (pmd-online, player report 2026-12-10): buried items lie
-    // only in walls something can open, never in the floor's border or other
-    // impassable rock. Every item 19 buried in a wall that can be opened is
-    // unchanged; a floor loses only the ones nobody could reach. The same
-    // version carries fewer Monster Houses on the later dungeons (Discord
-    // 2026-12-19: DL 9+ chances 10/15/20 → 8/10/12), so a floor whose roll
-    // fell between the two loses its house; folded in before any day on 20
-    // was played, rather than a pin of its own. It plays
-    // from 2026-12-23 (owner, 2026-12-19; first written as 2026-12-21, before
-    // any day on it was played), so it cannot start before a deploy carrying
-    // it is live: the next deploy has no date yet, and every seeded run of a
-    // day must be played on one generator.
-    { fromDay: '2026-12-23', version: 20 },
+    // Generator 20 (pmd-online, player report 2026-12-10: buried items only
+    // in walls something can open; fewer Monster Houses from DL 9) has no
+    // row, as 18 has none. It shipped in build 2026.12.19+579d11c while its
+    // row still said 2026-12-23, so every live client refused the 19-pinned
+    // days (#7345), and its row was dropped before that day was reached: no
+    // seeded run was ever played on 20. A client plays only its own
+    // GENERATOR_VERSION, so a 20 row would have the next deploy's
+    // generator-21 build refuse those days in turn. A generator-20 client
+    // that has not reloaded keeps its layout seeds (`oldestLiveGeneratorVersion`
+    // answers anything from the previous day's version, 19, up) until the
+    // day after 21's first.
     // Generator 21 (pmd-online, player report 2026-12-19: six traps in one
     // small room): a Monster House lays at most two traps (one at DL 12-14,
     // none below), DL 9-11 lays one trap a floor where it laid none, and
     // Ghost types cross chasms (owner 2026-12-20, #7048 (c)), so a Ghost may
-    // spawn on a chasm tile of the sky and space dungeons. 20 had shipped,
-    // so these are a version of their own. It plays from
-    // 2026-12-24, the next free day after 20's row, so no day is played on
-    // two generators.
-    { fromDay: '2026-12-24', version: 21 },
+    // spawn on a chasm tile of the sky and space dungeons; it carries all of
+    // 20. It plays from 2026-12-23 (operator, 2026-12-20, #7345). The date is this one
+    // line: if the deploy carrying 21 is live on both the client and api-time
+    // before 07:00 UTC on 2026-12-21 (api-time releases a game day at 02:00
+    // New York time and records its generator then), it may move to
+    // 2026-12-21. Never to 2026-12-20 or earlier, which were served on 19.
+    { fromDay: '2026-12-23', version: 21 },
 ];
 
 /**
