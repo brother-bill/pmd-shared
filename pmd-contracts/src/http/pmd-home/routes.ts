@@ -227,13 +227,14 @@ export const pmdSetMyPlayerName = defineRoute({
         formatting character, or would be masked by the chat filter. What is
         stored is the folded name.
 
-        Choosing a name starts a ${String(PLAYER_NAME_LIMITS.changeCooldownDays)}-day window in which choosing
-        another is refused 429 \`name-cooldown\`, its \`nextChangeAt\` the
-        ISO time the window ends. Going back to the pseudonym is always
-        allowed and does not move the window; sending the name already
-        chosen changes nothing. Answers the caller's card as others now see
-        it, the stored name, the pseudonym and \`nextChangeAt\` (null when
-        another name may be chosen now).
+        A new name may be chosen ${String(PLAYER_NAME_LIMITS.changesPerWindow)} times in any rolling
+        ${String(PLAYER_NAME_LIMITS.changeWindowHours)} hours; one more inside the window is refused 429
+        \`name-cooldown\`, its \`nextChangeAt\` the ISO time the oldest of
+        those changes leaves the window. Going back to the pseudonym is always
+        allowed, spends no change and does not move the window; sending the
+        name already chosen changes nothing. Answers the caller's card as
+        others now see it, the stored name, the pseudonym and
+        \`nextChangeAt\` (null when another name may be chosen now).
     `,
     body: SetPlayerNameRequestSchema,
     responses: {
@@ -241,7 +242,7 @@ export const pmdSetMyPlayerName = defineRoute({
         400: { description: 'Not a valid body, or `name-invalid` (`code`, with `reason`): the name breaks the rule', body: PmdErrorResponse },
         ...signedIn,
         429: {
-            description: '`name-cooldown` (`code`, with `nextChangeAt`): a name was chosen in the last window; or over the `player-name` rate limit',
+            description: '`name-cooldown` (`code`, with `nextChangeAt`): every change in the rolling window is spent; or over the `player-name` rate limit',
             body: PmdErrorResponse,
         },
     },

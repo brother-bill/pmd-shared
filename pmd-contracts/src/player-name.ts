@@ -31,12 +31,15 @@ import { MyPlayerCardSchema } from './home';
  * shortest form (`Icy Muk #0000`) is 13: a player cannot pass themselves off
  * as another player's generated name.
  *
- * Changing it is limited per account, in api-time's database: choosing a
- * name starts a `changeCooldownDays` window in which choosing another is
- * refused 429 `name-cooldown` (the body's `nextChangeAt` says when the window
- * ends). Going back to the pseudonym (`null`) is always allowed and leaves the
- * window as it was, so it cannot be used to choose again sooner. Sending the
- * name already chosen changes nothing and is answered 200.
+ * Changing it is limited per account, in api-time's database (owner,
+ * 2026-12-19: "twice a day", in place of once a week): a player may choose a
+ * new name `changesPerWindow` times in any rolling `changeWindowHours`. One
+ * more inside the window is refused 429 `name-cooldown`, the body's
+ * `nextChangeAt` the time the oldest of those changes leaves the window. Going
+ * back to the pseudonym (`null`) is always allowed and spends nothing, and it
+ * leaves the counted changes as they were, so it cannot be used to choose
+ * again sooner. Sending the name already chosen changes nothing and is
+ * answered 200.
  */
 
 /** Bounds on a chosen name, enforced by api-time. */
@@ -45,7 +48,17 @@ export const PLAYER_NAME_LIMITS = {
     maxUnits: 12,
     /** What the request body may carry before normalising: a bound on the work, not the rule. */
     rawMaxChars: 64,
-    /** Days after choosing a name before another may be chosen (429 `name-cooldown`). */
+    /** How many new names may be chosen in any rolling `changeWindowHours` (one more is 429 `name-cooldown`). */
+    changesPerWindow: 2,
+    /** The rolling window `changesPerWindow` counts over, in hours. */
+    changeWindowHours: 24,
+    /**
+     * Deprecated: the old rule, one name per 7 days, replaced on 2026-12-19 by
+     * `changesPerWindow` names per `changeWindowHours`, which is what api-time
+     * enforces; read those. Kept only until pmd-online stops reading this, then
+     * removed. Not tagged `@deprecated`: typescript-eslint's `no-deprecated`
+     * would fail pmd-online's lint while it still reads it.
+     */
     changeCooldownDays: 7,
 } as const;
 
@@ -91,7 +104,7 @@ export function checkPlayerName(raw: string): PlayerNameCheck {
 export const PLAYER_NAME_ERROR_CODES = {
     /** 400: the name breaks the rule; the body's `reason` is one of `PLAYER_NAME_PROBLEMS`. */
     invalid: 'name-invalid',
-    /** 429: a name was chosen less than `changeCooldownDays` ago; the body's `nextChangeAt` says when. */
+    /** 429: `changesPerWindow` names were already chosen in the last `changeWindowHours`; the body's `nextChangeAt` says when one more may be. */
     cooldown: 'name-cooldown',
 } as const;
 
@@ -112,7 +125,7 @@ export const PlayerNameResponseSchema = z.object({
     name: z.string().nullable(),
     /** The account's pseudonym, what `null` goes back to. */
     pseudonym: z.string(),
-    /** ISO time from which another name may be chosen; null when one may be now. */
+    /** ISO time from which another name may be chosen; null when one may be now (a change is left in the window). */
     nextChangeAt: z.string().nullable(),
 });
 export type PlayerNameResponse = z.infer<typeof PlayerNameResponseSchema>;
