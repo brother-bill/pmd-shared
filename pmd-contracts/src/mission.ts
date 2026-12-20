@@ -188,8 +188,9 @@ export const MIN_BOARD_TARGET_FLOOR = 2;
  * The deploy rule of the seeded generator pin (`SEEDED_GENERATOR_PINS`, doc
  * 87 §4.3) applies: this day must not start before a deploy carrying it is
  * live on both the client and api-time. It is the day the owner set for the
- * next deploy's generator 20 pin (2026-12-19); if that deploy slips past it,
- * move both before deploying. Never move it to a day already played.
+ * next deploy's generator pin (2026-12-19, for 20; generator 21's row took
+ * it on 2026-12-20, #7345); if that deploy slips past it, move both before
+ * deploying. Never move it to a day already played.
  */
 export const BOARD_FLOOR_RULE_FROM_DAY = '2026-12-23';
 
