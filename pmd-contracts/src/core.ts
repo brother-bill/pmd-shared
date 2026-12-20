@@ -585,33 +585,6 @@ export type {
     SeededTodayResponse,
 } from './seeded-attempt';
 
-// The one rewarded Weekly Trial attempt (pmd-online doc 87 §10, #7234): the
-// reward table both sides read, the seal and reward helpers, the grant's wire
-// and `GET /pmd/seeded/weekly-reward`'s. api-time grants and rolls the chest.
-export {
-    SEEDED_SEALS,
-    SEEDED_TRIAL_DEPTH_BADGES,
-    SEEDED_WEEKLY_REWARD,
-    SEEDED_WEEKLY_REWARD_STATES,
-    SeededRewardItemSchema,
-    SeededSealSchema,
-    SeededWeeklyRewardResponseSchema,
-    SeededWeeklyRewardSchema,
-    seededRewardFor,
-    seededSealFor,
-} from './seeded-reward';
-export type {
-    SeededRewardItem,
-    SeededSeal,
-    SeededSealReward,
-    SeededSealRow,
-    SeededTrialChestRow,
-    SeededWeeklyReward,
-    SeededWeeklyRewardResponse,
-    SeededWeeklyRewardState,
-    SeededWeeklyRewardTable,
-} from './seeded-reward';
-
 // Seeded runs, phase 3 (pmd-online doc 87 §5.3, SR-6): the input log a
 // recorded attempt uploads with its end. Pure; the writer and the reader are
 // the client's and api-time's one codec.
@@ -934,20 +907,6 @@ export {
     speciesByName,
     toShowdownId,
 } from './species-catalog';
-// The wiki's discussion topics (#7235): every move and ability a player can
-// meet, generated from the pinned @pkmn/dex, each one Discord forum post made
-// on demand by GET /pmd/wiki/discuss/{kind}/{id}.
-export { DISCUSSION_TOPICS, DISCUSSION_TOPICS_VERSION } from './discussion-topics.generated';
-export type { DiscussionTopicEntry, DiscussionTopicKind } from './discussion-topics.generated';
-export {
-    DISCUSSION_TOPIC_COUNT,
-    DISCUSSION_TOPIC_ERRORS,
-    DISCUSSION_TOPIC_KEY_MAX,
-    DISCUSSION_TOPIC_KINDS,
-    discussionTopicKey,
-    findDiscussionTopic,
-} from './discussion-topics';
-export type { DiscussionTopic } from './discussion-topics';
 // Cobblemon form ↔ species catalogue (parent #2973): the id the Minecraft mod
 // sends, the entry it travels as, and the form a catalogue entry comes back as.
 export {

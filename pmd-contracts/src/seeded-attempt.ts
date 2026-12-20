@@ -3,7 +3,6 @@ import { FRIEND_LIMITS } from './friends';
 import { LAYOUT_SEED_MAX, LAYOUT_SEED_MAX_GENERATOR, LAYOUT_SEED_MIN_GENERATOR } from './layout-seed';
 import { SEEDED_RUN_MAX_FLOORS } from './seeded-gen';
 import { SeededInputLogSchema } from './seeded-input-log';
-import { SeededSealSchema, SeededWeeklyRewardSchema } from './seeded-reward';
 
 /**
  * Seeded runs, phase 2 (pmd-online doc 87 §5.2, ticket SR-4): recorded
@@ -21,10 +20,6 @@ import { SeededSealSchema, SeededWeeklyRewardSchema } from './seeded-reward';
  *   pace rule allows.
  * - `POST /pmd/seeded/attempts/{attemptKey}/end {floor, turns, outcome}`
  *   closes it.
- * - The weekly's one rewarded attempt a week (doc 87 §10, #7234) is marked at
- *   the open (`rewarded: true`) and paid by depth from `SEEDED_WEEKLY_REWARD`
- *   (`seeded-reward.ts`): the end's result carries the grant, and
- *   `GET /pmd/seeded/weekly-reward` says where the week's reward stands.
  *
  * **Speed is the server's.** No request names a time or a seed. Every pace,
  * window and day key is measured from the server's receipt of the request,
@@ -105,12 +100,6 @@ export const SEEDED_ATTEMPT_ERRORS = {
     pace: 'seeded.pace',
     /** End: `cleared` names a floor other than the run's last. */
     clearShort: 'seeded.clear-short',
-    /**
-     * Open: `rewarded: true`, and the account already opened this game
-     * week's rewarded Weekly Trial attempt (another `Idempotency-Key`, on any
-     * device). Practice attempts stay open to it (doc 87 §10.3).
-     */
-    rewardSpent: 'seeded.reward-spent',
 } as const;
 
 export const SEEDED_ATTEMPT_ERROR_CODES = Object.values(SEEDED_ATTEMPT_ERRORS);
@@ -126,7 +115,6 @@ export const SEEDED_ATTEMPT_ERROR_STATUS: Readonly<Record<SeededAttemptErrorCode
     [SEEDED_ATTEMPT_ERRORS.floorRegressed]: 409,
     [SEEDED_ATTEMPT_ERRORS.pace]: 409,
     [SEEDED_ATTEMPT_ERRORS.clearShort]: 400,
-    [SEEDED_ATTEMPT_ERRORS.rewardSpent]: 409,
 });
 
 // ── wire pieces ─────────────────────────────────────────────────────────────
@@ -181,31 +169,15 @@ export type SeededTodayResponse = z.infer<typeof SeededTodayResponseSchema>;
  * Opens today's daily or one of this week's weekly attempts. The key is
  * always the server's own day or week, never the client's.
  */
-export const OpenSeededAttemptRequestSchema = z
-    .object({
-        mode: ModeSchema,
-        /**
-         * The client's own `GENERATOR_VERSION`. Not the run's: an attempt is
-         * refused `seeded.generator-mismatch` before it is opened, so an
-         * out-of-date build never spends the day's one attempt (or the
-         * week's reward).
-         */
-        generator: GeneratorSchema,
-        /**
-         * The weekly only (doc 87 §10.3): `true` opens this game week's one
-         * rewarded attempt, marked before it opens and spent however it
-         * ends. Absent or `false` is a practice attempt. A second rewarded
-         * open in the week is `seeded.reward-spent`. The daily refuses the
-         * field (a 400, as a bad body): its one attempt is already the only
-         * one.
-         */
-        rewarded: z.boolean().optional(),
-    })
-    .superRefine((value, ctx) => {
-        if (value.mode === 'daily' && value.rewarded !== undefined) {
-            ctx.addIssue({ code: 'custom', path: ['rewarded'], message: 'rewarded is the weekly\'s only; a daily attempt takes no such field' });
-        }
-    });
+export const OpenSeededAttemptRequestSchema = z.object({
+    mode: ModeSchema,
+    /**
+     * The client's own `GENERATOR_VERSION`. Not the run's: an attempt is
+     * refused `seeded.generator-mismatch` before it is opened, so an
+     * out-of-date build never spends the day's one attempt.
+     */
+    generator: GeneratorSchema,
+});
 export type OpenSeededAttemptRequest = z.infer<typeof OpenSeededAttemptRequestSchema>;
 
 /** The attempt as the server holds it: what the open answers, and every replay of it. */
@@ -222,14 +194,6 @@ export const SeededAttemptTicketSchema = z.object({
      * a checkpoint or end received at or after it is `seeded.attempt-closed`.
      */
     closesAt: ServerTimeSchema,
-    /**
-     * True for the week's rewarded Weekly Trial attempt (opened with
-     * `rewarded: true`); false for a practice weekly and every daily. The
-     * mark never moves after the open. Absent from an api-time older than
-     * the weekly reward, which honours no mark: read absent as false, so a
-     * client never shows an unmarked attempt as the rewarded one.
-     */
-    rewarded: z.boolean().optional(),
 });
 export type SeededAttemptTicket = z.infer<typeof SeededAttemptTicketSchema>;
 
@@ -292,12 +256,6 @@ export const SeededAttemptResultSchema = z.object({
     floorAt: ServerTimeSchema,
     /** Server receipt of the end. */
     endedAt: ServerTimeSchema,
-    /**
-     * The rewarded attempt's grant (doc 87 §10.2): the seal its deepest
-     * accepted floor reached and what that paid. Present only on the week's
-     * rewarded attempt; a practice weekly and the daily carry none.
-     */
-    reward: SeededWeeklyRewardSchema.optional(),
 });
 export type SeededAttemptResult = z.infer<typeof SeededAttemptResultSchema>;
 
@@ -311,11 +269,8 @@ export type SeededAttemptResult = z.infer<typeof SeededAttemptResultSchema>;
  *
  * - **Daily**: one attempt per account (`dailyAttemptsPerDay`), ranked by
  *   the deepest floor, then the shortest `timeMs`.
- * - **Weekly**: each account's one rewarded attempt of the week (doc 87
- *   §10.5, Q-W3), ranked the same way, its row carrying the `seal` it
- *   reached; practice attempts are never on it. (Before the weekly reward,
- *   api-time ranked each account's best attempt, ties between one account's
- *   own attempts going to the earlier end.)
+ * - **Weekly**: each account's best attempt by the same order (ties between
+ *   one account's own attempts go to the earlier end), ranked the same way.
  *
  * Rows that tie on both floor and `timeMs` share a rank, and the next rank
  * skips (1, 1, 3). `timeMs` is the server's clock only: the deepest floor's
@@ -357,12 +312,6 @@ export const SeededBoardRowSchema = z.object({
     outcome: z.enum(SEEDED_ATTEMPT_OUTCOMES),
     /** Server time to the deepest floor: its first receipt minus the open's, in ms. */
     timeMs: z.int().min(0),
-    /**
-     * The weekly only: the seal the row's rewarded attempt reached, 0 (none)
-     * to 5 (doc 87 §10.5). Absent on the daily's rows, and from an api-time
-     * older than the weekly reward.
-     */
-    seal: SeededSealSchema.optional(),
 });
 export type SeededBoardRow = z.infer<typeof SeededBoardRowSchema>;
 
