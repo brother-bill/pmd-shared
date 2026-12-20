@@ -443,13 +443,29 @@ export const PutHomeRequestSchema = PmdHomeSchema;
  * - `helper`: a Helper, granted by the owner or held through the Helper role
  *   on Discord (the same standing as `MyPlayerCardSchema.helper`).
  * - `playtester`: a PMD Playtester.
+ * - `trial-explorer`, `trial-expert`, `trial-master`: a rewarded Weekly
+ *   Trial attempt reached seal II (B25F), seal III (B50F) or seal V (a
+ *   clear) (pmd-online doc 87 §10.2, `SEEDED_WEEKLY_REWARD`). api-time puts
+ *   only the deepest held on a card.
+ * - `trial-veteran`: ten different game weeks whose rewarded attempt reached
+ *   seal II (`SEEDED_WEEKLY_REWARD.veteranWeeks`).
+ *
+ * Append only: a client's list and its views are matched by id.
  *
  * The wire is wider than this list on purpose: `PlayerCardSchema.badges`
  * accepts any well-formed id, so a badge added later (achievement badges, say)
  * never fails an older client's parse. A client shows only the ids in this
  * list (`isPlayerBadge`) and ignores the rest.
  */
-export const PLAYER_BADGES = ['sos-rescuer', 'helper', 'playtester'] as const;
+export const PLAYER_BADGES = [
+    'sos-rescuer',
+    'helper',
+    'playtester',
+    'trial-explorer',
+    'trial-expert',
+    'trial-master',
+    'trial-veteran',
+] as const;
 export type PlayerBadge = (typeof PLAYER_BADGES)[number];
 
 /** True for a badge id this client knows how to show (`PLAYER_BADGES`). */

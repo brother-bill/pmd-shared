@@ -1,9 +1,11 @@
 /**
  * Seeded runs, phase 2 (pmd-online doc 87 §5.2, SR-4): the server-held seed
- * (`GET /pmd/seeded/today`), recorded attempts (`/pmd/seeded/attempts*`) and
- * the friends board that reads them (`GET /pmd/seeded/board`, SR-5's), all
- * of api-time's `PmdSeededController`. The rules and shapes are
- * `../../seeded-attempt.ts`; the key and the rows are api-time's.
+ * (`GET /pmd/seeded/today`), recorded attempts (`/pmd/seeded/attempts*`),
+ * the friends board that reads them (`GET /pmd/seeded/board`, SR-5's) and
+ * the week's one rewarded Weekly Trial attempt (`GET
+ * /pmd/seeded/weekly-reward`, doc 87 §10), all of api-time's
+ * `PmdSeededController`. The rules and shapes are `../../seeded-attempt.ts`
+ * and `../../seeded-reward.ts`; the key and the rows are api-time's.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
 import {
@@ -19,6 +21,7 @@ import {
     SeededCheckpointReceiptSchema,
     SeededCheckpointRequestSchema,
     SeededTodayResponseSchema,
+    SeededWeeklyRewardResponseSchema,
 } from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, idempotencyKeyHeader, session, signedIn, throttled, uuidParam } from '../pmd-common/schemas';
@@ -92,16 +95,28 @@ export const pmdOpenSeededAttempt = defineRoute({
         \`generatorVersion\` (reload for the update; the day's attempt is not
         spent), 409 \`${E.dailySpent}\` for a second daily attempt on the
         same account and game day (\`SEEDED_ATTEMPT_CONFIG.dailyAttemptsPerDay\`).
-        The weekly's attempts are unlimited. 503
+        The weekly's practice attempts are unlimited.
+
+        \`rewarded: true\` (the weekly only, doc 87 §10.3) opens the game
+        week's one rewarded attempt, and the ticket says \`rewarded\`. It is
+        spent once opened, however the attempt ends, and pays by its deepest
+        accepted floor (\`SEEDED_WEEKLY_REWARD\`). A second rewarded open in
+        the week under another \`Idempotency-Key\`, on any device, is 409
+        \`${E.rewardSpent}\`; the generator check runs first, so an
+        out-of-date build never spends it. A daily with \`rewarded\` is a
+        400, as a bad body is. 503
         \`${LAYOUT_SEED_ERRORS.saltUnconfigured}\` with no salt secret.
     `,
     headers: idempotencyKeyHeader(),
     body: OpenSeededAttemptRequestSchema,
     responses: {
         201: { description: 'The attempt (or, on a retry, the one already opened under the key)', body: SeededAttemptTicketSchema },
-        400: { description: 'Not a valid body; no `Idempotency-Key` uuid (`idempotency-required`)', body: PmdErrorResponse },
+        400: { description: 'Not a valid body (`rewarded` on a daily included); no `Idempotency-Key` uuid (`idempotency-required`)', body: PmdErrorResponse },
         ...signedIn,
-        409: { description: `\`${E.generatorMismatch}\`, or \`${E.dailySpent}\`: today's daily attempt is already open`, body: PmdErrorResponse },
+        409: {
+            description: `\`${E.generatorMismatch}\`; \`${E.dailySpent}\`: today's daily attempt is already open; or \`${E.rewardSpent}\`: this week's rewarded attempt is already open`,
+            body: PmdErrorResponse,
+        },
         422: { description: '`idempotency-mismatch`: the key was used for a different request', body: PmdErrorResponse },
         ...throttled('seeded-attempt'),
         ...saltUnconfigured,
@@ -178,6 +193,14 @@ export const pmdEndSeededAttempt = defineRoute({
         parser. It is for review, never for the rank; a log that does not
         read back (\`readSeededInputLog\`) is a 400 like any other bad body.
 
+        The week's rewarded attempt (opened with \`rewarded: true\`) is
+        granted at its end, and the result's \`reward\` says what it paid:
+        every seal up to its deepest accepted floor (\`seededSealFor\`),
+        the vault Poké and the Trial Chest's items deposited in the Post
+        Vault, and any badge new to the account. Idempotent per account and
+        week: the same end again answers the stored grant. A practice
+        attempt and the daily carry no \`reward\`.
+
         The same end again answers with the stored result, even past
         \`closesAt\`; any other end of an ended attempt is 409
         \`${E.attemptEnded}\`. Refusals, in order, recording nothing: 404
@@ -216,8 +239,10 @@ export const pmdGetSeededBoard = defineRoute({
 
         The daily ranks each account's one attempt by its deepest floor,
         then by the shortest time to it (\`timeMs\`, the server's receipt
-        of that floor minus the open's). The weekly ranks each account's
-        best attempt by the same order. Rows tied on both share a rank.
+        of that floor minus the open's). The weekly ranks each account's one
+        rewarded attempt of the week by the same order (doc 87 §10.5), and
+        each of its rows carries the \`seal\` that attempt reached; practice
+        attempts are never on it. Rows tied on both share a rank.
 
         A row names its player by their chosen name, else their pseudonym,
         and carries the floor, the outcome and the server time; never an
@@ -237,4 +262,39 @@ export const pmdGetSeededBoard = defineRoute({
     },
 });
 
-export const pmdSeededRoutes = [pmdGetSeededToday, pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard] as const;
+export const pmdGetSeededWeeklyReward = defineRoute({
+    operationId: 'pmdGetSeededWeeklyReward',
+    method: 'get',
+    path: '/pmd/seeded/weekly-reward',
+    tags: ['PmdSeeded'],
+    security: session,
+    summary: 'This week\'s rewarded Weekly Trial attempt: unspent, in play, or what it paid',
+    description: doc`
+        Where the caller's one rewarded Weekly Trial attempt of the server's
+        game week stands (doc 87 §10.3): \`unspent\` (none opened; the gate
+        offers one), \`in-play\` (opened and not yet settled, with its
+        \`attemptKey\`), or \`granted\` (settled, with its \`attemptKey\`
+        and the stored \`reward\`).
+
+        A rewarded attempt never ended is settled here once the week's
+        \`closesAt\` has passed, from its deepest accepted checkpoint, as at
+        the account's next open: no cron. The settlement is the same
+        idempotent grant the end makes, so the answer never changes after.
+
+        Under the \`seeded-weekly-reward\` throttle. Needs no salt.
+    `,
+    responses: {
+        200: { description: 'This game week\'s reward, for the caller', body: SeededWeeklyRewardResponseSchema },
+        ...signedIn,
+        ...throttled('seeded-weekly-reward'),
+    },
+});
+
+export const pmdSeededRoutes = [
+    pmdGetSeededToday,
+    pmdOpenSeededAttempt,
+    pmdSeededCheckpoint,
+    pmdEndSeededAttempt,
+    pmdGetSeededBoard,
+    pmdGetSeededWeeklyReward,
+] as const;
