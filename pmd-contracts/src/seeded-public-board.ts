@@ -143,6 +143,8 @@ export interface SeededLogFloorSummary {
     readonly commands: number;
     /** Actions by type (`move`, `attack`, …), repeats expanded; a type never used is left out. */
     readonly actions: Readonly<Partial<Record<SeededLogActionType, number>>>;
+    /** Secret Bazaar answers on it (`Z` tokens: a stall's sheet closed, with an offer taken or not), repeats expanded; part of `commands`. */
+    readonly bazaar: number;
     /** How many times it was played again after a reload (`r` markers on it). */
     readonly resumed: number;
     /** Whether the log admits a gap before it (`~`: a resume with no kept copy of the floor). */
@@ -167,12 +169,12 @@ export type SeededLogSummary =
 export function summarizeSeededInputLog(log: SeededInputLog): SeededLogSummary {
     const read = readSeededInputLog(log);
     if (!read.ok) return { ok: false, error: read.error };
-    const floors: { floor: number; commands: number; actions: Partial<Record<SeededLogActionType, number>>; resumed: number; gap: boolean }[] = [];
+    const floors: { floor: number; commands: number; actions: Partial<Record<SeededLogActionType, number>>; bazaar: number; resumed: number; gap: boolean }[] = [];
     let current: (typeof floors)[number] | null = null;
     let pendingGap = false;
     let commands = 0;
     const open = (floor: number): (typeof floors)[number] => {
-        const next = { floor, commands: 0, actions: {}, resumed: 0, gap: pendingGap };
+        const next = { floor, commands: 0, actions: {}, bazaar: 0, resumed: 0, gap: pendingGap };
         pendingGap = false;
         floors.push(next);
         return next;
@@ -194,6 +196,7 @@ export function summarizeSeededInputLog(log: SeededInputLog): SeededLogSummary {
         current.commands += 1;
         commands += 1;
         if (entry.kind === 'action') current.actions[entry.type] = (current.actions[entry.type] ?? 0) + 1;
+        else if (entry.prompt === 'bazaar') current.bazaar += 1;
     }
     return { ok: true, floors, commands, truncated: read.truncated };
 }
