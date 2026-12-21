@@ -193,8 +193,8 @@ async function runTests(): Promise<void> {
             assert.deepEqual(board, pinGolden(RULE_GOLDEN_PATH, board));
 
             // The generator before the rule, for the same day: one draw per
-            // notice, so only a floor-1 notice's floor and the reward that
-            // reads it may differ, and every one of those moved.
+            // notice, so only a floor-1 notice's floor and the pay that reads
+            // it may differ, and every one of those moved.
             const old = JSON.parse(readFileSync(RULE_BEFORE_PATH, 'utf8')) as Mission[];
             assert.equal(board.length, old.length);
             const moved: number[] = [];
@@ -203,14 +203,17 @@ async function runTests(): Promise<void> {
                 const { targetFloor, reward, ...rest } = notice;
                 const { targetFloor: wasFloor, reward: wasReward, ...wasRest } = was;
                 assert.deepEqual(rest, wasRest, `notice ${i}`);
-                assert.equal(reward.item, wasReward.item, `notice ${i} item`);
                 if (wasFloor === 1) {
                     moved.push(i);
                     assert.ok(targetFloor >= MIN_BOARD_TARGET_FLOOR, `notice ${i}`);
                     assert.ok(reward.money > wasReward.money && reward.rp > wasReward.rp, `notice ${i} pays deeper`);
                 } else {
                     assert.equal(targetFloor, wasFloor, `notice ${i}`);
-                    assert.deepEqual(reward, wasReward, `notice ${i} reward`);
+                    // Pay only: the item is drawn from the market's pool, which grows with
+                    // every new item, and the old board is never rewritten. The current
+                    // golden above pins today's items.
+                    assert.equal(reward.money, wasReward.money, `notice ${i} money`);
+                    assert.equal(reward.rp, wasReward.rp, `notice ${i} rp`);
                 }
             });
             assert.deepEqual(moved, [2]);
