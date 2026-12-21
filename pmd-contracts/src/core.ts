@@ -557,6 +557,7 @@ export {
     SEEDED_ATTEMPT_MODES,
     SEEDED_ATTEMPT_OUTCOMES,
     SEEDED_BOARD_LIMITS,
+    SEEDED_TEAM_VERDICTS,
     SeededAttemptKeySchema,
     SeededAttemptResultSchema,
     SeededAttemptTicketSchema,
@@ -566,6 +567,7 @@ export {
     SeededCheckpointReceiptSchema,
     SeededCheckpointRequestSchema,
     SeededReleaseSchema,
+    SeededTeamVerdictSchema,
     SeededTodayResponseSchema,
 } from './seeded-attempt';
 export type {
@@ -579,9 +581,11 @@ export type {
     SeededBoardQuery,
     SeededBoardResponse,
     SeededBoardRow,
+    SeededBroughtSave,
     SeededCheckpointReceipt,
     SeededCheckpointRequest,
     SeededRelease,
+    SeededTeamVerdict,
     SeededTodayResponse,
 } from './seeded-attempt';
 
@@ -611,8 +615,8 @@ export type {
     SeededLogYesNoPrompt,
 } from './seeded-input-log';
 
-// Seeded runs, phase 3 (pmd-online doc 87 §5.3, SR-7): the public weekly
-// board, its review hold and Report, and the input log summarized for the
+// Seeded runs, phase 3 (pmd-online doc 87 §5.3, SR-7 and SR-8): the public
+// weekly and daily boards, its review hold and Report, and the input log summarized for the
 // admin review view.
 export {
     SEEDED_PUBLIC_BOARD_LIMITS,

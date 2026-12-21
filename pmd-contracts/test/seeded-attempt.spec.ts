@@ -12,6 +12,7 @@ import {
     SEEDED_ATTEMPT_OUTCOMES,
     SEEDED_RUN_FLOORS_BY_MODE,
     SEEDED_RUN_MAX_FLOORS,
+    SEEDED_TEAM_VERDICTS,
     SeededAttemptResultSchema,
     SeededAttemptTicketSchema,
     SeededCheckpointRequestSchema,
@@ -71,6 +72,42 @@ void describe('seeded attempts: the wire', () => {
         for (const bad of [{ mode: 'pit', generator: 17 }, { mode: 'daily', generator: 0 }, { mode: 'weekly', generator: 256 }, { mode: 'daily' }]) {
             assert.equal(OpenSeededAttemptRequestSchema.safeParse(bad).success, false, JSON.stringify(bad));
         }
+    });
+
+    void it('open naming the save its team came from as the world ticket does, or none (SR-8)', () => {
+        const save = { slot: 2, revision: 14, blobHash: 'ab'.repeat(32) };
+        assert.deepEqual(OpenSeededAttemptRequestSchema.parse({ mode: 'daily', generator: 17, save }), { mode: 'daily', generator: 17, save });
+        assert.ok(OpenSeededAttemptRequestSchema.safeParse({ mode: 'daily', generator: 17 }).success);
+        for (const bad of [
+            { ...save, slot: 3 },
+            { ...save, revision: -1 },
+            { ...save, blobHash: 'AB'.repeat(32) },
+            { ...save, blobHash: 'ab'.repeat(31) },
+            { slot: 1, revision: 0 },
+        ]) {
+            assert.equal(OpenSeededAttemptRequestSchema.safeParse({ mode: 'daily', generator: 17, save: bad }).success, false, JSON.stringify(bad));
+        }
+    });
+
+    void it('carry the daily\'s team verdict on the ticket and the result, null on a weekly, absent from an older server', () => {
+        assert.deepEqual([...SEEDED_TEAM_VERDICTS], ['held', 'unnamed', 'out-of-sync', 'unscanned', 'lineage', 'team-flag']);
+        const ticket = {
+            attemptKey: '00000000-0000-4000-8000-000000000001',
+            mode: 'daily',
+            key: '2026-12-16',
+            generatorVersion: 17,
+            seed: 1,
+            startedAt: AT,
+            closesAt: AT,
+        };
+        assert.equal(SeededAttemptTicketSchema.parse({ ...ticket, team: 'held' }).team, 'held');
+        assert.equal(SeededAttemptTicketSchema.parse({ ...ticket, mode: 'weekly', key: '2026-W51', team: null }).team, null);
+        assert.equal(SeededAttemptTicketSchema.parse(ticket).team, undefined);
+        assert.equal(SeededAttemptTicketSchema.safeParse({ ...ticket, team: 'clean' }).success, false);
+        const result = { ...ticket, floor: 3, turns: 40, outcome: 'fainted', floorAt: AT, endedAt: AT };
+        delete (result as { seed?: number }).seed;
+        assert.equal(SeededAttemptResultSchema.parse({ ...result, team: 'team-flag' }).team, 'team-flag');
+        assert.equal(SeededAttemptResultSchema.safeParse({ ...result, team: 'nope' }).success, false);
     });
 
     void it('take a checkpoint on floors 1 to 99 only, and no time', () => {

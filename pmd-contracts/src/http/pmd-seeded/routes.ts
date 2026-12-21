@@ -102,6 +102,12 @@ export const pmdOpenSeededAttempt = defineRoute({
         same account and game day (\`SEEDED_ATTEMPT_CONFIG.dailyAttemptsPerDay\`).
         The weekly's attempts are unlimited. 503
         \`${LAYOUT_SEED_ERRORS.saltUnconfigured}\` with no salt secret.
+
+        A daily's \`save\` names the slot, revision and blob hash its team
+        came from, as \`POST /pmd/world/ticket\` does. It decides only the
+        attempt's \`team\` verdict (\`SEEDED_TEAM_VERDICTS\`), which says
+        whether the attempt may stand on the public daily board; it never
+        refuses the open. The weekly's is ignored.
     `,
     headers: idempotencyKeyHeader(),
     body: OpenSeededAttemptRequestSchema,
@@ -189,6 +195,11 @@ export const pmdEndSeededAttempt = defineRoute({
         bad body. A repeat of the end that carries a log keeps it when the
         first end carried none.
 
+        A daily's \`team\` is judged again at the end, from the save its
+        open named and the scans the server holds by then, and kept: the
+        result's \`team\` says whether the attempt may stand on the public
+        daily board (doc 87 §5.3.1, SR-8).
+
         The same end again answers with the stored result, even past
         \`closesAt\`; any other end of an ended attempt is 409
         \`${E.attemptEnded}\`. Refusals, in order, recording nothing: 404
@@ -256,16 +267,21 @@ export const pmdGetSeededPublicBoard = defineRoute({
     path: '/pmd/seeded/board/public',
     tags: ['PmdSeeded'],
     security: optionalSession,
-    summary: 'The public board: every account\'s best ended attempt at one Weekly Trial',
+    summary: 'The public board: every account\'s best ended attempt at one Weekly Trial or Daily Descent',
     description: doc`
-        Every account's best ended attempt at one Weekly Trial (\`mode=weekly\`,
-        a game week \`key\`), ranked as the friends board ranks: the deepest
-        floor, then the shortest server time to it (\`timeMs\`); rows tied
-        on both share a rank. At most
+        Every account's best ended attempt at one Weekly Trial
+        (\`mode=weekly\`, a game week \`key\`) or one Daily Descent
+        (\`mode=daily\`, a game day \`key\`), ranked as the friends board
+        ranks: the deepest floor, then the shortest server time to it
+        (\`timeMs\`); rows tied on both share a rank. At most
         ${SEEDED_PUBLIC_BOARD_LIMITS.maxRows} rows, and for a signed-in
-        caller ranked further down, their own row as \`own\`. The weekly is
-        public first because its team and bag are the server's table
-        (doc 87 §5.3); the daily is not public yet.
+        caller ranked further down, their own row as \`own\`. The weekly's
+        team and bag are the server's table (doc 87 §5.3). The daily's
+        board shows only attempts whose team the server holds
+        (\`SEEDED_TEAM_VERDICTS\`' \`held\`, doc 87 §5.3.1), judged again
+        at each read: an attempt that named no save, or one the server did
+        not hold, or whose save is unsigned or flagged, is left out and
+        ranks nobody down.
 
         **The review hold.** A row ranked within \`heldRows\`
         (${SEEDED_PUBLIC_BOARD_LIMITS.heldRows}) has \`review: pending\`
@@ -283,7 +299,7 @@ export const pmdGetSeededPublicBoard = defineRoute({
     query: z.object(SeededPublicBoardQuerySchema.shape),
     responses: {
         200: { description: 'The board, best first', body: SeededPublicBoardResponseSchema },
-        400: { description: '`mode` is not `weekly`, or `key` is not a game week key its year has', body: PmdErrorResponse },
+        400: { description: '`mode` is not `weekly` or `daily`, or `key` is not a game week its year has (`weekly`) or a real game day (`daily`)', body: PmdErrorResponse },
         ...throttled('seeded-board'),
     },
 });

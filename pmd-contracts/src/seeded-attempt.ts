@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { FRIEND_LIMITS } from './friends';
 import { LAYOUT_SEED_MAX, LAYOUT_SEED_MAX_GENERATOR, LAYOUT_SEED_MIN_GENERATOR } from './layout-seed';
+import { SaveRevisionSchema } from './save-schema';
+import { SaveSlotIdSchema } from './save-slots';
 import { SEEDED_RUN_MAX_FLOORS } from './seeded-gen';
 import { SeededInputLogSchema } from './seeded-input-log';
 
@@ -177,8 +179,54 @@ export const OpenSeededAttemptRequestSchema = z.object({
      * out-of-date build never spends the day's one attempt.
      */
     generator: GeneratorSchema,
+    /**
+     * The save the run brought its team from (doc 87 §5.3.1, SR-8), named
+     * as the world ticket names it (`WorldTicketRequestSchema`). Read for
+     * the daily only: the weekly's team is the server's table. Optional, so
+     * a build that names none still opens; its attempt's team is then
+     * `unnamed` and never on the public daily board. Never a refusal: a
+     * save that is not the stored one is `out-of-sync`, and the attempt
+     * still records for the player and their friends.
+     */
+    save: z
+        .object({
+            slot: SaveSlotIdSchema,
+            /** The slot's revision as the client's last answer about it said (`slotRevision`). */
+            revision: SaveRevisionSchema,
+            /** `saveBlobHash` of the slot's save as the client holds it: SHA-256 of its canonical JSON, lowercase hex. */
+            blobHash: z.string().regex(/^[0-9a-f]{64}$/),
+        })
+        .optional(),
 });
 export type OpenSeededAttemptRequest = z.infer<typeof OpenSeededAttemptRequestSchema>;
+export type SeededBroughtSave = NonNullable<OpenSeededAttemptRequest['save']>;
+
+/**
+ * Whether a daily attempt's team is one the server holds (doc 87 §5.3.1,
+ * SR-8), so whether the attempt may stand on the public daily board.
+ * api-time judges it at the open and again at the end, and keeps the end's.
+ *
+ * - `held`: the named save is the stored one, that slot revision was
+ *   scanned, its lineage is signed, and no flag on the team stands at it
+ *   or any earlier revision.
+ * - `unnamed`: the open named no save (`save` absent).
+ * - `out-of-sync`: the named save is not the slot as stored (its revision
+ *   or its hash differ, or the slot holds no save).
+ * - `unscanned`: no scan of that slot revision exists.
+ * - `lineage`: a scan of that revision says its stamp is unsigned or does
+ *   not verify.
+ * - `team-flag`: a flag on the team (EXP, roster or shiny gain, a save
+ *   from the future, an impossible roster value) stands at that revision
+ *   or an earlier one.
+ *
+ * Anything but `held` keeps the attempt off the public daily board; the
+ * friends board shows it as before. The public board judges the team again
+ * at each read, so a flag found or confirmed after the end takes the row
+ * off, and an operator's dismissal of one puts it back.
+ */
+export const SEEDED_TEAM_VERDICTS = ['held', 'unnamed', 'out-of-sync', 'unscanned', 'lineage', 'team-flag'] as const;
+export type SeededTeamVerdict = (typeof SEEDED_TEAM_VERDICTS)[number];
+export const SeededTeamVerdictSchema = z.enum(SEEDED_TEAM_VERDICTS);
 
 /** The attempt as the server holds it: what the open answers, and every replay of it. */
 export const SeededAttemptTicketSchema = z.object({
@@ -194,6 +242,11 @@ export const SeededAttemptTicketSchema = z.object({
      * a checkpoint or end received at or after it is `seeded.attempt-closed`.
      */
     closesAt: ServerTimeSchema,
+    /**
+     * The daily's team verdict at the open (`SEEDED_TEAM_VERDICTS`); null on
+     * a weekly. Absent from a server older than SR-8.
+     */
+    team: SeededTeamVerdictSchema.nullable().optional(),
 });
 export type SeededAttemptTicket = z.infer<typeof SeededAttemptTicketSchema>;
 
@@ -256,6 +309,12 @@ export const SeededAttemptResultSchema = z.object({
     floorAt: ServerTimeSchema,
     /** Server receipt of the end. */
     endedAt: ServerTimeSchema,
+    /**
+     * The daily's team verdict as judged at the end (`SEEDED_TEAM_VERDICTS`):
+     * `held` may stand on the public daily board. Null on a weekly. Absent
+     * from a server older than SR-8.
+     */
+    team: SeededTeamVerdictSchema.nullable().optional(),
 });
 export type SeededAttemptResult = z.infer<typeof SeededAttemptResultSchema>;
 

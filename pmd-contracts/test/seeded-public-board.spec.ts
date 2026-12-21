@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     SEEDED_PUBLIC_BOARD_LIMITS,
+    SEEDED_PUBLIC_BOARD_MODES,
     SEEDED_REPORT_LIMITS,
     SeededBoardReportRequestSchema,
     SeededInputLogWriter,
@@ -32,10 +33,21 @@ const row: SeededPublicBoardRow = {
 };
 
 void describe('the public board (doc 87 §5.3, SR-7)', () => {
-    void it('is the weekly only until SR-8: a daily or a day key is refused', () => {
+    void it('takes the weekly and, since SR-8, the daily; a key of neither shape is refused', () => {
+        assert.deepEqual([...SEEDED_PUBLIC_BOARD_MODES], ['weekly', 'daily']);
         assert.ok(SeededPublicBoardQuerySchema.safeParse({ mode: 'weekly', key: '2026-W51' }).success);
-        assert.equal(SeededPublicBoardQuerySchema.safeParse({ mode: 'daily', key: '2026-12-15' }).success, false);
-        assert.equal(SeededPublicBoardQuerySchema.safeParse({ mode: 'weekly', key: '2026-12-15' }).success, false);
+        assert.ok(SeededPublicBoardQuerySchema.safeParse({ mode: 'daily', key: '2026-12-15' }).success);
+        assert.equal(SeededPublicBoardQuerySchema.safeParse({ mode: 'monthly', key: '2026-12-15' }).success, false);
+        for (const key of ['2026-12', '2026-W5', 'W51', '2026-12-15T00:00']) {
+            assert.equal(SeededPublicBoardQuerySchema.safeParse({ mode: 'daily', key }).success, false, key);
+        }
+        // Which shape goes with which mode, and whether the day or week is real, is api-time's 400.
+    });
+
+    void it('answers a daily board in the weekly\'s shape', () => {
+        assert.ok(
+            SeededPublicBoardResponseSchema.safeParse({ mode: 'daily', key: '2026-12-15', heldRows: 10, rows: [row], own: null }).success,
+        );
     });
 
     void it('holds fewer rows than it shows', () => {
