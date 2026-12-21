@@ -1,8 +1,8 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: b6f75d995c6b7bf6fc8f8bc6ee97dba2a1b060c6
+// Canonical PMD origin/main commit: fb5f78ef3ee10e6b14db43cfa1412d1ad753e9ea
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); only the currency pseudo-item and the Egg are excluded.
-// src/app/shared/config/animated-objects.config.ts: c06fa1afb5d54d00d8a676e93589e64e88690ec4926f43db9f6602108025f820
+// src/app/shared/config/animated-objects.config.ts: 67e598452272a45ad74b914691040cb27df42a85a87e0fea53031e1c2f1ff562
 // src/app/shared/config/balance.config.ts: ecf6e506d7647fe995d3aaa2f24899164d5dff7d061ca5de4d2769d7cabfdd1d
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
 // src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
@@ -16,7 +16,7 @@
 // src/app/shared/config/exclusive-items/exclusive-items.tracking.ts: b1abe0db932c64de4a6162264094c09b643b2716628cc17a820c03ce764e05f6
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
-// src/app/shared/config/furniture-registry.ts: e8800bbc1ee06d96abc0f2a960b2641519a766c068b36de412a89bf86fdf0530
+// src/app/shared/config/furniture-registry.ts: 42a7a870b89d66aa2e9745b0cfd2f93a842ae8fd338a50b21e1ea4466527451a
 // src/app/shared/config/item-registry.ts: 225167dd5a0833147a38cab53c4a2a08661dcdedf8bccd7be52378fa18ac5354
 // src/app/shared/config/music-registry.ts: 277b7267ab464136405bce4deaad280f9f0cc6d76b1770dd40a565eaaea0d110
 // src/app/shared/config/swatch-registry.ts: bdadec99ce7ca266ccf31a97e784bd7bb4108581ef450dc6fb6800018ad62d6a
@@ -1769,7 +1769,6 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'wind_heart',
     'window',
     'wing_scarf',
-    'winter_assembly',
     'winter_candy_cane',
     'winter_cocoa',
     'winter_pine',
