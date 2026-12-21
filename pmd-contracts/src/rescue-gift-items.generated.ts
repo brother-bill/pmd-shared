@@ -1,25 +1,25 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: d85d72ace344b97b4cac26fe984fdff1523a4b11
+// Canonical PMD origin/main commit: b6f75d995c6b7bf6fc8f8bc6ee97dba2a1b060c6
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); only the currency pseudo-item and the Egg are excluded.
-// src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 3a96621c0e710ba81b6bef5fcb8184bc401174cbb4c2f40df5831c528b864df5
+// src/app/shared/config/animated-objects.config.ts: c06fa1afb5d54d00d8a676e93589e64e88690ec4926f43db9f6602108025f820
+// src/app/shared/config/balance.config.ts: ecf6e506d7647fe995d3aaa2f24899164d5dff7d061ca5de4d2769d7cabfdd1d
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
 // src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
-// src/app/shared/config/exclusive-item-art.config.ts: b271c438f53a6a59c0d52950342e0a394edf5a80caa632d235c5b34972da6dab
+// src/app/shared/config/exclusive-item-art.config.ts: ddf9dec67b3e266eaba553c1ad80052e8f90e97e508d5e97aa680b09d59fe94e
 // src/app/shared/config/exclusive-items/eos-exclusive-item-sprites.generated.ts: ef4449fc74d79381ae862c56ae43b5d2b39a88e25eff3f74f03349b3d9df548a
 // src/app/shared/config/exclusive-items/eos-exclusive-items.generated.ts: a663afde21e1a96f8754c60c184ca10e9cf8b2b794281a56d7805df5eff64af7
 // src/app/shared/config/exclusive-items/exclusive-effect-text.ts: c8cc2e04d946d14cb3324eb3c547dcf0e65e8e6109ea98f2e640f9bc57507756
 // src/app/shared/config/exclusive-items/exclusive-item-additions.ts: c3db8c7893bc6c2925f8a2f14bee622f268a7f5ad296aba0e9b1b4e8d4ff4824
 // src/app/shared/config/exclusive-items/exclusive-item-defs.ts: 9b521d0a353d8a89ba58e44fe8ff29ac5c1836cf752c8fee3b47e7b19f929e62
 // src/app/shared/config/exclusive-items/exclusive-item-id.ts: 33ca1201fc0d6fc8c0ca3ad7ebc3c484540846ac10724dc776c8a56a6c3dab1b
-// src/app/shared/config/exclusive-items/exclusive-items.tracking.ts: 5e39ee5d4671ed5e3f5c64d368887928cd92f8feb171dd62fe13a9c7767a446e
+// src/app/shared/config/exclusive-items/exclusive-items.tracking.ts: b1abe0db932c64de4a6162264094c09b643b2716628cc17a820c03ce764e05f6
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
-// src/app/shared/config/furniture-registry.ts: 285cace5f9341384c64933b2d886800a4b7427e7f19efaf221a9bc2ddced7395
-// src/app/shared/config/item-registry.ts: 3d9aedba2cd3ddd2ca153bb8166d596bbf02f37133c469ba01a7509367c5c6f3
+// src/app/shared/config/furniture-registry.ts: e8800bbc1ee06d96abc0f2a960b2641519a766c068b36de412a89bf86fdf0530
+// src/app/shared/config/item-registry.ts: 225167dd5a0833147a38cab53c4a2a08661dcdedf8bccd7be52378fa18ac5354
 // src/app/shared/config/music-registry.ts: 277b7267ab464136405bce4deaad280f9f0cc6d76b1770dd40a565eaaea0d110
-// src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
+// src/app/shared/config/swatch-registry.ts: bdadec99ce7ca266ccf31a97e784bd7bb4108581ef450dc6fb6800018ad62d6a
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
 // src/app/shared/types/dungeon-object-types.ts: 9890670cf8bcc228644baede4e1451973972f9e3a934e033875218b45858adb0
 // src/app/shared/types/pokemon.ts: 5d659c8d46dc473bfe7861731c537312eab017520a8a53292cf0e4b3d3098cd3
@@ -322,6 +322,8 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'desert_bow',
     'desk_study',
     'diancite',
+    'diary_green',
+    'diary_purple',
     'dining_table',
     'dodge_bow',
     'dojo_dummy',
@@ -1767,6 +1769,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'wind_heart',
     'window',
     'wing_scarf',
+    'winter_assembly',
     'winter_candy_cane',
     'winter_cocoa',
     'winter_pine',
