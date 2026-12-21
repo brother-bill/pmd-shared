@@ -601,11 +601,18 @@ void it('renders the committed catalog as the previous one, entry for entry', ()
         previous.split('\n').filter(line => line.startsWith('import')),
         ["import type { AcquisitionCatalog } from './acquisition-catalog.generated';"],
     );
-    // The seeded file is this rendering of the committed catalog.
-    assert.equal(
-        readFileSync(resolve(__dirname, '../../src/acquisition-catalog-previous.generated.ts'), 'utf8'),
-        previous,
-    );
+    // The committed previous file is a rendering of its own: this one's frame around
+    // another catalog once a write rotated it, or this rendering exactly while it is
+    // still the seed (the same version on both sides).
+    const file = readFileSync(resolve(__dirname, '../../src/acquisition-catalog-previous.generated.ts'), 'utf8');
+    if (previousVersionOf(file) === versionOf(committed)) assert.equal(file, previous);
+    const frame = (text: string): string =>
+        text
+            .slice(0, text.indexOf('export const ACQUISITION_CATALOG_PREVIOUS: AcquisitionCatalog'))
+            .replace(/commit: [a-f0-9]{40}/, 'commit: <sha>')
+            .replace(/PREVIOUS_VERSION = '[a-f0-9]{64}'/, "PREVIOUS_VERSION = '<version>'");
+    assert.equal(frame(file), frame(previous));
+    assert.match(literal(file, 'ACQUISITION_CATALOG_PREVIOUS'), /^export const [^]+\n\}\);\n?$/);
 });
 
 void it('reads a generated catalog back exactly, and refuses text that is not one', () => {
