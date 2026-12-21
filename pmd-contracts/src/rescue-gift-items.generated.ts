@@ -1,15 +1,15 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: a57d64b647020b6a32c436d22e90806bf51d3372
+// Canonical PMD origin/main commit: eb7ba33057213799971274f7f86a6e467a8fe9a2
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); only the currency pseudo-item and the Egg are excluded.
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 4d9a7c8bcd2fe8bab5631411d397728b04913a3e19354bd1afe496f326a914fa
+// src/app/shared/config/balance.config.ts: 98a57b65f96f1401ccf86f7ba37127a9b611cd75399bb0c6d18ba1cef3523a53
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
 // src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
 // src/app/shared/config/furniture-registry.ts: 285cace5f9341384c64933b2d886800a4b7427e7f19efaf221a9bc2ddced7395
-// src/app/shared/config/item-registry.ts: 82341bde45b8374b0a570196cc74b237ab9f4ccd45568c2948daa813473cf80c
+// src/app/shared/config/item-registry.ts: c1095f644a5b1b1a9e8452d967d91149092d8f9ea11d1a752c3468eb53085399
 // src/app/shared/config/music-registry.ts: 277b7267ab464136405bce4deaad280f9f0cc6d76b1770dd40a565eaaea0d110
 // src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
@@ -830,6 +830,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'tm_agility',
     'tm_air_cutter',
     'tm_air_slash',
+    'tm_alluring_voice',
     'tm_amnesia',
     'tm_attract',
     'tm_aura_sphere',
@@ -849,6 +850,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'tm_bulk_up',
     'tm_bulldoze',
     'tm_bullet_seed',
+    'tm_burning_jealousy',
     'tm_calm_mind',
     'tm_captivate',
     'tm_charge',
@@ -891,6 +893,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'tm_endeavor',
     'tm_endure',
     'tm_energy_ball',
+    'tm_expanding_force',
     'tm_explosion',
     'tm_facade',
     'tm_fake_tears',
@@ -920,6 +923,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'tm_giga_impact',
     'tm_grass_knot',
     'tm_grass_pledge',
+    'tm_grassy_glide',
     'tm_grassy_terrain',
     'tm_gravity',
     'tm_gunk_shot',
@@ -993,6 +997,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'tm_psybeam',
     'tm_psych_up',
     'tm_psychic',
+    'tm_psychic_fangs',
     'tm_psychic_noise',
     'tm_psychic_terrain',
     'tm_psyshock',
@@ -1057,6 +1062,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'tm_temper_flare',
     'tm_tera_blast',
     'tm_thief',
+    'tm_throat_chop',
     'tm_thunder',
     'tm_thunder_fang',
     'tm_thunder_punch',
