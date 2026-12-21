@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    ACCESSORY_FIT_RULES,
+    ACCESSORY_FIT_SLOTS,
     FLOWER_BOOST_MAX_MS,
     FLOWER_PLANTED_AT_MAX_MS,
     HOME_LAYOUT_RULES_MAX,
@@ -12,6 +14,8 @@ import {
     SAVE_ERRORS,
     SAVE_LIMITS,
     SAVE_SCHEMA_VERSION,
+    WORLD_PRESENCE_LIMITS,
+    formatAccessoryFitTokens,
     isSaveSizeRefusal,
     serializedSaveBytes,
 } from '../src';
@@ -111,6 +115,31 @@ function rosterEntry(n: number) {
         registeredAt: stamp,
         recruitedAt: stamp,
     };
+}
+
+/**
+ * The longest look a Pokémon wears (pmd-online `accessories:<rosterId>`): a
+ * catalog-style id as long as the relay takes in every slot, and a maximal
+ * fit token for every slot (parent #7316).
+ */
+function worstLook(): string {
+    const ids = ACCESSORY_FIT_SLOTS.map(
+        slot => `${slot}-${'x'.repeat(WORLD_PRESENCE_LIMITS.accessoryIdMaxChars - slot.length - 1)}`,
+    );
+    const tokens = formatAccessoryFitTokens(
+        Object.fromEntries(
+            ACCESSORY_FIT_SLOTS.map(slot => [
+                slot,
+                {
+                    x: ACCESSORY_FIT_RULES.x.min,
+                    y: ACCESSORY_FIT_RULES.y.min,
+                    rotation: ACCESSORY_FIT_RULES.rotation.min,
+                    layer: 'behind',
+                },
+            ]),
+        ),
+    );
+    return [...ids, ...tokens].join(',');
 }
 
 function record<V>(count: number, key: (i: number) => string, value: V): Record<string, V> {
@@ -309,13 +338,10 @@ function worstCaseBlob() {
             },
             heroRosterId: uuid(0),
             partnerRosterId: uuid(1),
-            // One accessory setting per Pokémon (`accessorySettingsKey`), plus the ordinary ones.
+            // One accessory setting per Pokémon (`accessorySettingsKey`), each the
+            // longest look, plus the ordinary ones.
             settings: {
-                ...record(
-                    REGISTER_CONFIG.rosterCap,
-                    i => `accessory.${uuid(i)}`,
-                    'accessory_long_id',
-                ),
+                ...record(REGISTER_CONFIG.rosterCap, i => `accessories:${uuid(i)}`, worstLook()),
                 ...record(64, i => `setting.${i}`, 'x'.repeat(32)),
             },
             moveRanks: record(DAMAGING_MOVES_GEN9, moveRankId, SAVE_LIMITS.moveRankPointsMax),
@@ -379,6 +405,15 @@ void describe('save size (audit LIB-33)', () => {
             bytes * 4 >= SAVE_LIMITS.maxBodyBytes,
             `${bytes} bytes is under a quarter of the ceiling`,
         );
+    });
+
+    void it('builds the longest look from three ids and three maximal fit tokens', () => {
+        const entries = worstLook().split(',');
+        assert.equal(entries.length, ACCESSORY_FIT_SLOTS.length * 2);
+        assert.ok(entries.length <= WORLD_PRESENCE_LIMITS.accessoriesMax);
+        for (const entry of entries.slice(0, ACCESSORY_FIT_SLOTS.length))
+            assert.equal(entry.length, WORLD_PRESENCE_LIMITS.accessoryIdMaxChars, entry);
+        assert.ok(worstLook().length <= SAVE_LIMITS.settingValueMax);
     });
 
     void it('fits a full home and full town records under their own caps with headroom', () => {

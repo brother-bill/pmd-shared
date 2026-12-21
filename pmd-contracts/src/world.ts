@@ -288,7 +288,10 @@ export const WORLD_PRESENCE_LIMITS = {
     badgeMaxChars: 16,
     /** One accessory id (`straw-hat`). */
     accessoryIdMaxChars: 32,
-    /** Accessory ids in `accessories`: one per slot, and there are three slots. */
+    /**
+     * Entries in `accessories`: a catalog id per worn slot, plus a nudge token
+     * per nudged slot (`accessory-fit.ts`), so slots x 2 = 6 of these 8.
+     */
     accessoriesMax: 8,
 } as const;
 
@@ -311,7 +314,13 @@ export const WORLD_BADGE_RE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|
 
 const ACCESSORY_ID = `[a-z0-9][a-z0-9_-]{0,${WORLD_PRESENCE_LIMITS.accessoryIdMaxChars - 1}}`;
 
-/** `accessories`: `''`, or catalogue ids joined with commas (`straw-hat,gold-pendant`). */
+/**
+ * `accessories`: `''`, or catalog ids joined with commas
+ * (`straw-hat,gold-pendant`). A cosmetic nudge rides the same list as one
+ * fit token per nudged slot (`straw-hat,hat_2_-1_b_r15`, `accessory-fit.ts`),
+ * each shaped like an id, so this pattern takes it unchanged and the relay
+ * needed no deploy for it.
+ */
 export const WORLD_ACCESSORIES_RE = new RegExp(
     `^(?:${ACCESSORY_ID}(?:,${ACCESSORY_ID}){0,${WORLD_PRESENCE_LIMITS.accessoriesMax - 1}})?$`,
 );
