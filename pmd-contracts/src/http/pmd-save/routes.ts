@@ -96,8 +96,11 @@ export const pmdPutSave = defineRoute({
     responses: {
         200: { description: doc`
             Stored. \`awayInBrobot\` and \`awayInMinecraft\` name roster
-            entries the server dropped; \`adjusted\` names values it clamped,
-            and then \`blob\` is the save as stored, which the client adopts
+            entries the server dropped, and \`registeredToAnotherAccount\`
+            counts those it dropped because another account holds their
+            register row (absent when none); \`adjusted\` names values it
+            clamped, and then \`blob\` is the save as stored, which the
+            client adopts
         `, body: SaveResponseSchema },
         400: { description: 'Not a valid save, or `savedAt` is unreadable (`save.sync.unreadable-saved-at`)', body: PmdErrorResponse },
         ...signedIn,
