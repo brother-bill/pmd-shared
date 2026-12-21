@@ -83,6 +83,11 @@ const PLAIN_ITEM_CATEGORIES: Readonly<Record<string, boolean>> = {
     // (`egg`); a plain-item gift would hand out a Pokémon around that.
     // Operator default 2026-12-16 pending the owner's call.
     egg: false,
+    // Explorers of Sky's exclusive items (pmd-online doc 88, EX-1a): they
+    // never pass between players (doc 88 §9 Q5) and come only from the
+    // sources EX-2 to EX-5 give them, so an admin gift would be a way round
+    // both. Operator default 2026-12-20 (fleet job 10671), as the Egg's.
+    exclusive: false,
 };
 /**
  * Id words (between underscores) never gifted as plain items, and the

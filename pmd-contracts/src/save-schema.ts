@@ -378,6 +378,18 @@ export const PmdRosterEntrySchema = z.object({
     isBossRecruit: z.boolean(),
     /** Shiny coat (pit prize legendaries); absent = normal. */
     shiny: z.boolean().optional(),
+    /**
+     * A Spinda's spot seed (pmd-online roster schema v17, doc 94 §7): the
+     * seed its own spot pattern is painted from. Only Spinda carries one.
+     * Absent = derived by the client (`hashString(id)`, a 0 read as 1), which
+     * is what every Spinda saved before v17 reads. `0` = SpriteCollab's own
+     * pattern, chosen on purpose (a recruit seen with stock art keeps it), so
+     * it is a value here, not refused: a save carrying one would otherwise be
+     * refused whole. Otherwise 1 to 0xFFFFFFFF, an unsigned 32-bit seed.
+     * Declared so a cloud round-trip cannot strip it; optional, so this is
+     * not a schema-version bump.
+     */
+    spotSeed: z.number().int().min(0).max(0xffffffff).optional(),
     /** IQ points raised by feeding Gummis (doc 16); absent = 0. */
     iq: z.number().int().nonnegative().optional(),
     /** 'M'/'F' for gendered species (doc 16); absent = genderless. */

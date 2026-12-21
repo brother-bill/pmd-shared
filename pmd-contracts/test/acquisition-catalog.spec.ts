@@ -17,9 +17,9 @@ const prototypeKeys = [
     'prototype',
 ];
 
-void it('names a 64-hex version and the base shiny rate', () => {
+void it('names a 64-hex version and the wild shiny rate (1/1024, owner 2026-12-19)', () => {
     assert.match(ACQUISITION_CATALOG_VERSION, /^[a-f0-9]{64}$/);
-    assert.equal(ACQUISITION_CATALOG.rareCoatChance, 1 / 256);
+    assert.equal(ACQUISITION_CATALOG.rareCoatChance, 1 / 1024);
 });
 
 void it('is deeply frozen', () => {

@@ -4,6 +4,7 @@ import {
     RESCUE_ERROR_CODES,
     PmdStorageEntrySchema,
     PendingRescueThanksResponseSchema,
+    MISSION_MAX_TARGET_FLOOR,
     PostRescueRequestSchema,
     RescueJobSchema,
     RescueJobStatusSchema,
@@ -45,6 +46,12 @@ async function runTests(): Promise<void> {
         const { rewardItemId: _rewardItemId, ...withoutReward } = post;
         assert.deepEqual(PostRescueRequestSchema.parse(withoutReward), withoutReward);
         assert.equal(RescueJobSchema.safeParse({ ...job, rewardItemId: null }).success, true);
+    });
+    await it('takes a post from any floor a mission can target, and nothing deeper (#7017)', () => {
+        for (const floor of [1, 6, 7, 23, MISSION_MAX_TARGET_FLOOR])
+            assert.equal(PostRescueRequestSchema.parse({ ...post, floor }).floor, floor);
+        for (const floor of [0, MISSION_MAX_TARGET_FLOOR + 1, 2.5])
+            assert.equal(PostRescueRequestSchema.safeParse({ ...post, floor }).success, false);
     });
     await it('carries the friends-only flag on a post and a job, optional for older clients and servers', () => {
         for (const friendsOnly of [true, false]) {
