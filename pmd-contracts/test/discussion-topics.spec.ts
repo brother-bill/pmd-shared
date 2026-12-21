@@ -43,6 +43,25 @@ void describe('the wiki discussion topics', () => {
         assert.ok(Object.isFrozen(DISCUSSION_TOPICS));
     });
 
+    void it('gives every move one of the eighteen types, the wiki page that lists it, and no ability a type', () => {
+        const types = new Set([
+            'Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground',
+            'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy',
+        ]);
+        const seen = new Set<string>();
+        for (const topic of DISCUSSION_TOPICS) {
+            if (topic.kind === 'ability') {
+                assert.equal('type' in topic, false, topic.id);
+                continue;
+            }
+            assert.ok(topic.type !== undefined && types.has(topic.type), `${topic.id}: ${String(topic.type)}`);
+            seen.add(topic.type);
+        }
+        assert.equal(seen.size, types.size, 'every type page lists a move');
+        assert.equal(findDiscussionTopic('ability', 'static')?.type, undefined);
+        assert.equal('type' in findDiscussionTopic('ability', 'static')!, false);
+    });
+
     void it('keys a topic move:<id> or ability:<id>, and refuses an id not in toID form', () => {
         assert.equal(DISCUSSION_TOPIC_KEY_MAX, 64);
         assert.deepEqual([...DISCUSSION_TOPIC_KINDS], ['move', 'ability']);
@@ -61,14 +80,17 @@ void describe('the wiki discussion topics', () => {
     void it('finds a listed move or ability by kind and id, with its key and name', () => {
         assert.deepEqual(
             { ...findDiscussionTopic('move', 'thunderpunch') },
-            { key: 'move:thunderpunch', kind: 'move', id: 'thunderpunch', name: 'Thunder Punch' },
+            { key: 'move:thunderpunch', kind: 'move', id: 'thunderpunch', name: 'Thunder Punch', type: 'Electric' },
         );
         assert.deepEqual(
             { ...findDiscussionTopic('ability', 'static') },
             { key: 'ability:static', kind: 'ability', id: 'static', name: 'Static' },
         );
-        // The Hidden Power types are anchored by their names, not the shared dex id.
+        // The Hidden Power types are anchored by their names, not the shared dex id,
+        // and each is listed on its own type's page.
         assert.equal(findDiscussionTopic('move', 'hiddenpowerbug')?.name, 'Hidden Power Bug');
+        assert.equal(findDiscussionTopic('move', 'hiddenpowerbug')?.type, 'Bug');
+        assert.equal(findDiscussionTopic('move', 'hiddenpower')?.type, 'Normal');
         assert.equal(findDiscussionTopic('move', 'hiddenpower')?.name, 'Hidden Power');
         // A past-generation move the wiki lists, and a Mega forme's ability.
         assert.equal(findDiscussionTopic('move', 'pursuit')?.name, 'Pursuit');

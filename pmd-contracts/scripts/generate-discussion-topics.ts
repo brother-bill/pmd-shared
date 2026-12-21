@@ -32,6 +32,8 @@ import {
  *   which the in-game wiki counts as `MOVE_SUPPORT.total`. The id is the row's
  *   anchor, `moveAnchor(name)`: @pkmn's `toID` of the name, so the seventeen
  *   Hidden Power types (dex id `hiddenpower`) are `hiddenpowerbug` and so on.
+ *   Each move carries its type, which names the page that lists it
+ *   (`moveHref`: `/wiki/moves/<type lowercased>/#<id>`).
  * - The abilities are every ability a species holds: every slot (`0`, `1`,
  *   `H`, `S`) of every generation-9 species and forme `pmdGenerations` keeps,
  *   plus, for a species Explorers of Sky has (dex 1..493), the generation-4
@@ -49,6 +51,27 @@ const EOS_LAST_DEX = 493;
 const MIN_MOVES = 800;
 const MIN_ABILITIES = 250;
 const MAX_NAME = 40;
+/** The eighteen types, pmd-online's `MOVE_TYPES`: one move page each. */
+export const MOVE_TYPES: readonly string[] = [
+    'Normal',
+    'Fire',
+    'Water',
+    'Electric',
+    'Grass',
+    'Ice',
+    'Fighting',
+    'Poison',
+    'Ground',
+    'Flying',
+    'Psychic',
+    'Bug',
+    'Rock',
+    'Ghost',
+    'Dragon',
+    'Dark',
+    'Steel',
+    'Fairy',
+];
 /** `ability:` plus the id fits `DISCUSSION_TOPIC_KEY_MAX` (64). */
 export const MAX_ID = 64 - 'ability:'.length;
 
@@ -64,6 +87,8 @@ export interface TopicEntry {
     kind: TopicKind;
     id: string;
     name: string;
+    /** A move's type (`Electric`); an ability has none. */
+    type?: string;
 }
 
 interface DexData {
@@ -72,6 +97,7 @@ interface DexData {
     id?: unknown;
     name?: unknown;
     isNonstandard?: unknown;
+    type?: unknown;
 }
 
 interface DexSpecies extends DexData {
@@ -157,20 +183,24 @@ export function evaluateDiscussionTopics(packages: PackageLoader): string {
 
     const topics: TopicEntry[] = [];
     const seen = new Set<string>();
-    const add = (kind: TopicKind, name: string): void => {
+    const add = (kind: TopicKind, name: string, type?: string): void => {
         const id = toId(name);
         if (!id || id.length > MAX_ID) throw new Error(`The ${kind} ${name} has no usable id`);
         const key = `${kind}:${id}`;
         if (seen.has(key)) throw new Error(`Duplicate ${kind} id ${id} (${name})`);
         seen.add(key);
-        topics.push({ kind, id, name });
+        topics.push(type === undefined ? { kind, id, name } : { kind, id, name, type });
     };
 
     // The moves: `pmdGenerations.get(9).moves`, as the move pages list them.
     let moves = 0;
     for (const move of list(today.moves, 'moves')) {
         if (!pmdExists(move)) continue;
-        add('move', text(move.name, 'move name'));
+        const name = text(move.name, 'move name');
+        if (typeof move.type !== 'string' || !MOVE_TYPES.includes(move.type)) {
+            throw new Error(`The move ${name} has no move page type: ${String(move.type)}`);
+        }
+        add('move', name, move.type);
         moves++;
     }
     if (moves < MIN_MOVES) throw new Error('Move data is missing or truncated');
@@ -219,7 +249,8 @@ function render(pin: string, version: string, topics: readonly TopicEntry[]): st
         `// ${PACKAGE}: ${pin}`,
         "// Read through a copy of pmd-online's pmdExists (src/app/shared/lib/pokemon-data/",
         '// pmd-generations.ts). Moves: every generation-9 move, as the static move pages',
-        '// list them (scripts/site-pages/pages/moves/page.ts, MOVE_SUPPORT.total).',
+        '// list them (scripts/site-pages/pages/moves/page.ts, MOVE_SUPPORT.total), each',
+        '// with the type whose page lists it (moveHref).',
         '// Abilities: every ability a species holds, any slot, plus the generation-4',
         "// abilities eosAbilities gives dex 1..493. Ids are @pkmn's toID of the name (moveAnchor).",
         `// ${count('move')} moves and ${count('ability')} abilities. The version hashes the pin and the list.`,
@@ -232,6 +263,8 @@ function render(pin: string, version: string, topics: readonly TopicEntry[]): st
         '    readonly id: string;',
         '    /** The `@pkmn` name, e.g. `Thunder Punch`. */',
         '    readonly name: string;',
+        "    /** A move's type, e.g. `Electric`, whose wiki page lists it; an ability has none. */",
+        '    readonly type?: string;',
         '}',
         '',
         `export const DISCUSSION_TOPICS_VERSION = '${version}';`,
@@ -239,10 +272,17 @@ function render(pin: string, version: string, topics: readonly TopicEntry[]): st
         // One array of plain rows per kind, then joined: 1.2k literals each
         // carrying a literal `kind` make a union TypeScript cannot represent.
         ...KINDS.flatMap(kind => [
-            `const ${ROWS[kind]}: readonly { readonly id: string; readonly name: string }[] = [`,
+            `const ${ROWS[kind]}: readonly { readonly id: string; readonly name: string${
+                kind === 'move' ? '; readonly type: string' : ''
+            } }[] = [`,
             ...topics
                 .filter(topic => topic.kind === kind)
-                .map(topic => `    { id: ${json(topic.id)}, name: ${json(topic.name)} },`),
+                .map(
+                    topic =>
+                        `    { id: ${json(topic.id)}, name: ${json(topic.name)}${
+                            topic.type === undefined ? '' : `, type: ${json(topic.type)}`
+                        } },`,
+                ),
             '];',
             '',
         ]),

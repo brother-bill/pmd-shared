@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { parseGeneratorArgs, type PackageLoader } from './pmd-source';
 import {
     MAX_ID,
+    MOVE_TYPES,
     evaluateDiscussionTopics,
     generateDiscussionTopics,
     main,
@@ -17,6 +18,7 @@ interface FixtureData {
     name: string;
     exists?: boolean;
     isNonstandard?: string | null;
+    type?: string;
 }
 
 interface FixtureSpecies extends FixtureData {
@@ -35,6 +37,13 @@ interface Fixture {
 const filler = <T>(count: number, make: (i: number) => T): T[] =>
     Array.from({ length: count }, (_, i) => make(i));
 
+/** Every fixture move's type, by name; `Normal` unless listed. */
+const MOVE_TYPE: Record<string, string> = {
+    'Thunder Punch': 'Electric',
+    'Hidden Power Bug': 'Bug',
+    'G-Max Wildfire': 'Fire',
+};
+
 const fillerAbilities = filler(260, i => ({ id: `filler${i}`, name: `Filler${i}` }));
 
 const base: Fixture = {
@@ -49,7 +58,7 @@ const base: Fixture = {
         { id: 'ghostmove', name: 'Ghost Move', exists: false },
         { id: 'futuremove', name: 'Future Move', isNonstandard: 'Future' },
         ...filler(800, i => ({ id: `move${i}`, name: `Move ${i}` })),
-    ],
+    ].map(move => ({ type: MOVE_TYPE[move.name] ?? 'Normal', ...move })),
     abilities: [
         { id: 'static', name: 'Static' },
         { id: 'lightningrod', name: 'Lightning Rod' },
@@ -125,17 +134,20 @@ function packagesFor(fixture: Fixture = base, pin = '0.10.10 sha512-fixture=='):
 const versionOf = (output: string): string =>
     /DISCUSSION_TOPICS_VERSION = '([a-f0-9]{64})'/.exec(output)![1];
 /** The rows of each kind's array in a generated module, in order. */
-const topics = (output: string): { kind: string; id: string; name: string }[] => {
-    const rows: { kind: string; id: string; name: string }[] = [];
+const topics = (output: string): { kind: string; id: string; name: string; type?: string }[] => {
+    const rows: { kind: string; id: string; name: string; type?: string }[] = [];
     let kind: string | undefined;
     for (const line of output.split('\n')) {
         const start = /^const (MOVE|ABILITY)_ROWS: /.exec(line);
         if (start) kind = start[1].toLowerCase();
         else if (line === '];') kind = undefined;
-        const row = /^ {4}\{ id: "([^"]*)", name: ("[^\n]*") \},$/.exec(line);
+        const row = /^ {4}\{ id: "([^"]*)", name: ("(?:[^"\\]|\\.)*")(?:, type: "([A-Za-z]+)")? \},$/.exec(line);
         if (row) {
             assert.ok(kind, line);
-            rows.push({ kind, id: row[1], name: JSON.parse(row[2]) as string });
+            const name = JSON.parse(row[2]) as string;
+            // The optional group is undefined when the row has no type.
+            const type = row[3] as string | undefined;
+            rows.push(type === undefined ? { kind, id: row[1], name } : { kind, id: row[1], name, type });
         }
     }
     return rows;
@@ -146,12 +158,17 @@ const has = (output: string, kind: string, id: string): boolean =>
 void it('lists every generation-9 move pmdExists keeps, anchored by its name', () => {
     const output = evaluateDiscussionTopics(packagesFor());
     assert.equal(evaluateDiscussionTopics(packagesFor()), output, 'byte-identical on regeneration');
-    assert.match(output, /^ {4}\{ id: "thunderpunch", name: "Thunder Punch" \},$/m);
+    assert.match(output, /^ {4}\{ id: "thunderpunch", name: "Thunder Punch", type: "Electric" \},$/m);
     for (const id of ['hiddenpower', 'hiddenpowerbug', 'gmaxwildfire']) {
         assert.ok(has(output, 'move', id), id);
     }
     for (const id of ['paleowave', 'ghostmove', 'futuremove']) assert.ok(!has(output, 'move', id), id);
     assert.equal(topics(output).filter(topic => topic.kind === 'move').length, 804);
+    // Each move carries the type whose wiki page lists it; no ability has one.
+    const typeOf = (id: string) => topics(output).find(topic => topic.kind === 'move' && topic.id === id)?.type;
+    assert.equal(typeOf('hiddenpowerbug'), 'Bug');
+    assert.equal(typeOf('hiddenpower'), 'Normal');
+    assert.ok(topics(output).every(topic => (topic.kind === 'move') === (topic.type !== undefined)));
     assert.match(output, /\/\/ @pkmn\/dex: 0\.10\.10 sha512-fixture==\n/);
 });
 
@@ -194,6 +211,8 @@ void it('moves the version with the pin or the list, and only then', () => {
     );
     const renamed = { ...base, moves: base.moves.map(m => (m.id === 'thunderpunch' ? { ...m, name: 'Thunder Fist' } : m)) };
     assert.notEqual(versionOf(evaluateDiscussionTopics(packagesFor(renamed))), version);
+    const retyped = { ...base, moves: base.moves.map(m => (m.id === 'thunderpunch' ? { ...m, type: 'Fire' } : m)) };
+    assert.notEqual(versionOf(evaluateDiscussionTopics(packagesFor(retyped))), version);
 });
 
 void it('refuses truncated data, unpinned packages, duplicate ids, unknown abilities and over-long ids', () => {
@@ -206,16 +225,21 @@ void it('refuses truncated data, unpinned packages, duplicate ids, unknown abili
         /Ability data is missing or truncated/,
     );
     assert.throws(() => evaluateDiscussionTopics(packagesFor(base, '0.10.10')), /Unpinned package/);
-    const duplicate = { ...base, moves: [...base.moves, { id: 'thunderpunch2', name: 'Thunder-Punch' }] };
+    const duplicate = { ...base, moves: [...base.moves, { id: 'thunderpunch2', name: 'Thunder-Punch', type: 'Electric' }] };
     assert.throws(() => evaluateDiscussionTopics(packagesFor(duplicate)), /Duplicate move id thunderpunch/);
     const unknown = {
         ...base,
         species: [...base.species, { id: 'x', name: 'X', num: 600, abilities: { 0: 'Nonexistent' } }],
     };
     assert.throws(() => evaluateDiscussionTopics(packagesFor(unknown)), /X holds Nonexistent/);
-    const symbols = { ...base, moves: [...base.moves, { id: 'x', name: '???' }] };
+    for (const type of [undefined, '???', 'Stellar', 'electric']) {
+        const untyped = { ...base, moves: [...base.moves, { id: 'x', name: 'X', type }] };
+        assert.throws(() => evaluateDiscussionTopics(packagesFor(untyped)), /The move X has no move page type/, String(type));
+    }
+    assert.equal(MOVE_TYPES.length, 18);
+    const symbols = { ...base, moves: [...base.moves, { id: 'x', name: '???', type: 'Normal' }] };
     assert.throws(() => evaluateDiscussionTopics(packagesFor(symbols)), /no usable id/);
-    const prototype = { ...base, moves: [...base.moves, { id: 'x', name: '__proto__' }] };
+    const prototype = { ...base, moves: [...base.moves, { id: 'x', name: '__proto__', type: 'Normal' }] };
     assert.throws(() => evaluateDiscussionTopics(packagesFor(prototype)), /Invalid move name/);
     assert.throws(
         () => evaluateDiscussionTopics(() => ({ pin: '1 sha512-x==', exports: {} })),

@@ -66,7 +66,8 @@ export function findDiscussionTopic(kind: string, id: string): DiscussionTopic |
     byKey ??= new Map(
         DISCUSSION_TOPICS.map(entry => {
             const key = discussionTopicKey(entry.kind, entry.id);
-            return [key, Object.freeze({ key, kind: entry.kind, id: entry.id, name: entry.name })];
+            const { kind, id, name, type } = entry;
+            return [key, Object.freeze(type === undefined ? { key, kind, id, name } : { key, kind, id, name, type })];
         }),
     );
     if (!(DISCUSSION_TOPIC_KINDS as readonly string[]).includes(kind) || !ID.test(id)) return undefined;
