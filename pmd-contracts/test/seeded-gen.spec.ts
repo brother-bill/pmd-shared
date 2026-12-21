@@ -305,26 +305,24 @@ void describe('the generator pin (doc 87 §4.3)', () => {
         }
     });
 
-    void it('plays generator 21 (at most two traps in a Monster House, one trap a floor on DL 9-11, Ghosts over chasms) from 2026-12-23, or 2026-12-21', () => {
-        // Operator, 2026-12-20 (#7345): 2026-12-23, which may move to
-        // 2026-12-21 if the deploy lands before 07:00 UTC that day. Never a
-        // day already served on 19 (2026-12-20 or earlier). Everything below
-        // follows the row, so moving it is a one-line change.
+    void it('plays generator 21 (at most two traps in a Monster House, one trap a floor on DL 9-11, Ghosts over chasms) from 2026-12-22', () => {
+        // Operator, 2026-12-20 (#7345): the game day after the owner's deploy
+        // on the evening of 2026-12-21. Never a day already served on 19.
         const v21 = SEEDED_GENERATOR_PINS.at(-1);
         assert.ok(v21);
         assert.equal(v21.version, 21);
-        assert.ok(v21.fromDay === '2026-12-23' || v21.fromDay === '2026-12-21', v21.fromDay);
+        assert.equal(v21.fromDay, '2026-12-22');
         assert.equal(SEEDED_GENERATOR_PINS.length, 5);
-        const dayBefore = v21.fromDay === '2026-12-23' ? '2026-12-22' : '2026-12-20';
+        const dayBefore = '2026-12-21';
         assert.equal(seededGeneratorVersionFor(dayBefore), 19);
         assert.equal(seededRunFor(dayBefore)?.generatorVersion, 19);
         assert.equal(seededGeneratorVersionFor('2026-12-20'), 19);
         assert.equal(seededGeneratorVersionFor(v21.fromDay), 21);
         assert.equal(seededRunFor(v21.fromDay)?.generatorVersion, 21);
         assert.equal(seededGeneratorVersionFor('2027-03-14'), 21);
-        // A week plays its Monday's pin: 2026-W52 (Monday 2026-12-21) is 21
-        // only if the row moves to 2026-12-21; 2026-W53 is 21 either way.
-        assert.equal(seededWeekFor('2026-W52')?.generatorVersion, v21.fromDay === '2026-12-21' ? 21 : 19);
+        // A week plays its Monday's pin: 2026-W52 (Monday 2026-12-21) is 19,
+        // 2026-W53 is 21.
+        assert.equal(seededWeekFor('2026-W52')?.generatorVersion, 19);
         assert.equal(seededWeekFor('2026-W53')?.generatorVersion, 21);
     });
 
