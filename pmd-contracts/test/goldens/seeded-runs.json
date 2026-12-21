@@ -353,7 +353,8 @@
                         "qty": 2
                     }
                 ]
-            }
+            },
+            "modifier": null
         },
         "2026-W53": {
             "mode": "weekly",
@@ -523,7 +524,8 @@
                         "qty": 2
                     }
                 ]
-            }
+            },
+            "modifier": null
         }
     }
 }
