@@ -103,7 +103,7 @@
         "reward": {
             "money": 1130,
             "rp": 113,
-            "item": "calcium"
+            "item": "defense_scarf"
         },
         "expiresAt": "2026-12-23T23:59:59.999Z",
         "target": "oran_berry"
@@ -119,7 +119,7 @@
         "reward": {
             "money": 2780,
             "rp": 278,
-            "item": "calcium"
+            "item": "defense_scarf"
         },
         "expiresAt": "2026-12-23T23:59:59.999Z",
         "target": "Nuzleaf"
