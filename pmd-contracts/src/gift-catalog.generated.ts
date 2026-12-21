@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 0a84c4d8e506951811d30ccbe39a9b6ef5458489
+// Canonical PMD origin/main commit: d85d72ace344b97b4cac26fe984fdff1523a4b11
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,7 +7,7 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 98a57b65f96f1401ccf86f7ba37127a9b611cd75399bb0c6d18ba1cef3523a53
+// src/app/shared/config/balance.config.ts: 3a96621c0e710ba81b6bef5fcb8184bc401174cbb4c2f40df5831c528b864df5
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
 // src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
 // src/app/shared/config/exclusive-item-art.config.ts: b271c438f53a6a59c0d52950342e0a394edf5a80caa632d235c5b34972da6dab
@@ -21,7 +21,7 @@
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
 // src/app/shared/config/furniture-registry.ts: 285cace5f9341384c64933b2d886800a4b7427e7f19efaf221a9bc2ddced7395
-// src/app/shared/config/item-registry.ts: 4d3848067350fd345cd2e365984654b773e0a20f63bd0a589a9f0ab1e7ffd7cd
+// src/app/shared/config/item-registry.ts: 3d9aedba2cd3ddd2ca153bb8166d596bbf02f37133c469ba01a7509367c5c6f3
 // src/app/shared/config/music-registry.ts: 277b7267ab464136405bce4deaad280f9f0cc6d76b1770dd40a565eaaea0d110
 // src/app/shared/config/sprite-coverage.ts: 320a5887008629b22b87e9d5421152b6048345407ddd204c6b0cb08f72c0b7d4
 // src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
@@ -53,7 +53,7 @@ export interface GiftCatalog {
     readonly plainItems: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = '408ef349cb37dcfebdb60244e3681138c38dc69ae039f54df9d1d7097f9358b8';
+export const GIFT_CATALOG_VERSION = '16000c8579609a6fc990d5ac301271fc26d865728be8e56b53c8a063c9653207';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -62,7 +62,7 @@ export const GIFT_CATALOG_VERSION = '408ef349cb37dcfebdb60244e3681138c38dc69ae03
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: '0a84c4d8e506951811d30ccbe39a9b6ef5458489', committedAt: '2026-12-21T02:54:57.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: 'd85d72ace344b97b4cac26fe984fdff1523a4b11', committedAt: '2026-12-21T04:24:34.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -2614,6 +2614,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "glittery_bow",
         "glue",
         "glutton_cape",
+        "goggle_specs",
         "gold_nugget",
         "gold_silk",
         "golden_apple",
@@ -3039,6 +3040,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "scizor_card",
         "scizor_wing",
         "scizorite",
+        "scope_lens",
         "scyther_card",
         "scyther_fang",
         "sea_ore",
@@ -3806,6 +3808,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "watering_can_copper",
         "watering_can_gold",
         "wave_jewel",
+        "weather_band",
         "weavile_claw",
         "weavile_fang",
         "weeds",
@@ -4171,6 +4174,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "glass",
         "glass_lamp",
         "glue",
+        "goggle_specs",
         "gold_nugget",
         "golden_apple",
         "golden_seed",
@@ -4341,6 +4345,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "sceptilite",
         "scissors",
         "scizorite",
+        "scope_lens",
         "sewing_machine",
         "sharpedonite",
         "shell",
@@ -4960,6 +4965,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "watering_can",
         "watering_can_copper",
         "watering_can_gold",
+        "weather_band",
         "weeds",
         "weeds_clover",
         "well",
