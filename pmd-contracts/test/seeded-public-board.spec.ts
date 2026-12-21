@@ -96,9 +96,33 @@ void describe('summarizeSeededInputLog', () => {
         assert.equal(summary.commands, 15);
         assert.equal(summary.truncated, false);
         assert.deepEqual(summary.floors, [
-            { floor: 1, commands: 14, actions: { move: 12, attack: 1 }, resumed: 0, gap: false },
-            { floor: 2, commands: 1, actions: { wait: 1 }, resumed: 0, gap: false },
+            { floor: 1, commands: 14, actions: { move: 12, attack: 1 }, bazaar: 0, resumed: 0, gap: false },
+            { floor: 2, commands: 1, actions: { wait: 1 }, bazaar: 0, resumed: 0, gap: false },
         ]);
+    });
+
+    void it('counts Secret Bazaar answers per floor, taken or not, repeats expanded', () => {
+        const summary = summarizeSeededInputLog(
+            logOf([
+                { kind: 'floor', floor: 7 },
+                { kind: 'action', type: 'move', direction: 'right' },
+                { kind: 'choice', prompt: 'bazaar', stall: 'heal', offer: 'heal' },
+                { kind: 'choice', prompt: 'bazaar', stall: 'wares', offer: 'buy:oran_berry' },
+                { kind: 'choice', prompt: 'bazaar', stall: 'wares', offer: 'buy:oran_berry' },
+                { kind: 'choice', prompt: 'bazaar', stall: 'trade', offer: null },
+                { kind: 'floor', floor: 8 },
+                { kind: 'choice', prompt: 'bazaar', stall: 'escape', offer: 'escape' },
+            ]),
+        );
+        assert.ok(summary.ok);
+        assert.equal(summary.commands, 6);
+        assert.deepEqual(
+            summary.floors.map(floor => [floor.floor, floor.commands, floor.bazaar]),
+            [
+                [7, 5, 4],
+                [8, 1, 1],
+            ],
+        );
     });
 
     void it('marks a floor played again after a reload, and a gap before a floor', () => {

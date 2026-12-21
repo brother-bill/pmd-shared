@@ -32,6 +32,7 @@ import { SEEDED_RUN_MAX_FLOORS } from './seeded-gen';
  * | `L.6`, `L-` | learning a move: forget `names[6]`, or keep the old moves |
  * | `B2`, `B-` | a full bag: drop slot 2 for the item, or leave the item |
  * | `P0` | the shop's checkout: pay (`SEEDED_LOG_CHECKOUT_ANSWERS`) |
+ * | `Z2.8`, `Z2-` | a Secret Bazaar stall, 2 (`SEEDED_LOG_BAZAAR_STALLS`): took offer `names[8]`, or took nothing |
  *
  * Any action or choice token may end in `*n` (2 ≤ n ≤ `maxRepeat`): the same
  * command n times in a row. A corridor walked is one token.
@@ -115,6 +116,14 @@ export type SeededLogYesNoPrompt = keyof typeof SEEDED_LOG_YES_NO_OPS;
 export const SEEDED_LOG_CHECKOUT_ANSWERS = ['pay', 'put-back', 'steal'] as const;
 export type SeededLogCheckoutAnswer = (typeof SEEDED_LOG_CHECKOUT_ANSWERS)[number];
 
+/**
+ * A Secret Bazaar's five stalls, by the digit a `Z` token carries (doc 87
+ * §5.3.2). The same keys as pmd-online's `BAZAAR_STALLS`, west to east; a
+ * stall added there is added here, at the end, so no digit changes meaning.
+ */
+export const SEEDED_LOG_BAZAAR_STALLS = ['heal', 'belly', 'wares', 'trade', 'escape'] as const;
+export type SeededLogBazaarStall = (typeof SEEDED_LOG_BAZAAR_STALLS)[number];
+
 /** One action the turn engine accepted from the leader. */
 export interface SeededLogAction {
     readonly kind: 'action';
@@ -139,7 +148,12 @@ export type SeededLogChoice =
     | { readonly kind: 'choice'; readonly prompt: 'learn-move'; readonly forget: string | null }
     /** An item stepped on with the bag full: the bag slot dropped for it, or null to leave it. */
     | { readonly kind: 'choice'; readonly prompt: 'full-bag'; readonly drop: number | null }
-    | { readonly kind: 'choice'; readonly prompt: 'checkout'; readonly answer: SeededLogCheckoutAnswer };
+    | { readonly kind: 'choice'; readonly prompt: 'checkout'; readonly answer: SeededLogCheckoutAnswer }
+    /**
+     * A Secret Bazaar keeper's sheet closed: the offer taken there (its id, as
+     * the client names it, e.g. `buy:oran_berry`), or null when nothing was.
+     */
+    | { readonly kind: 'choice'; readonly prompt: 'bazaar'; readonly stall: SeededLogBazaarStall; readonly offer: string | null };
 
 /** One entry of the log. */
 export type SeededLogEntry =
@@ -175,6 +189,8 @@ const OP_OF_ACTION: Readonly<Partial<Record<string, string>>> = SEEDED_LOG_ACTIO
 const YES_NO_OF_OP: Readonly<Partial<Record<string, SeededLogYesNoPrompt>>> = Object.fromEntries(
     Object.entries(SEEDED_LOG_YES_NO_OPS).map(([prompt, op]) => [op, prompt as SeededLogYesNoPrompt]),
 );
+/** The stalls by digit, a digit past the list read as none. */
+const STALL_OF_DIGIT: readonly (SeededLogBazaarStall | undefined)[] = SEEDED_LOG_BAZAAR_STALLS;
 const ACTION_OF_OP: Readonly<Partial<Record<string, SeededLogActionType>>> = Object.fromEntries(
     Object.entries(SEEDED_LOG_ACTION_OPS).map(([type, op]) => [op, type as SeededLogActionType]),
 );
@@ -184,6 +200,7 @@ const YES_NO_TOKEN = /^([A-Z])([01-])(?:\*(\d{1,3}))?$/;
 const LEARN_TOKEN = /^L(?:\.(\d{1,3})|-)(?:\*(\d{1,3}))?$/;
 const BAG_TOKEN = /^B(?:(\d{1,3})|-)(?:\*(\d{1,3}))?$/;
 const CHECKOUT_TOKEN = /^P([0-2])(?:\*(\d{1,3}))?$/;
+const BAZAAR_TOKEN = /^Z(\d)(?:\.(\d{1,3})|-)(?:\*(\d{1,3}))?$/;
 const FLOOR_TOKEN = /^#(\d{1,2})$/;
 const OP_CHAR = /[A-Za-z#~]/;
 /** Markers, not commands: a floor, a resume and a gap never fold into `*n`. */
@@ -370,6 +387,13 @@ export class SeededInputLogWriter {
                 const digit = SEEDED_LOG_CHECKOUT_ANSWERS.indexOf(choice.answer);
                 return digit < 0 ? null : `P${digit}`;
             }
+            case 'bazaar': {
+                const digit = SEEDED_LOG_BAZAAR_STALLS.indexOf(choice.stall);
+                if (digit < 0) return null;
+                if (choice.offer === null) return `Z${digit}-`;
+                const index = this.ref(choice.offer, added);
+                return index === null ? null : `Z${digit}.${index}`;
+            }
             default: {
                 const op = OP_OF_YES_NO[choice.prompt];
                 if (!op) return null;
@@ -463,6 +487,17 @@ function readToken(token: string, names: readonly string[]): { entry: SeededLogE
         if (!match || !answer) return 'not a checkout answer';
         const repeat = readRepeat(groupsOf(match)[2]);
         return typeof repeat === 'string' ? repeat : { entry: { kind: 'choice', prompt: 'checkout', answer }, repeat };
+    }
+    if (op === 'Z') {
+        const match = BAZAAR_TOKEN.exec(token);
+        if (!match) return 'not a bazaar answer';
+        const [, stallDigit, offerRef, repeatDigits] = groupsOf(match);
+        const stall = STALL_OF_DIGIT[Number(stallDigit)];
+        if (!stall) return 'unknown stall';
+        const offer = offerRef === undefined ? null : readName(offerRef, names);
+        if (offer === undefined || (offerRef !== undefined && offer === null)) return 'no such name';
+        const repeat = readRepeat(repeatDigits);
+        return typeof repeat === 'string' ? repeat : { entry: { kind: 'choice', prompt: 'bazaar', stall, offer }, repeat };
     }
     const yesNo = YES_NO_TOKEN.exec(token);
     if (yesNo) {
