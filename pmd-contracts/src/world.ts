@@ -231,6 +231,10 @@ export const WORLD_PRESENCE_KEYS = [
     'vf',
     // The leader's coat (0/1): a stranger's shiny is as public as its species.
     'shiny',
+    // The leader's Spinda spot seed (pmd-online doc 94 §7): a 32-bit word,
+    // 0 = none. A stranger's spot pattern is as public as its coat, like
+    // `shiny`; the receiver draws it only on a Spinda.
+    'sp',
     // The forme its held stone shows in town ('' / 'Mega' / 'Mega-X' /
     // 'Mega-Y', owner 2026-12-04): as public as the coat.
     'tm',
@@ -368,6 +372,7 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     fs: z.number().int().min(0).max(2),
     vf: presenceBit,
     shiny: presenceBit,
+    sp: z.number().int().min(0).max(0xffffffff),
     tm: z.string().regex(WORLD_TOWN_MEGA_RE),
     pt: WorldPartyTagSchema,
     helper: presenceBit,
