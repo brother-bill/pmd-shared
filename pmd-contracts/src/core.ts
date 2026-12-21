@@ -1096,6 +1096,24 @@ export type {
 export { minecraftRaidVectors } from './minecraft-raid-vectors';
 export type { MinecraftRaidVector } from './minecraft-raid-vectors';
 
+// A player's cosmetic nudge (pmd-online parent #7316): the rules and the
+// tokens that ride the look string, in the save and in presence alike.
+export {
+    ACCESSORY_FIT_RULES,
+    ACCESSORY_FIT_SLOTS,
+    DEFAULT_ACCESSORY_SLOT_FIT,
+    formatAccessoryFitTokens,
+    isDefaultAccessorySlotFit,
+    normalizeAccessorySlotFit,
+    parseAccessoryFitTokens,
+} from './accessory-fit';
+export type {
+    AccessoryFit,
+    AccessoryFitLayer,
+    AccessoryFitSlot,
+    AccessorySlotFit,
+} from './accessory-fit';
+
 // The Zosma world wire (pmd-online doc 50 §13): the one contract between
 // `apps/pmd-world` and the client's `WorldRoom`. Envelopes and bounds, plus a
 // per-key shape bound on presence values (audit WORLD-04); payload content

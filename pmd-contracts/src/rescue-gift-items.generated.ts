@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 6cc01d30f53254fa6e8361e6881aed24bc7b6b21
+// Canonical PMD origin/main commit: a57d64b647020b6a32c436d22e90806bf51d3372
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); only the currency pseudo-item and the Egg are excluded.
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a

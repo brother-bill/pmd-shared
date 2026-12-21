@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 6cc01d30f53254fa6e8361e6881aed24bc7b6b21
+// Canonical PMD origin/main commit: a57d64b647020b6a32c436d22e90806bf51d3372
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -54,7 +54,7 @@ export const GIFT_CATALOG_VERSION = '917ff4a78ca5fde42cfc9c23c223e44ce029d8144db
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: '6cc01d30f53254fa6e8361e6881aed24bc7b6b21', committedAt: '2026-12-20T19:42:53.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: 'a57d64b647020b6a32c436d22e90806bf51d3372', committedAt: '2026-12-20T21:28:30.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
