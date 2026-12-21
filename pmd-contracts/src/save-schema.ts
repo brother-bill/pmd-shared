@@ -959,6 +959,16 @@ export const SaveResponseSchema = z.object({
      * (`minecraft-travel.ts`). Same handling, same absence rule.
      */
     awayInMinecraft: z.array(z.string()).optional(),
+    /**
+     * PUT only: how many roster entries the server dropped from the stored
+     * blob because another account holds their register row, so the client
+     * can tell the player "N Pokémon are registered to another account"
+     * (owner, 2026-12-19). A count, not ids: `blob` is the save as stored,
+     * without them. Absent (not 0) when nothing was dropped for this reason,
+     * and always absent on GET. An entry dropped because the player's own
+     * other save slot holds it is not counted.
+     */
+    registeredToAnotherAccount: z.int().min(1).optional(),
     /** The save revision this response reflects; absent = 0 (see `SaveRevisionSchema`). */
     revision: SaveRevisionSchema.optional(),
     /**

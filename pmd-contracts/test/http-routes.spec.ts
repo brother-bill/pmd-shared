@@ -307,6 +307,10 @@ async function runTests(): Promise<void> {
             assert.match(pmdPutSave.description, /adjusted\.clamps/);
             assert.match(pmdPutSave.responses[200].description, /adjusted/);
         });
+
+        await it('a save push documents the count of Pokémon registered to another account', () => {
+            assert.match(pmd.pmdSave.pmdPutSave.responses[200].description, /registeredToAnotherAccount/);
+        });
     });
 
     await describe('the bug report, POST /pmd/reports/bug', async () => {
