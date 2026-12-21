@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { utf8 } from './canonical-json';
+import { BLOCK_LIMITS, FRIEND_LIMITS } from './friend-limits';
 import { RANK_TIER_RP } from './register';
 
 /**
@@ -43,7 +44,8 @@ import { RANK_TIER_RP } from './register';
  *    know costs that entry or that word, never the whole frame. So adding a
  *    room, a refuse reason or a bye reason needs no version bump.
  *
- * A new frame kind (`report`, `cafe`, `card`, `notice`) needs no bump either, and
+ * A new frame kind (`report`, `cafe`, `card`, `notice`, and Friends chat's
+ * `friends`, `dm`, `dmRe` and `friendsOnline`) needs no bump either, and
  * ships relay first: a relay older than a client frame strikes it as
  * malformed, so the client sends one only once the relay that reads it is
  * deployed, while an older client's `parseWorldServerFrame` returns `null`
@@ -96,6 +98,10 @@ export const WORLD_TICK_MS = 100;
  * Largest client→server frame, in UTF-8 bytes (doc 50 §10.1). Bigger is
  * dropped with a strike. It does not bound server→client frames: a `peers`
  * snapshot of a full room is ~50 whole presence records, far past 4 KB.
+ *
+ * One client frame may be larger: `friends`, up to
+ * `WORLD_FRIENDS_FRAME_MAX_BYTES`, as it carries api-time's signed list of
+ * the player's friends and blocks.
  */
 export const WORLD_MAX_FRAME_BYTES = 4096;
 
@@ -231,6 +237,10 @@ export const WORLD_PRESENCE_KEYS = [
     'vf',
     // The leader's coat (0/1): a stranger's shiny is as public as its species.
     'shiny',
+    // The leader's Spinda spot seed (pmd-online doc 94 §7): a 32-bit word,
+    // 0 = none. A stranger's spot pattern is as public as its coat, like
+    // `shiny`; the receiver draws it only on a Spinda.
+    'sp',
     // The forme its held stone shows in town ('' / 'Mega' / 'Mega-X' /
     // 'Mega-Y', owner 2026-12-04): as public as the coat.
     'tm',
@@ -368,6 +378,7 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     fs: z.number().int().min(0).max(2),
     vf: presenceBit,
     shiny: presenceBit,
+    sp: z.number().int().min(0).max(0xffffffff),
     tm: z.string().regex(WORLD_TOWN_MEGA_RE),
     pt: WorldPartyTagSchema,
     helper: presenceBit,
@@ -493,6 +504,14 @@ export const WorldActionNameSchema = z
 /** A connection's peer id, assigned by the server in `welcome`. Never an account id (doc 50 §8). */
 export const WorldPeerIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 
+/**
+ * An account id as the relay's tokens carry it: api-time's user id, as a
+ * string (a world ticket's `sub`). The world wire names one only between
+ * mutual friends (Friends chat, doc 84), who already see each other's
+ * `userId` on their player card; a stranger's never appears on it.
+ */
+export const WorldAccountIdSchema = z.string().min(1).max(64);
+
 /** A world id as the directory lists it. `'auto'` is reserved by `hello.world`. */
 export const WorldIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 
@@ -562,22 +581,38 @@ export const WorldClientMsgFrameSchema = z.object({
 });
 
 /**
- * A player reports a free-text line (audit WORLD-03): `peer` is who said it
- * (the `from` of the `msg`), `line` its `d.t` as received or as shown, since
- * the relay trims and filters both the same way before comparing. Never
- * relayed and never answered. The relay looks the line up among what that
- * peer sent in the last `WORLD_REPORT_WINDOW_MS` and logs the reporter's and
- * the sender's account ids and a hash of the line, never the line itself.
+ * A player reports a free-text line (audit WORLD-03), and names who said it
+ * with exactly one of:
+ *
+ *  - `peer`: a line said in a room, the `from` of the `msg`;
+ *  - `from`: a line a friend sent in a direct message (Friends chat, doc 84),
+ *    the account id that is the `from` of the server's `dm`.
+ *
+ * `line` is its `d.t` as received or as shown, since the relay trims and
+ * filters both the same way before comparing. Never relayed and never
+ * answered. The relay looks the line up among what that peer sent in the
+ * last `WORLD_REPORT_WINDOW_MS` (with `from`: among what that account sent
+ * the reporter in a `dm`) and logs the reporter's and the sender's account
+ * ids and a hash of the line, never the line itself.
  *
  * A relay older than this frame strikes it as malformed, so the client sends
  * it only once the relay that reads it is deployed. No version bump: the
- * relay deploys first and an older client simply never sends one.
+ * relay deploys first and an older client simply never sends one. The same
+ * holds for `from`: a relay that predates it strikes a report carrying it
+ * (it lacks `peer`), so the client reports a direct message only once the
+ * relay that relays them is deployed, which it must be for there to be one.
  */
-export const WorldReportFrameSchema = z.object({
-    t: z.literal('report'),
-    peer: WorldPeerIdSchema,
-    line: z.string().min(1).max(WORLD_CHAT_TEXT_MAX_CHARS),
-});
+export const WorldReportFrameSchema = z
+    .object({
+        t: z.literal('report'),
+        peer: WorldPeerIdSchema.optional(),
+        from: WorldAccountIdSchema.optional(),
+        line: z.string().min(1).max(WORLD_CHAT_TEXT_MAX_CHARS),
+    })
+    .refine(report => (report.peer === undefined) !== (report.from === undefined), {
+        error: 'a report names exactly one of peer (a room line) or from (a direct message)',
+    });
+export type WorldReportFrame = z.infer<typeof WorldReportFrameSchema>;
 
 /**
  * How long after a line was sent a report of it can still be matched. The
@@ -768,6 +803,122 @@ export const WorldCafeClientFrameSchema = z.discriminatedUnion('op', [
 ]);
 export type WorldCafeClientFrame = z.infer<typeof WorldCafeClientFrameSchema>;
 
+// ── Friends chat (doc 84) ────────────────────────────────────────────────────
+
+/**
+ * Friends chat (parent #7144; owner 2026-12-19): direct messages between
+ * mutual friends, live through the relay, with no history kept anywhere, off
+ * until the player turns it on, and whether a friend is online shown only to
+ * their mutual friends.
+ *
+ * The relay has no HTTP client and no api-time credential, so it cannot ask
+ * who is whose friend. api-time answers that in a friends token
+ * (`WorldFriendsTokenClaimsSchema`), which the client fetches
+ * (`POST /pmd/world/friends-token`) and hands the relay in a `friends`
+ * frame. A direct message is a frame of its own, `dm`, routed by account id
+ * across every world the relay holds, not a `msg` action: a targeted action
+ * (`WORLD_ACTIONS`, `targeted`) only ever reaches the sender's own world.
+ *
+ * Who reaches whom, all on the relay: a `dm` from A reaches B only while
+ *
+ *  - both are connected and have each sent a `friends` frame with a token
+ *    still live and `open: 1`;
+ *  - each lists the other in their token's `fr` (so a friendship one side
+ *    has ended stops at that side's next token);
+ *  - neither lists the other in their token's `bl`.
+ *
+ * Anything else is `dmRe { r: 'unreachable' }` to A, the same answer as B
+ * being offline, so A never learns that B turned messages off or blocked
+ * them. `friendsOnline` is the same rule seen from the other end: the
+ * friends a `dm` would reach right now, and nobody else, so a player with
+ * `open: 0` sees no friend online and is seen online by none.
+ *
+ * Account ids (`WorldAccountIdSchema`) ride these frames, and only these:
+ * between mutual friends, who already see each other's `userId` on their
+ * player card. A stranger's account id is never on the wire.
+ *
+ * Deploy order as `report` and `card` (header): every frame here is a new
+ * `t`, so a relay deploys first, then a client sends them; an older client
+ * never sends one, and drops the unknown `t` of the server's. No
+ * `WORLD_PROTOCOL_VERSION` bump.
+ */
+
+/** A friends token's `aud`: never `pmd-world` or `pmd-card`, so it passes as neither a world ticket nor a card token. */
+export const WORLD_FRIENDS_TOKEN_AUDIENCE = 'pmd-world-friends';
+
+/** The longest a friends token lives, `exp - iat`, in seconds: the client fetches a new one before then. */
+export const WORLD_FRIENDS_TOKEN_TTL_S = 900;
+
+/**
+ * The longest friends token a frame or response carries. It lists up to
+ * `FRIEND_LIMITS.maxFriends` + `BLOCK_LIMITS.maxBlocked` account ids, so a
+ * full one is several times a card token; the specs hold the largest the
+ * claims allow to fit.
+ */
+export const WORLD_FRIENDS_TOKEN_MAX_CHARS = 32 * 1024;
+
+/**
+ * The largest `friends` frame, in UTF-8 bytes: the one client frame allowed
+ * past `WORLD_MAX_FRAME_BYTES` (a full token does not fit in it), and still
+ * well under `WORLD_SOCKET_MAX_PAYLOAD_BYTES`. A relay checks a frame
+ * against `WORLD_MAX_FRAME_BYTES` before it parses it; past that, only a
+ * `friends` frame within this bound is not an oversize strike.
+ */
+export const WORLD_FRIENDS_FRAME_MAX_BYTES = WORLD_FRIENDS_TOKEN_MAX_CHARS + 256;
+
+/** A friends token as the wire and api-time's answer carry it: opaque to the client. */
+export const WorldFriendsTokenSchema = z.string().min(1).max(WORLD_FRIENDS_TOKEN_MAX_CHARS);
+
+/**
+ * The player's friends token and their own "Friends can message me" switch
+ * (`open`, off by default). Sent once the player is seated, again with each
+ * new token (before the last one's `exp`), and again whenever the switch or
+ * their friends change (the client fetches a new token first). Each one
+ * replaces the last. The relay holds the claims only while the token is
+ * live and its `sub` is the session's own (a world ticket's `sub`);
+ * otherwise it drops the frame, and the player is unreachable until a good
+ * one. It answers with `friendsOnline`.
+ */
+export const WorldFriendsClientFrameSchema = z.object({
+    t: z.literal('friends'),
+    token: WorldFriendsTokenSchema,
+    open: presenceBit,
+});
+export type WorldFriendsClientFrame = z.infer<typeof WorldFriendsClientFrameSchema>;
+
+/** What a direct message may carry: Quick Chat and free text (`WorldChatKind` `q` and `t`), never an emote. */
+export const WORLD_DM_KINDS = ['q', 't'] as const satisfies readonly WorldChatKind[];
+
+/**
+ * A direct message's payload: a chat payload (`ChatPayload` in pmd-online's
+ * `chat-protocol.ts`) of a `WORLD_DM_KINDS` kind. Free text (`k: 't'`) is a
+ * string `t` within `WORLD_CHAT_TEXT_MAX_CHARS`, which the relay word-filters
+ * (`filterChatText`) as it does a room's, and keeps a hash of for `report`;
+ * the rest of `d` is opaque to it, as in a `chat`.
+ */
+export const WorldDmPayloadSchema = WorldPayloadSchema.refine(
+    d => {
+        if (d['k'] === 'q') return true;
+        if (d['k'] !== 't') return false;
+        const text = d['t'];
+        return typeof text === 'string' && text.length <= WORLD_CHAT_TEXT_MAX_CHARS;
+    },
+    { error: `a direct message is Quick Chat (k: q) or free text (k: t) of at most ${WORLD_CHAT_TEXT_MAX_CHARS} characters` },
+);
+
+/**
+ * A direct message to the friend whose account id is `to`, wherever they
+ * are: any room, away, or another world. Delivered as the server's `dm`, or
+ * answered `dmRe` when it cannot be (the rules in this section's header).
+ * Never kept: a friend who is not there when it is sent never sees it.
+ */
+export const WorldDmClientFrameSchema = z.object({
+    t: z.literal('dm'),
+    to: WorldAccountIdSchema,
+    d: WorldDmPayloadSchema,
+});
+export type WorldDmClientFrame = z.infer<typeof WorldDmClientFrameSchema>;
+
 export const WorldClientFrameSchema = z.discriminatedUnion('t', [
     WorldHelloFrameSchema,
     WorldRoomFrameSchema,
@@ -776,6 +927,8 @@ export const WorldClientFrameSchema = z.discriminatedUnion('t', [
     WorldReportFrameSchema,
     WorldCafeClientFrameSchema,
     WorldCardClientFrameSchema,
+    WorldFriendsClientFrameSchema,
+    WorldDmClientFrameSchema,
 ]);
 export type WorldClientFrame = z.infer<typeof WorldClientFrameSchema>;
 
@@ -1048,6 +1201,55 @@ export const WorldCardServerFrameSchema = z.object({
 });
 export type WorldCardServerFrame = z.infer<typeof WorldCardServerFrameSchema>;
 
+/**
+ * A direct message from the friend whose account id is `from` (Friends chat,
+ * doc 84), to this player alone. `d` is as its sender's `dm` had it, free
+ * text through the relay's word filter. A line in it is reported with
+ * `report { from }`.
+ */
+export const WorldDmServerFrameSchema = z.object({
+    t: z.literal('dm'),
+    from: WorldAccountIdSchema,
+    d: WorldDmPayloadSchema,
+});
+export type WorldDmServerFrame = z.infer<typeof WorldDmServerFrameSchema>;
+
+/**
+ * Why a `dm` was not delivered. One reason only, on purpose: a friend who
+ * is offline, has messages off or has blocked the sender all read the same,
+ * so the sender learns nothing the friend did not choose to show.
+ */
+export const WORLD_DM_REFUSALS = ['unreachable'] as const;
+export const WorldDmRefusalSchema = z.enum(WORLD_DM_REFUSALS);
+export type WorldDmRefusal = z.infer<typeof WorldDmRefusalSchema>;
+
+/**
+ * A `dm` to `to` was not delivered (`r`, `WORLD_DM_REFUSALS`), to its sender
+ * alone. Nothing answers a delivered one.
+ */
+export const WorldDmReplyFrameSchema = z.object({
+    t: z.literal('dmRe'),
+    to: WorldAccountIdSchema,
+    r: WorldDmRefusalSchema,
+});
+export type WorldDmReplyFrame = z.infer<typeof WorldDmReplyFrameSchema>;
+
+/**
+ * The friends this player could message right now (the rules in the Friends
+ * chat header), by account id: the whole list each time it changes, after
+ * every `friends` frame, and never more than `FRIEND_LIMITS.maxFriends`.
+ * Empty while the player's own `open` is 0. Never sent to anyone who has not
+ * sent a `friends` frame.
+ */
+export const WorldFriendsOnlineFrameSchema = z.object({
+    t: z.literal('friendsOnline'),
+    ids: z
+        .array(WorldAccountIdSchema)
+        .max(FRIEND_LIMITS.maxFriends)
+        .refine(ids => new Set(ids).size === ids.length, { error: 'friendsOnline names each friend once' }),
+});
+export type WorldFriendsOnlineFrame = z.infer<typeof WorldFriendsOnlineFrameSchema>;
+
 export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldWelcomeFrameSchema,
     WorldRefuseFrameSchema,
@@ -1060,17 +1262,24 @@ export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldCafeServerFrameSchema,
     WorldCardServerFrameSchema,
     WorldRecentFrameSchema,
+    WorldDmServerFrameSchema,
+    WorldDmReplyFrameSchema,
+    WorldFriendsOnlineFrameSchema,
 ]);
 export type WorldServerFrame = z.infer<typeof WorldServerFrameSchema>;
 
 /**
  * Decode one client→server text frame, or `null` for anything the server
- * should drop with a strike: over `WORLD_MAX_FRAME_BYTES`, not JSON, or not a
- * frame. The byte check comes first so an oversized frame is never parsed.
+ * should drop with a strike: over `WORLD_MAX_FRAME_BYTES` (a `friends` frame:
+ * over `WORLD_FRIENDS_FRAME_MAX_BYTES`), not JSON, or not a frame. The byte
+ * check comes first so a frame past the larger bound is never parsed, and
+ * one between the two bounds is read as a `friends` frame or not at all.
  */
 export function parseWorldClientFrame(text: string): WorldClientFrame | null {
-    if (utf8(text).length > WORLD_MAX_FRAME_BYTES) return null;
-    const result = WorldClientFrameSchema.safeParse(parseJson(text));
+    const bytes = utf8(text).length;
+    if (bytes > WORLD_FRIENDS_FRAME_MAX_BYTES) return null;
+    const schema = bytes > WORLD_MAX_FRAME_BYTES ? WorldFriendsClientFrameSchema : WorldClientFrameSchema;
+    const result = schema.safeParse(parseJson(text));
     return result.success ? result.data : null;
 }
 
@@ -1105,6 +1314,7 @@ export const WORLD_UNKNOWN_BYE_REASON = 'moved' satisfies WorldByeReason;
  *  - `tick.s`: an unreadable peer id or delta is skipped; the other peers'
  *    deltas apply.
  *  - `recent.lines`: a line that does not parse is skipped; the rest show.
+ *  - `dmRe`: an unknown reason becomes `unreachable`, the only one there is.
  *
  * Everything else is as strict as before: an unknown `t`, a `peers.room`
  * (the relay only ever answers the room the client asked for), `welcome`,
@@ -1130,6 +1340,8 @@ function lenientServerFrame(raw: unknown): unknown {
             return WorldByeReasonSchema.safeParse(raw['reason']).success
                 ? raw
                 : { ...raw, reason: WORLD_UNKNOWN_BYE_REASON };
+        case 'dmRe':
+            return WorldDmRefusalSchema.safeParse(raw['r']).success ? raw : { ...raw, r: 'unreachable' };
         case 'roster': {
             const { kept, gone } = splitEntries(raw['set'], WorldRosterEntrySchema);
             return { ...raw, set: kept, drop: withIds(raw['drop'], gone) };
@@ -1211,7 +1423,7 @@ function parseJson(text: string): unknown {
  */
 export const WorldTicketClaimsSchema = z
     .object({
-        sub: z.string().min(1).max(64),
+        sub: WorldAccountIdSchema,
         alias: z.string().min(1).max(64),
         aud: z.literal('pmd-world'),
         iat: z.number().int().nonnegative(),
@@ -1277,6 +1489,51 @@ export const WorldCardTokenClaimsSchema = z
         error: `a card token lives at most ${WORLD_CARD_TOKEN_TTL_S} s`,
     });
 export type WorldCardTokenClaims = z.infer<typeof WorldCardTokenClaimsSchema>;
+
+/**
+ * The claims of a friends token (Friends chat, doc 84): an HS256 JWT
+ * api-time mints (`POST /pmd/world/friends-token`) and the relay verifies,
+ * signed with `PMD_WORLD_TICKET_SECRET` as a world ticket is, its
+ * `aud` (`WORLD_FRIENDS_TOKEN_AUDIENCE`) keeping it apart from both a ticket
+ * and a card token. The client hands it over in a `friends` frame.
+ *
+ *  - `sub`: the account it speaks for, as a ticket's `sub`; the relay holds
+ *    it only from the session whose ticket had the same `sub`.
+ *  - `fr`: that account's mutual friends' account ids when it was minted.
+ *  - `bl`: the accounts it has blocked (`GET /pmd/friends/blocks`). A block
+ *    ends a friendship, so the two lists never share an id.
+ *
+ * Live as a card token is, `iat - WORLD_TICKET_CLOCK_LEEWAY_S <= now <
+ * exp + WORLD_TICKET_CLOCK_LEEWAY_S`, and `exp - iat` is at most
+ * `WORLD_FRIENDS_TOKEN_TTL_S`. Not single-use: the client may hand the same
+ * token to the relay again (after a resume, say) while it is live.
+ *
+ * A JWT's claims are readable by whoever holds it, so the player's own
+ * client can read `bl`, the ids of the accounts they blocked: it reveals
+ * those ids to the one account that blocked them, never to anyone else, as
+ * `GET /pmd/friends/blocks` does.
+ */
+export const WorldFriendsTokenClaimsSchema = z
+    .object({
+        aud: z.literal(WORLD_FRIENDS_TOKEN_AUDIENCE),
+        sub: WorldAccountIdSchema,
+        fr: z.array(WorldAccountIdSchema).max(FRIEND_LIMITS.maxFriends),
+        bl: z.array(WorldAccountIdSchema).max(BLOCK_LIMITS.maxBlocked),
+        iat: z.number().int().nonnegative(),
+        exp: z.number().int().nonnegative(),
+    })
+    .refine(claims => claims.exp > claims.iat, { error: 'exp must be after iat' })
+    .refine(claims => claims.exp - claims.iat <= WORLD_FRIENDS_TOKEN_TTL_S, {
+        error: `a friends token lives at most ${WORLD_FRIENDS_TOKEN_TTL_S} s`,
+    })
+    .refine(
+        claims => {
+            const listed = [claims.sub, ...claims.fr, ...claims.bl];
+            return new Set(listed).size === listed.length;
+        },
+        { error: 'fr and bl name each account once, never sub, and never the same account in both' },
+    );
+export type WorldFriendsTokenClaims = z.infer<typeof WorldFriendsTokenClaimsSchema>;
 
 /** One row of the public `GET /worlds` (doc 50 §4): "Zosma 23/50". */
 export const WorldDirectoryEntrySchema = z.object({
