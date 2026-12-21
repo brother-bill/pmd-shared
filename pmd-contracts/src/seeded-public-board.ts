@@ -8,12 +8,16 @@ import { readSeededInputLog, type SeededInputLog, type SeededLogActionType } fro
  * its review hold, and Report.
  *
  * - `GET /pmd/seeded/board/public` is the board anyone may read: every
- *   account's best ended attempt at one Weekly Trial, ranked as the friends
- *   board ranks (the deepest floor, then the server's time). **The weekly
- *   goes public first** because its team and bag come from the server's
- *   table (`SEEDED_WEEKLY_SCHEDULE`), so an edited save has no way into the
- *   run. The daily joins with SR-8, once the server can say the team a
- *   player brought is one it holds (`SEEDED_PUBLIC_BOARD_MODES`).
+ *   account's best ended attempt at one Weekly Trial or one Daily Descent,
+ *   ranked as the friends board ranks (the deepest floor, then the server's
+ *   time). **The weekly went public first** because its team and bag come
+ *   from the server's table (`SEEDED_WEEKLY_SCHEDULE`), so an edited save
+ *   has no way into the run. **The daily joined with SR-8** (doc 87
+ *   §5.3.1): it shows only attempts whose team the server holds, judged at
+ *   the open (`SeededAttemptTicket.team` is `held`) and again at every read,
+ *   so a row whose team is no longer held (an operator confirmed a flag, a
+ *   later scan of that revision raised one) leaves the board. The friends
+ *   board shows every attempt, as before.
  * - **The review hold.** The top `heldRows` rows show their result marked
  *   `pending` until an admin has looked at the attempt (its checkpoints
  *   against the pace rule, the save's signals and the input log) and
@@ -31,8 +35,8 @@ import { readSeededInputLog, type SeededInputLog, type SeededLogActionType } fro
  * else.
  */
 
-/** The modes with a public board. The daily joins in SR-8 (doc 87 §5.3.1). */
-export const SEEDED_PUBLIC_BOARD_MODES = ['weekly'] as const;
+/** The modes with a public board: the weekly (SR-7), and the daily, held teams only (SR-8, doc 87 §5.3.1). */
+export const SEEDED_PUBLIC_BOARD_MODES = ['weekly', 'daily'] as const;
 export type SeededPublicBoardMode = (typeof SEEDED_PUBLIC_BOARD_MODES)[number];
 
 export const SEEDED_PUBLIC_BOARD_LIMITS = {
@@ -59,13 +63,17 @@ export const SEEDED_PUBLIC_BOARD_LIMITS = {
 export const SEEDED_REVIEW_STATES = ['pending', 'cleared'] as const;
 export type SeededReviewState = (typeof SEEDED_REVIEW_STATES)[number];
 
-/** `GET /pmd/seeded/board/public`: which board. `key` must be a game week its year has. */
+/**
+ * `GET /pmd/seeded/board/public`: which board. `key` must be a game week its
+ * year has (`weekly`) or a real game day (`daily`); api-time refuses a key
+ * of the other mode as a 400.
+ */
 export const SeededPublicBoardQuerySchema = z.object({
     mode: z.enum(SEEDED_PUBLIC_BOARD_MODES).meta({
-        description: 'Which board: `weekly` (the Weekly Trial). The daily is not public yet.',
+        description: 'Which board: `weekly` (the Weekly Trial) or `daily` (the Daily Descent, held teams only).',
     }),
-    key: z.string().regex(/^\d{4}-W\d{2}$/).meta({
-        description: 'The game week key (`2026-W51`): a week its year has.',
+    key: z.string().regex(/^\d{4}-(\d{2}-\d{2}|W\d{2})$/).meta({
+        description: 'The game week key (`2026-W51`) for `weekly`, a week its year has; the game day key (`2026-12-15`) for `daily`, a real day.',
     }),
 });
 export type SeededPublicBoardQuery = z.infer<typeof SeededPublicBoardQuerySchema>;
@@ -122,7 +130,7 @@ export type SeededBoardReportRequest = z.infer<typeof SeededBoardReportRequestSc
 
 /** The refusals a board report gets, each the error's `message` and an i18n key. */
 export const SEEDED_REPORT_ERRORS = {
-    /** 404: no public board shows this entry (not a weekly, not ended, or removed by an admin). */
+    /** 404: no public board shows this entry (not ended, removed by an admin, or a daily whose team is not held). */
     entryUnknown: 'seeded.entry-unknown',
     /** 400: the entry is the caller's own attempt. */
     selfReport: 'seeded.self-report',

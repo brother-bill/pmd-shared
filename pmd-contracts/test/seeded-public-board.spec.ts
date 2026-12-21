@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     SEEDED_PUBLIC_BOARD_LIMITS,
+    SEEDED_PUBLIC_BOARD_MODES,
     SEEDED_REPORT_LIMITS,
     SeededBoardReportRequestSchema,
     SeededInputLogWriter,
@@ -32,10 +33,15 @@ const row: SeededPublicBoardRow = {
 };
 
 void describe('the public board (doc 87 §5.3, SR-7)', () => {
-    void it('is the weekly only until SR-8: a daily or a day key is refused', () => {
+    void it('is the weekly and, since SR-8, the daily: a week key or a day key, nothing else', () => {
+        assert.deepEqual([...SEEDED_PUBLIC_BOARD_MODES], ['weekly', 'daily']);
         assert.ok(SeededPublicBoardQuerySchema.safeParse({ mode: 'weekly', key: '2026-W51' }).success);
-        assert.equal(SeededPublicBoardQuerySchema.safeParse({ mode: 'daily', key: '2026-12-15' }).success, false);
-        assert.equal(SeededPublicBoardQuerySchema.safeParse({ mode: 'weekly', key: '2026-12-15' }).success, false);
+        assert.ok(SeededPublicBoardQuerySchema.safeParse({ mode: 'daily', key: '2026-12-15' }).success);
+        // A key of the other mode passes the wire; api-time refuses it as a 400.
+        for (const key of ['2026-12', '2026-W5', 'W51', '2026-12-15T00:00']) {
+            assert.equal(SeededPublicBoardQuerySchema.safeParse({ mode: 'daily', key }).success, false, key);
+        }
+        assert.equal(SeededPublicBoardQuerySchema.safeParse({ mode: 'pit', key: '2026-W51' }).success, false);
     });
 
     void it('holds fewer rows than it shows', () => {
