@@ -60,6 +60,8 @@ const EVERY_ENTRY: readonly SeededLogEntry[] = [
     ...SEEDED_LOG_BAZAAR_STALLS.flatMap(stall =>
         [`${stall}:offer`, 'buy:oran_berry', null].map(offer => ({ kind: 'choice', prompt: 'bazaar', stall, offer }) as const),
     ),
+    { kind: 'choice', prompt: 'trawl', keep: 'reviver_seed' },
+    { kind: 'choice', prompt: 'trawl', keep: null },
     { kind: 'floor', floor: 2 },
     { kind: 'resumed' },
     { kind: 'gap' },
@@ -120,6 +122,20 @@ void describe('seeded input log: round trip', () => {
         assert.equal(writer.append({ kind: 'choice', prompt: 'bazaar', stall: 'wares', offer: 'x'.repeat(L.maxNameChars + 1) }), false);
         assert.equal(writer.truncated, false);
         assert.deepEqual(writer.toLog(), { v: 1, names: [], stream: '', truncated: false });
+    });
+
+    void it('says a Trawl pick as the kept item\'s name, sharing it with the item\'s later use', () => {
+        const entries: SeededLogEntry[] = [
+            { kind: 'floor', floor: 1 },
+            { kind: 'choice', prompt: 'trawl', keep: 'oran_berry' },
+            { kind: 'action', type: 'useItem', name: 'oran_berry' },
+            { kind: 'floor', floor: 2 },
+            { kind: 'choice', prompt: 'trawl', keep: null },
+        ];
+        const log = written(entries);
+        assert.equal(log.stream, '#1T.0u.0#2T-');
+        assert.deepEqual(log.names, ['oran_berry']);
+        assert.deepEqual(readBack(log), entries);
     });
 
     void it('never folds a marker', () => {
@@ -246,6 +262,9 @@ void describe('seeded input log: what does not read', () => {
         ['a bazaar answer with neither offer nor none', { stream: 'Z2' }],
         ['a bazaar answer with a bare offer mark', { stream: 'Z2.' }],
         ['a bazaar answer folded once', { stream: 'Z2-*1' }],
+        ['a trawl pick naming a name the table lacks', { names: ['oran_berry'], stream: 'T.1' }],
+        ['a trawl pick with neither item nor none', { stream: 'T' }],
+        ['a trawl pick answered like a yes/no prompt', { stream: 'T1' }],
         ['a name listed twice', { names: ['Ember', 'Ember'] }],
         ['a name with a quote', { names: ['say "hi"'] }],
         ['a name with a control character', { names: ['tab\there'] }],

@@ -33,6 +33,7 @@ import { SEEDED_RUN_MAX_FLOORS } from './seeded-gen';
  * | `B2`, `B-` | a full bag: drop slot 2 for the item, or leave the item |
  * | `P0` | the shop's checkout: pay (`SEEDED_LOG_CHECKOUT_ANSWERS`) |
  * | `Z2.8`, `Z2-` | a Secret Bazaar stall, 2 (`SEEDED_LOG_BAZAAR_STALLS`): took offer `names[8]`, or took nothing |
+ * | `T.9`, `T-` | the Trawl omen's pick as a floor begins (pmd-online doc 95 §4): kept item `names[9]`, or kept none |
  *
  * Any action or choice token may end in `*n` (2 ≤ n ≤ `maxRepeat`): the same
  * command n times in a row. A corridor walked is one token.
@@ -153,7 +154,13 @@ export type SeededLogChoice =
      * A Secret Bazaar keeper's sheet closed: the offer taken there (its id, as
      * the client names it, e.g. `buy:oran_berry`), or null when nothing was.
      */
-    | { readonly kind: 'choice'; readonly prompt: 'bazaar'; readonly stall: SeededLogBazaarStall; readonly offer: string | null };
+    | { readonly kind: 'choice'; readonly prompt: 'bazaar'; readonly stall: SeededLogBazaarStall; readonly offer: string | null }
+    /**
+     * The Trawl omen's pick (pmd-online doc 95 §4): every item lying on the
+     * floor came to the leader as it began, and this is the key of the one
+     * kept, or null when none was.
+     */
+    | { readonly kind: 'choice'; readonly prompt: 'trawl'; readonly keep: string | null };
 
 /** One entry of the log. */
 export type SeededLogEntry =
@@ -201,6 +208,7 @@ const LEARN_TOKEN = /^L(?:\.(\d{1,3})|-)(?:\*(\d{1,3}))?$/;
 const BAG_TOKEN = /^B(?:(\d{1,3})|-)(?:\*(\d{1,3}))?$/;
 const CHECKOUT_TOKEN = /^P([0-2])(?:\*(\d{1,3}))?$/;
 const BAZAAR_TOKEN = /^Z(\d)(?:\.(\d{1,3})|-)(?:\*(\d{1,3}))?$/;
+const TRAWL_TOKEN = /^T(?:\.(\d{1,3})|-)(?:\*(\d{1,3}))?$/;
 const FLOOR_TOKEN = /^#(\d{1,2})$/;
 const OP_CHAR = /[A-Za-z#~]/;
 /** Markers, not commands: a floor, a resume and a gap never fold into `*n`. */
@@ -394,6 +402,11 @@ export class SeededInputLogWriter {
                 const index = this.ref(choice.offer, added);
                 return index === null ? null : `Z${digit}.${index}`;
             }
+            case 'trawl': {
+                if (choice.keep === null) return 'T-';
+                const index = this.ref(choice.keep, added);
+                return index === null ? null : `T.${index}`;
+            }
             default: {
                 const op = OP_OF_YES_NO[choice.prompt];
                 if (!op) return null;
@@ -498,6 +511,15 @@ function readToken(token: string, names: readonly string[]): { entry: SeededLogE
         if (offer === undefined || (offerRef !== undefined && offer === null)) return 'no such name';
         const repeat = readRepeat(repeatDigits);
         return typeof repeat === 'string' ? repeat : { entry: { kind: 'choice', prompt: 'bazaar', stall, offer }, repeat };
+    }
+    if (op === 'T') {
+        const match = TRAWL_TOKEN.exec(token);
+        if (!match) return 'not a trawl answer';
+        const [, keepRef, repeatDigits] = groupsOf(match);
+        const keep = keepRef === undefined ? null : readName(keepRef, names);
+        if (keep === undefined || (keepRef !== undefined && keep === null)) return 'no such name';
+        const repeat = readRepeat(repeatDigits);
+        return typeof repeat === 'string' ? repeat : { entry: { kind: 'choice', prompt: 'trawl', keep }, repeat };
     }
     const yesNo = YES_NO_TOKEN.exec(token);
     if (yesNo) {
