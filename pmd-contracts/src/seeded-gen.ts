@@ -156,12 +156,12 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // none below), DL 9-11 lays one trap a floor where it laid none, and
     // Ghost types cross chasms (owner 2026-12-20, #7048 (c)), so a Ghost may
     // spawn on a chasm tile of the sky and space dungeons; it carries all of
-    // 20. It plays from 2026-12-23 (operator, 2026-12-20, #7345). The date is this one
-    // line: if the deploy carrying 21 is live on both the client and api-time
-    // before 07:00 UTC on 2026-12-21 (api-time releases a game day at 02:00
-    // New York time and records its generator then), it may move to
-    // 2026-12-21. Never to 2026-12-20 or earlier, which were served on 19.
-    { fromDay: '2026-12-23', version: 21 },
+    // 20. It plays from 2026-12-22 (operator, 2026-12-20, #7345): the owner
+    // deploys on the evening of 2026-12-21, New York time, so the next game
+    // day is the 22nd (api-time releases a game day at 02:00 New York time and
+    // records its generator then). It first read 2026-12-23. Never a day
+    // already served on 19 (2026-12-21 or earlier).
+    { fromDay: '2026-12-22', version: 21 },
 ];
 
 /**

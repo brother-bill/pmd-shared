@@ -170,7 +170,7 @@ void describe('oldestLiveGeneratorVersion', () => {
             assert.ok(answers(day, 19), `generator 19 on ${day}`);
             assert.ok(answers(day, 21), `generator 21 on ${day}`);
         }
-        const dayAfter = v21.fromDay === '2026-12-23' ? '2026-12-24' : '2026-12-22';
+        const dayAfter = '2026-12-23';
         assert.equal(oldestLiveGeneratorVersion(dayAfter), 21);
         assert.ok(!answers(dayAfter, 20), `generator 20 retired on ${dayAfter}`);
         assert.ok(answers(dayAfter, 21));
