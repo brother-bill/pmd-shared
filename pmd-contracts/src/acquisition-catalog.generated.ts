@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 7502bb9ab0c787598b0773225dfc0d50c110a696
+// Canonical PMD origin/main commit: b423722e47cbc7c740a68e7c3b4275c31a8159ed
 // Regenerate: pnpm run generate:acquisition-catalog --source <canonical-pmd-checkout>
 // Wild-recruit acquisition catalog (pmd-online doc 28 §3.1.8). Every evaluated runtime
 // input (SHA-256) and pinned package (version and lockfile integrity); the version hashes
@@ -7,11 +7,11 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: b3744b4308339052dba0c55ffcb84b136f082f09d2f7106ab91c29caa61a2f1d
-// src/app/shared/config/balance.config.ts: f2f5cef052e7b963ee167db65b1b8e5a9168f654abc8946566bcb6eab7e10d41
-// src/app/shared/config/dungeon-registry.ts: 981090ca68ccffea29ef77fbf4fd408a61d7452db2b6d3b4a6557d3076a60d58
-// src/app/shared/config/sprite-coverage.ts: c92f6b2abc142dfb2f3847ee0c9da707f8e837cd85c9760c6a7b6a1a77b641a7
+// src/app/shared/config/balance.config.ts: 98a57b65f96f1401ccf86f7ba37127a9b611cd75399bb0c6d18ba1cef3523a53
+// src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
+// src/app/shared/config/sprite-coverage.ts: 320a5887008629b22b87e9d5421152b6048345407ddd204c6b0cb08f72c0b7d4
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
-// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 5134d765cff11bd20e87cb06d8223f1cf06c15e91427273db76ee6889087abff
+// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 5a1a63a67a73ba0157ece571a338e7244b4de2773dbe81236145e5d8f79cbc6c
 // src/app/shared/types/pokemon.ts: 5d659c8d46dc473bfe7861731c537312eab017520a8a53292cf0e4b3d3098cd3
 
 /** A floor-pool entry: `floors` is the inclusive band it spawns on, null for every floor. */
@@ -41,7 +41,7 @@ export interface AcquisitionCatalog {
     readonly species: Readonly<Record<string, AcquisitionSpecies>>;
 }
 
-export const ACQUISITION_CATALOG_VERSION = '69daa4c0fc7a1d82cbda5c478cdfc2a649b38b9305cb8909cf72e3f43b85e2f1';
+export const ACQUISITION_CATALOG_VERSION = 'ca9350f8eed1284b2d645574bfc6f83afe0e72853cbcc4d87396290a1587052e';
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -52,7 +52,7 @@ function freeze<T>(value: T): T {
 }
 
 export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
-    rareCoatChance: 0.00390625,
+    rareCoatChance: 0.0009765625,
     dungeons: {
         "aegis-cave-ice": { floors: 9, pool: [
             { species: "Amaura", floors: null },
