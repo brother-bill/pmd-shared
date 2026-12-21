@@ -611,6 +611,33 @@ export type {
     SeededLogYesNoPrompt,
 } from './seeded-input-log';
 
+// Seeded runs, phase 3 (pmd-online doc 87 §5.3, SR-7): the public weekly
+// board, its review hold and Report, and the input log summarized for the
+// admin review view.
+export {
+    SEEDED_PUBLIC_BOARD_LIMITS,
+    SEEDED_PUBLIC_BOARD_MODES,
+    SEEDED_REPORT_ERRORS,
+    SEEDED_REPORT_LIMITS,
+    SEEDED_REVIEW_STATES,
+    SeededBoardReportRequestSchema,
+    SeededPublicBoardQuerySchema,
+    SeededPublicBoardResponseSchema,
+    SeededPublicBoardRowSchema,
+    summarizeSeededInputLog,
+} from './seeded-public-board';
+export type {
+    SeededBoardReportRequest,
+    SeededLogFloorSummary,
+    SeededLogSummary,
+    SeededPublicBoardMode,
+    SeededPublicBoardQuery,
+    SeededPublicBoardResponse,
+    SeededPublicBoardRow,
+    SeededReportErrorCode,
+    SeededReviewState,
+} from './seeded-public-board';
+
 // The lantern wall (pmd-online doc 92): the closed vocabulary, the wall's
 // numbers and refusals, `GET /pmd/lanterns` and `PUT /pmd/lanterns/mine`'s
 // shapes, and the save's own lantern. api-time holds the rows.

@@ -350,13 +350,30 @@ async function runTests(): Promise<void> {
     });
 
     await describe('seeded attempts, /pmd/seeded/*', async () => {
-        const { pmdGetSeededToday, pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard, pmdSeededRoutes } = pmd.pmdSeeded;
+        const {
+            pmdGetSeededToday,
+            pmdOpenSeededAttempt,
+            pmdSeededCheckpoint,
+            pmdEndSeededAttempt,
+            pmdGetSeededBoard,
+            pmdGetSeededPublicBoard,
+            pmdReportSeededBoardEntry,
+            pmdSeededRoutes,
+        } = pmd.pmdSeeded;
         const E = pmd.SEEDED_ATTEMPT_ERRORS;
         const status = pmd.SEEDED_ATTEMPT_ERROR_STATUS;
         const statusesOf = (route: { responses: object }) => Object.keys(route.responses).sort();
 
-        await it('are five PMD routes under the PmdSeeded tag, in the document beside the layout seed', () => {
-            assert.deepEqual(pmdSeededRoutes, [pmdGetSeededToday, pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard]);
+        await it('are seven PMD routes under the PmdSeeded tag, in the document beside the layout seed', () => {
+            assert.deepEqual(pmdSeededRoutes, [
+                pmdGetSeededToday,
+                pmdOpenSeededAttempt,
+                pmdSeededCheckpoint,
+                pmdEndSeededAttempt,
+                pmdGetSeededBoard,
+                pmdGetSeededPublicBoard,
+                pmdReportSeededBoardEntry,
+            ]);
             for (const route of pmdSeededRoutes) {
                 assert.ok(pmdRoutes.includes(route), route.operationId);
                 assert.deepEqual(route.tags, ['PmdSeeded'], route.operationId);
@@ -370,8 +387,19 @@ async function runTests(): Promise<void> {
                     'post /pmd/seeded/attempts/{attemptKey}/checkpoints',
                     'post /pmd/seeded/attempts/{attemptKey}/end',
                     'get /pmd/seeded/board',
+                    'get /pmd/seeded/board/public',
+                    'post /pmd/seeded/board/reports',
                 ],
             );
+        });
+
+        await it('shows the public board to anyone, and files a board report for a session only (SR-7)', () => {
+            assert.deepEqual(pmdGetSeededPublicBoard.security, [{}, { cookieAuth: [] }]);
+            assert.equal(pmdGetSeededPublicBoard.responses[200].body, pmd.SeededPublicBoardResponseSchema);
+            assert.deepEqual(statusesOf(pmdGetSeededPublicBoard), ['200', '400', '429']);
+            assert.deepEqual(pmdReportSeededBoardEntry.security, [{ cookieAuth: [] }]);
+            assert.equal(pmdReportSeededBoardEntry.body, pmd.SeededBoardReportRequestSchema);
+            assert.deepEqual(statusesOf(pmdReportSeededBoardEntry), ['204', '400', '401', '404', '409', '429']);
         });
 
         await it('releases today\'s seeds to anyone, and records attempts for a session only', () => {

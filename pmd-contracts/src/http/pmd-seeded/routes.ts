@@ -1,8 +1,10 @@
 /**
  * Seeded runs, phase 2 (pmd-online doc 87 §5.2, SR-4): the server-held seed
  * (`GET /pmd/seeded/today`), recorded attempts (`/pmd/seeded/attempts*`) and
- * the friends board that reads them (`GET /pmd/seeded/board`, SR-5's), all
- * of api-time's `PmdSeededController`. The rules and shapes are
+ * the friends board that reads them (`GET /pmd/seeded/board`, SR-5's), and
+ * phase 3's public weekly board and its Report button
+ * (`/pmd/seeded/board/public`, `/pmd/seeded/board/reports`, SR-7's), all of
+ * api-time's `PmdSeededController`. The rules and shapes are
  * `../../seeded-attempt.ts`; the key and the rows are api-time's.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
@@ -12,16 +14,22 @@ import {
     LayoutSaltUnconfiguredResponseSchema,
     OpenSeededAttemptRequestSchema,
     SEEDED_ATTEMPT_ERRORS,
+    SEEDED_PUBLIC_BOARD_LIMITS,
+    SEEDED_REPORT_ERRORS,
+    SEEDED_REPORT_LIMITS,
     SeededAttemptResultSchema,
     SeededAttemptTicketSchema,
     SeededBoardQuerySchema,
+    SeededBoardReportRequestSchema,
     SeededBoardResponseSchema,
     SeededCheckpointReceiptSchema,
     SeededCheckpointRequestSchema,
+    SeededPublicBoardQuerySchema,
+    SeededPublicBoardResponseSchema,
     SeededTodayResponseSchema,
 } from '../../core';
 import { z } from 'zod';
-import { PmdErrorResponse, idempotencyKeyHeader, session, signedIn, throttled, uuidParam } from '../pmd-common/schemas';
+import { PmdErrorResponse, idempotencyKeyHeader, optionalSession, session, signedIn, throttled, uuidParam } from '../pmd-common/schemas';
 
 const E = SEEDED_ATTEMPT_ERRORS;
 
@@ -175,8 +183,11 @@ export const pmdEndSeededAttempt = defineRoute({
         \`log\`, when sent, is the attempt's input log (doc 87 §5.3, SR-6):
         every command the client accepted, as a token stream bounded by
         \`SEEDED_INPUT_LOG_LIMITS\` so the whole body fits the global JSON
-        parser. It is for review, never for the rank; a log that does not
-        read back (\`readSeededInputLog\`) is a 400 like any other bad body.
+        parser. It is for review, never for the rank: api-time keeps it
+        beside the attempt for the admin review view (SR-7), and a log that
+        does not read back (\`readSeededInputLog\`) is a 400 like any other
+        bad body. A repeat of the end that carries a log keeps it when the
+        first end carried none.
 
         The same end again answers with the stored result, even past
         \`closesAt\`; any other end of an ended attempt is 409
@@ -237,4 +248,86 @@ export const pmdGetSeededBoard = defineRoute({
     },
 });
 
-export const pmdSeededRoutes = [pmdGetSeededToday, pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard] as const;
+const R = SEEDED_REPORT_ERRORS;
+
+export const pmdGetSeededPublicBoard = defineRoute({
+    operationId: 'pmdGetSeededPublicBoard',
+    method: 'get',
+    path: '/pmd/seeded/board/public',
+    tags: ['PmdSeeded'],
+    security: optionalSession,
+    summary: 'The public board: every account\'s best ended attempt at one Weekly Trial',
+    description: doc`
+        Every account's best ended attempt at one Weekly Trial (\`mode=weekly\`,
+        a game week \`key\`), ranked as the friends board ranks: the deepest
+        floor, then the shortest server time to it (\`timeMs\`); rows tied
+        on both share a rank. At most
+        ${SEEDED_PUBLIC_BOARD_LIMITS.maxRows} rows, and for a signed-in
+        caller ranked further down, their own row as \`own\`. The weekly is
+        public first because its team and bag are the server's table
+        (doc 87 §5.3); the daily is not public yet.
+
+        **The review hold.** A row ranked within \`heldRows\`
+        (${SEEDED_PUBLIC_BOARD_LIMITS.heldRows}) has \`review: pending\`
+        until an admin clears its attempt, and \`cleared\` after; a row
+        below the hold that nobody reviewed has null. An attempt an admin
+        removed is not on the board, and the account's next best stands in
+        its place.
+
+        A row names its player by their chosen name, else their pseudonym,
+        and carries \`entryId\` (the handle Report takes), the floor, the
+        outcome and the server time; never an account id, an
+        \`attemptKey\`, a seed or a turn count. Public: a guest reads it
+        too, with every \`you\` false. Under the \`seeded-board\` throttle.
+    `,
+    query: z.object(SeededPublicBoardQuerySchema.shape),
+    responses: {
+        200: { description: 'The board, best first', body: SeededPublicBoardResponseSchema },
+        400: { description: '`mode` is not `weekly`, or `key` is not a game week key its year has', body: PmdErrorResponse },
+        ...throttled('seeded-board'),
+    },
+});
+
+export const pmdReportSeededBoardEntry = defineRoute({
+    operationId: 'pmdReportSeededBoardEntry',
+    method: 'post',
+    path: '/pmd/seeded/board/reports',
+    tags: ['PmdSeeded'],
+    security: session,
+    summary: 'Report a public board row: the result looks wrong',
+    description: doc`
+        The Report button on a public board row. The attempt joins the
+        admin's review queue and its account raises the
+        \`seeded_run_reported\` admin signal until an admin has reviewed it.
+        A record, never a sanction: the row stays where it is until then,
+        and the reported player is never told. \`note\` is optional free
+        text for the admin, trimmed (only whitespace is no note).
+
+        Refused, in this order, with the keyed code as the \`message\`
+        (\`SEEDED_REPORT_ERRORS\`): 404 \`${R.entryUnknown}\` (no public
+        board shows the entry); 400 \`${R.selfReport}\` (your own
+        attempt); 409 \`${R.alreadyReported}\` (you reported this entry
+        before); 429 \`${R.reportLimit}\`
+        (${SEEDED_REPORT_LIMITS.perReporterPerDay} board reports in any
+        rolling 24 hours). Under the \`player-report\` throttle.
+    `,
+    body: SeededBoardReportRequestSchema,
+    responses: {
+        204: { description: 'Filed' },
+        400: { description: `Not a valid body, or \`${R.selfReport}\``, body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: `\`${R.entryUnknown}\`: no public board shows this entry`, body: PmdErrorResponse },
+        409: { description: `\`${R.alreadyReported}\`: you reported this entry before`, body: PmdErrorResponse },
+        429: { description: `\`${R.reportLimit}\`, or over the \`player-report\` rate limit`, body: PmdErrorResponse },
+    },
+});
+
+export const pmdSeededRoutes = [
+    pmdGetSeededToday,
+    pmdOpenSeededAttempt,
+    pmdSeededCheckpoint,
+    pmdEndSeededAttempt,
+    pmdGetSeededBoard,
+    pmdGetSeededPublicBoard,
+    pmdReportSeededBoardEntry,
+] as const;
