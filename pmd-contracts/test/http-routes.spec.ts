@@ -274,6 +274,24 @@ async function runTests(): Promise<void> {
             assert.ok(at(banned) < at(saveOutOfSync), 'the ban before the save');
         });
 
+        await it('the friends token takes no body, refuses on standing, and answers the token and its lifetime', () => {
+            const { pmdMintWorldFriendsToken, pmdWorldRoutes } = pmd.pmdWorld;
+            assert.ok(pmdWorldRoutes.includes(pmdMintWorldFriendsToken));
+            assert.ok(pmdRoutes.includes(pmdMintWorldFriendsToken));
+            assert.equal(`${pmdMintWorldFriendsToken.method} ${pmdMintWorldFriendsToken.path}`, 'post /pmd/world/friends-token');
+            assert.deepEqual(pmdMintWorldFriendsToken.tags, ['PmdWorld']);
+            assert.deepEqual(pmdMintWorldFriendsToken.security, [{ cookieAuth: [] }]);
+            assert.equal('body' in pmdMintWorldFriendsToken ? pmdMintWorldFriendsToken.body : undefined, undefined);
+            assert.equal(pmdMintWorldFriendsToken.responses[201].body, pmd.WorldFriendsTokenResponseSchema);
+            assert.deepEqual(Object.keys(pmdMintWorldFriendsToken.responses).sort(), ['201', '401', '403', '429', '503']);
+            const forbidden = pmdMintWorldFriendsToken.responses[403].description;
+            for (const code of [consentRequired, banned]) assert.ok(forbidden.includes(code), code);
+            const { description } = pmdMintWorldFriendsToken;
+            assert.ok(description.indexOf(consentRequired) < description.indexOf(banned), 'consent before the ban');
+            assert.ok(description.includes(pmd.WORLD_FRIENDS_TOKEN_AUDIENCE));
+            assert.ok(description.includes(`${pmd.WORLD_FRIENDS_TOKEN_TTL_S} s`));
+        });
+
         await it('TURN credentials refuse on standing as the world ticket does', () => {
             const { pmdGetTurnCredentials } = pmd.pmdWorld;
             assert.deepEqual(Object.keys(pmdGetTurnCredentials.responses).sort(), ['200', '401', '403', '429', '503']);
@@ -541,6 +559,70 @@ async function runTests(): Promise<void> {
             assert.equal(pmd.MintEggRequestSchema.safeParse({ ...body, missionId: 'x'.repeat(65) }).success, false);
             assert.equal(pmd.MintEggRequestSchema.safeParse({ missionId: body.missionId }).success, false);
             assert.equal(pmd.MintEggRequestSchema.safeParse({ species: body.species }).success, false);
+        });
+    });
+
+    await describe('the block routes, /pmd/friends/blocks', async () => {
+        const { pmdBlockPlayer, pmdBlockWorldPlayer, pmdFriendsRoutes, pmdListBlocks, pmdUnblockPlayer, pmdSendFriendRequest, pmdSendWorldFriendRequest } = pmd.pmdFriends;
+        const blockRoutes = [pmdListBlocks, pmdBlockPlayer, pmdBlockWorldPlayer, pmdUnblockPlayer];
+        /** The friend error codes a route's refusals name in their descriptions, the throttle's `rate-limited` aside. */
+        const codesOf = (route: { readonly responses: Readonly<Record<string, { readonly description: string } | undefined>> }): string[] => {
+            const { responses } = route;
+            const text = Object.entries(responses).filter(([status]) => /^[45]/.test(status) && status !== '429').map(([, response]) => response?.description ?? '').join(' ');
+            return pmd.FRIEND_ERROR_CODES.filter(code => new RegExp(`\`${code}\``).test(text));
+        };
+
+        await it('are four friends routes, signed in and tagged PmdFriends', () => {
+            assert.deepEqual(blockRoutes.map(route => `${route.method} ${route.path}`), [
+                'get /pmd/friends/blocks',
+                'put /pmd/friends/blocks/{userId}',
+                'put /pmd/friends/blocks/world',
+                'delete /pmd/friends/blocks/{userId}',
+            ]);
+            for (const route of blockRoutes) {
+                assert.ok(pmdFriendsRoutes.includes(route), route.operationId);
+                assert.ok(pmdRoutes.includes(route), route.operationId);
+                assert.deepEqual(route.tags, ['PmdFriends'], route.operationId);
+                assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
+                assert.ok('Retry-After' in route.responses[429].headers.shape, route.operationId);
+            }
+        });
+
+        await it('list the blocked players by card', () => {
+            assert.equal(pmdListBlocks.responses[200].body, pmd.BlocksResponseSchema);
+            assert.deepEqual(Object.keys(pmdListBlocks.responses).sort(), ['200', '401', '429']);
+        });
+
+        await it('block by user id or by a world card token, refusing self, gone players and the limit', () => {
+            assert.equal(pmdBlockWorldPlayer.body, pmd.BlockWorldPlayerSchema);
+            assert.deepEqual(pmdBlockPlayer.params.parse({ userId: '42' }), { userId: 42 });
+            assert.equal(pmdBlockPlayer.params.safeParse({ userId: 'world' }).success, false);
+            for (const route of [pmdBlockPlayer, pmdBlockWorldPlayer]) {
+                assert.deepEqual(Object.keys(route.responses).sort(), ['204', '400', '401', '404', '409', '429'], route.operationId);
+                assert.deepEqual(codesOf(route).sort(), ['block-limit', 'player-gone', 'self-request'], route.operationId);
+                // A block ends the friendship as pmdRemoveFriend does, and its requests both ways.
+                assert.match(route.description, /pmdRemoveFriend/, route.operationId);
+                assert.match(route.description, /refunded/, route.operationId);
+                assert.match(route.description, /pending friend requests between the two,\s+either way/, route.operationId);
+            }
+        });
+
+        await it('unblock idempotently, with no code of its own', () => {
+            assert.deepEqual(Object.keys(pmdUnblockPlayer.responses).sort(), ['204', '400', '401', '429']);
+            assert.deepEqual(pmdUnblockPlayer.params.parse({ userId: '42' }), { userId: 42 });
+        });
+
+        await it('a request to a blocked account is refused; one from a blocked account is answered 204 and dropped', () => {
+            for (const route of [pmdSendFriendRequest, pmdSendWorldFriendRequest]) {
+                assert.ok(codesOf(route).includes('blocked'), route.operationId);
+                assert.match(route.description, /answered 204, as if\s+sent, and dropped/, route.operationId);
+            }
+        });
+
+        await it('interpolate their shared paragraphs without breaking the dedent', () => {
+            for (const route of [...blockRoutes, pmdSendFriendRequest, pmdSendWorldFriendRequest]) {
+                assert.ok(!/^[ \t]/m.test(route.description), `${route.operationId}: no indented line`);
+            }
         });
     });
 

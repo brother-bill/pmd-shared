@@ -1,5 +1,6 @@
 /**
- * Friends and friend requests (api-time `FriendsController`, `/pmd/friends`).
+ * Friends, friend requests and blocks (api-time `FriendsController`,
+ * `/pmd/friends`).
  *
  * Every refusal is a plain one whose `message` is the friend error code
  * (`FRIEND_ERROR_CODES` in @singularity/pmd-contracts), the throttle's 429
@@ -7,6 +8,9 @@
  */
 import { defineRoute, doc, intParam } from '@singularity/http-contract';
 import {
+    BLOCK_LIMITS,
+    BlockWorldPlayerSchema,
+    BlocksResponseSchema,
     FriendRequestsResponseSchema,
     FriendsResponseSchema,
     SendFriendRequestSchema,
@@ -26,6 +30,22 @@ const friendsThrottled = (bucket: string) => ({
         }),
     },
 }) as const;
+
+/**
+ * A shared paragraph on one line, to interpolate into a `doc` description:
+ * `doc` dedents after interpolating, so a multi-line value would undo it.
+ */
+const inline = (text: string): string => text.trim().replace(/\s*\n\s*/g, ' ');
+
+/**
+ * What a request from an account the recipient has blocked gets: the
+ * sender's answer is the one an ordinary request gets, so the block is
+ * never revealed.
+ */
+const BLOCKED_SENDER = inline(doc`
+    A request to a player who has blocked the caller is answered 204, as if
+    sent, and dropped: it is never listed, and the block is never revealed.
+`);
 
 /** `FriendIdPipe`: a positive integer, else a 400. */
 const friendId = (description: string) => intParam(z.int().min(1)).meta({ description });
@@ -79,12 +99,13 @@ export const pmdSendFriendRequest = defineRoute({
     description: doc`
         Sends a friend request to \`toUserId\`. When that player already has
         a request pending to the caller, this accepts it instead and the two
-        are friends.
+        are friends. ${BLOCKED_SENDER}
 
         Refused, with the code as the \`message\`: 400 \`self-request\`; 404
         \`player-gone\` when either account is not live; 409
         \`already-friends\`, \`request-pending\` (the caller's request to them
-        is already pending), \`pending-outgoing-limit\` (the caller has
+        is already pending), \`blocked\` (the caller has blocked them:
+        unblock first), \`pending-outgoing-limit\` (the caller has
         \`FRIEND_LIMITS.maxPendingOutgoing\` requests pending) or, when it
         accepts the reverse request, \`friend-limit\` (either player is at
         \`FRIEND_LIMITS.maxFriends\`).
@@ -95,7 +116,7 @@ export const pmdSendFriendRequest = defineRoute({
         400: { description: 'Not a valid body, or `self-request`', body: PmdErrorResponse },
         ...signedIn,
         404: { description: '`player-gone`: either account is not live', body: PmdErrorResponse },
-        409: { description: '`already-friends`, `request-pending`, `pending-outgoing-limit` or `friend-limit`', body: PmdErrorResponse },
+        409: { description: '`already-friends`, `request-pending`, `blocked`, `pending-outgoing-limit` or `friend-limit`', body: PmdErrorResponse },
         ...friendsThrottled('friends-write'),
     },
 });
@@ -114,7 +135,7 @@ export const pmdSendWorldFriendRequest = defineRoute({
         document, \`x-world-card-token\`), live for at most ${WORLD_CARD_TOKEN_TTL_S} s, and
         names the player. A POST, so the token never sits in a URL. When that
         player already has a request pending to the caller, this accepts it
-        instead and the two are friends.
+        instead and the two are friends. ${BLOCKED_SENDER}
 
         Refused as \`pmdSendFriendRequest\` is, with the code as the
         \`message\`; a token that does not verify, has expired or was minted
@@ -127,7 +148,7 @@ export const pmdSendWorldFriendRequest = defineRoute({
         400: { description: 'Not a valid body, or `self-request`', body: PmdErrorResponse },
         ...signedIn,
         404: { description: '`player-gone`: the token is not valid, live and the caller\'s, or either account is not live', body: PmdErrorResponse },
-        409: { description: '`already-friends`, `request-pending`, `pending-outgoing-limit` or `friend-limit`', body: PmdErrorResponse },
+        409: { description: '`already-friends`, `request-pending`, `blocked`, `pending-outgoing-limit` or `friend-limit`', body: PmdErrorResponse },
         ...friendsThrottled('friends-write'),
     },
 });
@@ -216,6 +237,127 @@ export const pmdRemoveFriend = defineRoute({
     },
 });
 
+export const pmdListBlocks = defineRoute({
+    operationId: 'pmdListBlocks',
+    method: 'get',
+    path: '/pmd/friends/blocks',
+    tags: ['PmdFriends'],
+    security: session,
+    summary: 'List the accounts this player has blocked, oldest first',
+    description: doc`
+        The accounts the signed-in player has blocked, oldest first, each as
+        their player card (projected from their latest synced save) and
+        \`since\`, when the block was made. At most
+        \`BLOCK_LIMITS.maxBlocked\` (${BLOCK_LIMITS.maxBlocked}). A card
+        carries \`userId\`, which \`pmdUnblockPlayer\` takes: for a stranger
+        blocked from the world, that names their account id to the caller,
+        who blocked them, and to nobody else.
+    `,
+    responses: {
+        200: { description: 'The blocked players', body: BlocksResponseSchema },
+        ...signedIn,
+        ...friendsThrottled('friends-read'),
+    },
+});
+
+/** What a block does, beyond the row: shared by the two routes that make one. */
+const BLOCK_EFFECTS = inline(doc`
+    In one transaction it ends any friendship between the two exactly as
+    \`pmdRemoveFriend\` does (every friend-plot deed either holds on the
+    other's plots is removed, and each one the blocked player held on the
+    caller's plots is refunded to them: \`pricePaid\`, reason
+    \`unfriended\`), and removes the pending friend requests between the two,
+    either way. From then on a request from the blocked player is dropped
+    unseen, and their direct messages never reach the caller (the friends
+    token's \`bl\`; the caller's client fetches a new one). The blocked
+    player is told nothing. Blocking a player already blocked changes
+    nothing and is answered 204.
+`);
+
+export const pmdBlockPlayer = defineRoute({
+    operationId: 'pmdBlockPlayer',
+    method: 'put',
+    path: '/pmd/friends/blocks/{userId}',
+    tags: ['PmdFriends'],
+    security: session,
+    summary: 'Block a player by their user id',
+    description: doc`
+        Blocks \`userId\`. ${BLOCK_EFFECTS}
+
+        Refused, with the code as the \`message\`: 400 \`self-request\` (the
+        caller's own id); 404 \`player-gone\` when either account is not
+        live; 409 \`block-limit\` when the caller has blocked
+        \`BLOCK_LIMITS.maxBlocked\` accounts already.
+    `,
+    params: z.object({
+        userId: friendId('The player\'s user id (`userId` on their player card).'),
+    }),
+    responses: {
+        204: { description: 'Blocked' },
+        400: { description: '`userId` is not a positive integer, or `self-request`', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: '`player-gone`: either account is not live', body: PmdErrorResponse },
+        409: { description: '`block-limit`', body: PmdErrorResponse },
+        ...friendsThrottled('friends-write'),
+    },
+});
+
+export const pmdBlockWorldPlayer = defineRoute({
+    operationId: 'pmdBlockWorldPlayer',
+    method: 'put',
+    path: '/pmd/friends/blocks/world',
+    tags: ['PmdFriends'],
+    security: session,
+    summary: 'Block a world stranger, by the relay\'s card token',
+    description: doc`
+        \`pmdBlockPlayer\` for a player met in a Zosma world, who carries no
+        account id there: \`token\` is the card token the world relay
+        answered a \`card\` frame with (pmd-world's WebSocket document,
+        \`x-world-card-token\`), live for at most ${WORLD_CARD_TOKEN_TTL_S} s,
+        and names the player, so the card that opened can block them. In the
+        body, so the token never sits in a URL. This path is literal: a server
+        matches it before \`/pmd/friends/blocks/{userId}\`. ${BLOCK_EFFECTS}
+
+        Refused as \`pmdBlockPlayer\` is, with the code as the \`message\`;
+        a token that does not verify, has expired or was minted for another
+        account (its \`by\` is not the caller) is 404 \`player-gone\`, as is
+        either account not being live.
+    `,
+    body: BlockWorldPlayerSchema,
+    responses: {
+        204: { description: 'Blocked' },
+        400: { description: 'Not a valid body, or `self-request`', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: '`player-gone`: the token is not valid, live and the caller\'s, or either account is not live', body: PmdErrorResponse },
+        409: { description: '`block-limit`', body: PmdErrorResponse },
+        ...friendsThrottled('friends-write'),
+    },
+});
+
+export const pmdUnblockPlayer = defineRoute({
+    operationId: 'pmdUnblockPlayer',
+    method: 'delete',
+    path: '/pmd/friends/blocks/{userId}',
+    tags: ['PmdFriends'],
+    security: session,
+    summary: 'Unblock a player',
+    description: doc`
+        Lifts the caller's block on \`userId\`: the two may send each other
+        friend requests again. It restores nothing the block ended (the
+        friendship, deeds, requests). Unblocking a player who is not blocked
+        changes nothing and is answered 204 too.
+    `,
+    params: z.object({
+        userId: friendId('The blocked player\'s user id (`userId` on their card in `pmdListBlocks`).'),
+    }),
+    responses: {
+        204: { description: 'Not blocked' },
+        400: { description: '`userId` is not a positive integer', body: PmdErrorResponse },
+        ...signedIn,
+        ...friendsThrottled('friends-write'),
+    },
+});
+
 export const pmdFriendsRoutes = [
     pmdListFriends,
     pmdListFriendRequests,
@@ -224,4 +366,8 @@ export const pmdFriendsRoutes = [
     pmdAcceptFriendRequest,
     pmdDeclineFriendRequest,
     pmdRemoveFriend,
+    pmdListBlocks,
+    pmdBlockPlayer,
+    pmdBlockWorldPlayer,
+    pmdUnblockPlayer,
 ] as const;

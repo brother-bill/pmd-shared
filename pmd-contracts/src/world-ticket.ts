@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SaveRevisionSchema } from './save-schema';
 import { SaveSlotIdSchema } from './save-slots';
+import { WORLD_FRIENDS_TOKEN_TTL_S, WorldFriendsTokenSchema } from './world';
 
 /**
  * `POST /pmd/world/ticket` (pmd-online doc 50 §8): the save the client will
@@ -34,3 +35,17 @@ export const WorldTicketResponseSchema = z.object({
     ticket: z.string().min(1),
     expiresIn: z.number().int().positive(),
 });
+
+/**
+ * `POST /pmd/world/friends-token` (Friends chat, doc 84). Only the envelope:
+ * what is inside `token` is `WorldFriendsTokenClaimsSchema` in `world.ts`,
+ * which the relay verifies; the client hands it over in a `friends` frame
+ * and otherwise treats it as opaque. `expiresIn` is its lifetime in seconds,
+ * at most `WORLD_FRIENDS_TOKEN_TTL_S`: the client fetches the next one
+ * before then.
+ */
+export const WorldFriendsTokenResponseSchema = z.object({
+    token: WorldFriendsTokenSchema,
+    expiresIn: z.number().int().positive().max(WORLD_FRIENDS_TOKEN_TTL_S),
+});
+export type WorldFriendsTokenResponse = z.infer<typeof WorldFriendsTokenResponseSchema>;
