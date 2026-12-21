@@ -247,7 +247,9 @@ export {
     CompleteBoardMissionResponseSchema,
     MissionSchema,
     MissionTypeSchema,
+    BOARD_FLOOR_RULE_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
+    MIN_BOARD_TARGET_FLOOR,
     MIN_ESCORT_FLOOR,
     MISSION_MAX_TARGET_FLOOR,
     isUnfinishableEscort,
@@ -291,7 +293,13 @@ export type {
     SendRescueThanksRequest,
 } from './rescue';
 
-export { BOARD_MAX_TARGET_FLOOR, DAILY_BOARD_MAX_MISSIONS, generateDailyBoard, rollTargetFloor } from './board-gen';
+export {
+    BOARD_MAX_TARGET_FLOOR,
+    DAILY_BOARD_MAX_MISSIONS,
+    generateDailyBoard,
+    minTargetFloorFor,
+    rollTargetFloor,
+} from './board-gen';
 
 // What a notice pays. Exported so the client can explain the curve (and a
 // spec can assert it) without re-deriving the numbers api-time validates against.
@@ -1061,6 +1069,24 @@ export type {
 export { minecraftRaidVectors } from './minecraft-raid-vectors';
 export type { MinecraftRaidVector } from './minecraft-raid-vectors';
 
+// A player's cosmetic nudge (pmd-online parent #7316): the rules and the
+// tokens that ride the look string, in the save and in presence alike.
+export {
+    ACCESSORY_FIT_RULES,
+    ACCESSORY_FIT_SLOTS,
+    DEFAULT_ACCESSORY_SLOT_FIT,
+    formatAccessoryFitTokens,
+    isDefaultAccessorySlotFit,
+    normalizeAccessorySlotFit,
+    parseAccessoryFitTokens,
+} from './accessory-fit';
+export type {
+    AccessoryFit,
+    AccessoryFitLayer,
+    AccessoryFitSlot,
+    AccessorySlotFit,
+} from './accessory-fit';
+
 // The Zosma world wire (pmd-online doc 50 §13): the one contract between
 // `apps/pmd-world` and the client's `WorldRoom`. Envelopes and bounds, plus a
 // per-key shape bound on presence values (audit WORLD-04); payload content
@@ -1547,7 +1573,14 @@ export {
     AcquisitionSlotGrantSchema,
     RedeemAcquisitionRequestSchema,
     RedeemAcquisitionResponseSchema,
+    AcquisitionCatalogMismatchRefusalSchema,
+    CURRENT_ACQUISITION_CATALOG,
+    namedAcquisitionCatalog,
+    acquisitionDungeonIn,
+    acquisitionSpeciesIn,
+    isAcquisitionPoolMemberIn,
     acquisitionEligibility,
+    acquisitionEligibilityIn,
 } from './acquisition';
 export type {
     AcquisitionErrorCode,
@@ -1559,6 +1592,8 @@ export type {
     RedeemAcquisitionRequest,
     AcquisitionEligibilityQuery,
     AcquisitionEligibility,
+    AcquisitionCatalogMismatchRefusal,
+    NamedAcquisitionCatalog,
 } from './acquisition';
 
 // Per-locale translation staleness: the manifest pmd-online's i18n

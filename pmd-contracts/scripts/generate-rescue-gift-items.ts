@@ -37,12 +37,20 @@ export function generateRescueGiftItems(
 /** Evaluate all runtime imports; exported for deterministic input-integrity tests. */
 export function evaluateRegistry(commit: string, read: (path: string) => string): string {
     const { load, hashes } = createModuleLoader(read, 'registry');
-    const { ITEM_REGISTRY: registry, POKE_MONEY_ITEM_ID: currency } = load(REGISTRY);
+    const {
+        ITEM_REGISTRY: registry,
+        POKE_MONEY_ITEM_ID: currency,
+        EGG_ITEM_ID: egg,
+    } = load(REGISTRY);
     if (!registry || typeof registry !== 'object' || currency !== 'poke_money') {
         throw new Error('Missing complete ITEM_REGISTRY or currency definition');
     }
+    // The Egg comes only from a board notice's "???" and is tied to the save's
+    // `eggs` record (pmd-online doc 91 §3, §8): one a rescue handed over would
+    // be an item with no record behind it, so it is no gift, as Poké is none.
+    if (egg !== 'egg') throw new Error('Missing EGG_ITEM_ID definition');
     const entries = Object.entries(registry);
-    if (entries.length < 200 || !Object.hasOwn(registry, currency)) {
+    if (entries.length < 200 || !Object.hasOwn(registry, currency) || !Object.hasOwn(registry, egg)) {
         throw new Error('Registry is missing or truncated');
     }
     const categories = new Set<string>();
@@ -58,13 +66,13 @@ export function evaluateRegistry(commit: string, read: (path: string) => string)
     }
     const ids = entries
         .map(([id]) => id)
-        .filter(id => id !== currency)
+        .filter(id => id !== currency && id !== egg)
         .sort();
     return [
         '// GENERATED FILE — DO NOT EDIT BY HAND.',
         '// Canonical PMD origin/main commit: ' + commit,
         '// Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>',
-        '// Every evaluated runtime input (SHA-256); only the currency pseudo-item is excluded.',
+        '// Every evaluated runtime input (SHA-256); only the currency pseudo-item and the Egg are excluded.',
         ...[...hashes]
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([path, hash]) => `// ${path}: ${hash}`),

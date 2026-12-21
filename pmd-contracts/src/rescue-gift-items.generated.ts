@@ -1,16 +1,16 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 3af191ff141fbeed7ba40dc0667f9129af729d5d
+// Canonical PMD origin/main commit: a57d64b647020b6a32c436d22e90806bf51d3372
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
-// Every evaluated runtime input (SHA-256); only the currency pseudo-item is excluded.
+// Every evaluated runtime input (SHA-256); only the currency pseudo-item and the Egg are excluded.
 // src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 585c72a557b2e548106d68acc5bbf7c13354476549d2d10131e32477a619e58b
+// src/app/shared/config/balance.config.ts: 4d9a7c8bcd2fe8bab5631411d397728b04913a3e19354bd1afe496f326a914fa
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
 // src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
 // src/app/shared/config/furniture-registry.ts: 285cace5f9341384c64933b2d886800a4b7427e7f19efaf221a9bc2ddced7395
-// src/app/shared/config/item-registry.ts: 1ef2f6c89d4579029b91fddb86f9b7dc7a737d0684a862ab7a121bec120d0357
-// src/app/shared/config/music-registry.ts: d0f3b1fa3cde6729691789494255c29ab432f8a4c942aef442656afff20bff41
+// src/app/shared/config/item-registry.ts: 82341bde45b8374b0a570196cc74b237ab9f4ccd45568c2948daa813473cf80c
+// src/app/shared/config/music-registry.ts: 277b7267ab464136405bce4deaad280f9f0cc6d76b1770dd40a565eaaea0d110
 // src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
 // src/app/shared/types/dungeon-object-types.ts: 9890670cf8bcc228644baede4e1451973972f9e3a934e033875218b45858adb0
@@ -204,7 +204,6 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'dropeye_seed',
     'dusk_stone',
     'dye',
-    'egg',
     'electric_gummi',
     'electrizer',
     'elixir',
@@ -337,7 +336,6 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'glass',
     'glass_lamp',
     'glue',
-    'goggle_specs',
     'gold_nugget',
     'golden_apple',
     'golden_seed',
@@ -517,7 +515,6 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'sceptilite',
     'scissors',
     'scizorite',
-    'scope_lens',
     'sewing_machine',
     'sharpedonite',
     'shell',
@@ -1049,6 +1046,7 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'tm_substitute',
     'tm_sunny_day',
     'tm_super_fang',
+    'tm_supercell_slam',
     'tm_surf',
     'tm_swagger',
     'tm_swift',
@@ -1131,7 +1129,6 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'watering_can',
     'watering_can_copper',
     'watering_can_gold',
-    'weather_band',
     'weeds',
     'weeds_clover',
     'well',
