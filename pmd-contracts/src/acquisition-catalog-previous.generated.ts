@@ -2,8 +2,9 @@
 // The acquisition catalog before the current one (owner 2026-12-20, #7062). api-time
 // accepts it beside ACQUISITION_CATALOG, so a recruit seals in the gap after an api-time
 // deploy moved the catalog and before the client caught up. generate:acquisition-catalog
-// writes it from the outgoing acquisition-catalog.generated.ts whenever it writes one
-// with another ACQUISITION_CATALOG_VERSION. Nothing under the package root imports it:
+// writes it from the outgoing acquisition-catalog.generated.ts when a write moves
+// ACQUISITION_CATALOG_VERSION, and keeps it when the outgoing one was never deployed:
+// it holds the version production runs. Nothing under the package root imports it:
 // it is the package's ./acquisition-catalog-previous subpath, kept out of client bundles.
 // Outgoing catalog read at PMD origin/main commit: 7502bb9ab0c787598b0773225dfc0d50c110a696
 
