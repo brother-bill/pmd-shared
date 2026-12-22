@@ -128,11 +128,13 @@ export const SAVE_LIMITS = {
      * player at 888 rows. pmd-online's `save-list-keepers.spec.ts` keeps the
      * bound at least twice the registry.
      *
-     * Raised from 1,024 on 2026-12-16. api-time must deploy a build with
-     * the new bound before pmd-online ships a client that writes past the
-     * old one; until it does, such a save is refused as it was before.
+     * Raised from 1,024 on 2026-12-16, and from 4,096 on 2026-12-22, when
+     * the exclusive items took the registry to 2,058 ids. api-time must
+     * deploy a build with the new bound before pmd-online ships a client
+     * that writes past the old one; until it does, such a save is refused
+     * as it was before.
      */
-    storageMax: 4096,
+    storageMax: 6144,
     /**
      * Mission docs, accepted to claimed. Keeper (c): pmd-online drops
      * claimed daily board jobs seven game days after their board and
