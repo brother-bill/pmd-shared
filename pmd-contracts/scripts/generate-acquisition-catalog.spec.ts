@@ -2,14 +2,21 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import {
     evaluateCatalog,
     generateAcquisitionCatalog,
     lockedPackage,
     main,
+    parseAcquisitionArgs,
     pmdLockfile,
+    readGeneratedCatalog,
+    releasedCatalogVersion,
+    renderPreviousCatalog,
+    writeAcquisitionCatalog,
+    type LiveLookup,
+    type LiveVersion,
     type PackageLoader,
 } from './generate-acquisition-catalog';
 import { sameCatalogContent, sameGeneratedCatalog, type GitReader } from './pmd-source';
@@ -556,5 +563,318 @@ void it('pins the installed species data by the lockfile committed at the genera
         );
     } finally {
         f.dispose();
+    }
+});
+
+// ── the previous catalog (owner 2026-12-20, #7062) ─────────────────────────
+
+/** A scratch src/ holding a current catalog (and, optionally, a previous one). */
+function catalogFiles(current: string, previous?: string) {
+    const dir = mkdtempSync(join(tmpdir(), 'acquisition-catalog-rotation-'));
+    const files = {
+        current: join(dir, 'acquisition-catalog.generated.ts'),
+        previous: join(dir, 'acquisition-catalog-previous.generated.ts'),
+    };
+    writeFileSync(files.current, current);
+    if (previous !== undefined) writeFileSync(files.previous, previous);
+    return {
+        files,
+        read: (file: keyof typeof files): string => readFileSync(files[file], 'utf8'),
+        dispose: () => rmSync(dir, { recursive: true, force: true }),
+    };
+}
+
+const previousVersionOf = (text: string): string =>
+    /^export const ACQUISITION_CATALOG_PREVIOUS_VERSION = '([a-f0-9]{64})';$/m.exec(text)![1];
+
+/** The fixture catalog with the shiny rate halved: other content, another version. */
+const moved = (): string => generate(p => inputs[p].replace('1 / 256', '1 / 512'));
+
+void it('renders the committed catalog as the previous one, entry for entry', () => {
+    const committed = readFileSync(resolve(__dirname, '../../src/acquisition-catalog.generated.ts'), 'utf8');
+    const previous = renderPreviousCatalog(committed);
+    const literal = (text: string, name: string): string =>
+        text.slice(text.indexOf(`export const ${name}: AcquisitionCatalog`), text.indexOf('\n});\n') + 4);
+    assert.equal(
+        literal(previous, 'ACQUISITION_CATALOG_PREVIOUS').replace('ACQUISITION_CATALOG_PREVIOUS', 'ACQUISITION_CATALOG'),
+        literal(committed, 'ACQUISITION_CATALOG'),
+    );
+    assert.equal(previousVersionOf(previous), versionOf(committed));
+    // Types only from the current catalog: the emitted module requires nothing.
+    assert.deepEqual(
+        previous.split('\n').filter(line => line.startsWith('import')),
+        ["import type { AcquisitionCatalog } from './acquisition-catalog.generated';"],
+    );
+    // The committed previous file is a rendering of its own: this one's frame around
+    // another catalog once a write rotated it, or this rendering exactly while it is
+    // still the seed (the same version on both sides).
+    const file = readFileSync(resolve(__dirname, '../../src/acquisition-catalog-previous.generated.ts'), 'utf8');
+    if (previousVersionOf(file) === versionOf(committed)) assert.equal(file, previous);
+    const frame = (text: string): string =>
+        text
+            .slice(0, text.indexOf('export const ACQUISITION_CATALOG_PREVIOUS: AcquisitionCatalog'))
+            .replace(/commit: [a-f0-9]{40}/, 'commit: <sha>')
+            .replace(/PREVIOUS_VERSION = '[a-f0-9]{64}'/, "PREVIOUS_VERSION = '<version>'");
+    assert.equal(frame(file), frame(previous));
+    assert.match(literal(file, 'ACQUISITION_CATALOG_PREVIOUS'), /^export const [^]+\n\}\);\n?$/);
+});
+
+void it('reads a generated catalog back exactly, and refuses text that is not one', () => {
+    const output = generate();
+    const read = readGeneratedCatalog(output);
+    assert.equal(read.version, versionOf(output));
+    assert.equal(read.commit, 'a'.repeat(40));
+    assert.deepEqual(Object.keys(read.catalog.dungeons), ['dungeon-1', 'dungeon-3']);
+    assert.deepEqual(read.catalog.species.Chansey, { dexNo: 113, gender: 'F' });
+    assert.equal(read.catalog.rareCoatChance, 1 / 256);
+    assert.throws(() => readGeneratedCatalog('// header\nexport const X = 1;\n'), /no ACQUISITION_CATALOG_VERSION/);
+    assert.throws(
+        () => readGeneratedCatalog(output.replace(/export const ACQUISITION_CATALOG: [^]*$/, '')),
+        /has no ACQUISITION_CATALOG/,
+    );
+    assert.throws(
+        () => readGeneratedCatalog(`import './x';\n${output}`),
+        /imports \.\/x/,
+    );
+});
+
+/** The live version, as `--live` or the release tag would give it. */
+const liveIs =
+    (version: string, from = 'spec') =>
+    (): LiveVersion => ({ version, from });
+/** A lookup a write must not reach: no version moves. */
+const noLive = (): never => {
+    throw new Error('the live version was asked for, but no version moves');
+};
+
+void it('rotates the outgoing catalog into the previous file when a write moves the version from the live one', () => {
+    for (const contentOnly of [false, true]) {
+        const outgoing = generate();
+        const f = catalogFiles(outgoing, renderPreviousCatalog(moved()));
+        try {
+            const next = generate(p => inputs[p].replace('1 / 256', '1 / 1024'));
+            assert.notEqual(versionOf(next), versionOf(outgoing));
+            const report = writeAcquisitionCatalog(next, { check: false, contentOnly, live: liveIs(versionOf(outgoing)) }, f.files);
+            assert.equal(f.read('current'), next);
+            assert.equal(f.read('previous'), renderPreviousCatalog(outgoing));
+            assert.equal(previousVersionOf(f.read('previous')), versionOf(outgoing));
+            assert.match(report!, new RegExp(`previous file now holds ${versionOf(outgoing).slice(0, 8)}`));
+        } finally {
+            f.dispose();
+        }
+    }
+});
+
+void it('rotates nothing, and writes nothing, when only the provenance moved', () => {
+    const output = generate();
+    const kept = renderPreviousCatalog(moved());
+    const f = catalogFiles(output, kept);
+    try {
+        for (const contentOnly of [false, true]) {
+            assert.match(writeAcquisitionCatalog(output, { check: false, contentOnly, live: noLive }, f.files)!, /unchanged/);
+            assert.equal(f.read('current'), output);
+            assert.equal(f.read('previous'), kept);
+        }
+        // The 2026-12-20 case: a comment in balance.config.ts moves the version (it hashes
+        // the raw input text) and lists the same catalog. With or without --content-only.
+        const commented = generate(p => (p === balancePath ? `${inputs[p]}\n// a comment\n` : inputs[p]));
+        // Only the pins moved: the same.
+        const repinned = generate(undefined, packagesFor(species, { '@pkmn/dex': '0.10.11 sha512-other==' }));
+        // A newer PMD commit that changed no input: the header alone, the version kept.
+        const advanced = evaluateCatalog('b'.repeat(40), path => inputs[path], packagesFor());
+        assert.notEqual(versionOf(commented), versionOf(output));
+        assert.notEqual(versionOf(repinned), versionOf(output));
+        assert.equal(versionOf(advanced), versionOf(output));
+        for (const same of [commented, repinned, advanced]) {
+            assert.equal(sameCatalogContent(output, same), true);
+            for (const contentOnly of [false, true]) {
+                const report = writeAcquisitionCatalog(same, { check: false, contentOnly, live: noLive }, f.files);
+                assert.match(report!, /content unchanged: not rewritten/);
+                assert.equal(f.read('current'), output);
+                assert.equal(f.read('previous'), kept);
+            }
+        }
+        // --provenance asks for it: the header alone keeps the version and rotates nothing...
+        writeAcquisitionCatalog(advanced, { check: false, contentOnly: false, provenance: true, live: noLive }, f.files);
+        assert.equal(f.read('current'), advanced);
+        assert.equal(f.read('previous'), kept);
+        // ...and a moved version goes by the live one like any other move.
+        writeAcquisitionCatalog(
+            commented,
+            { check: false, contentOnly: false, provenance: true, live: liveIs(versionOf(advanced)) },
+            f.files,
+        );
+        assert.equal(f.read('current'), commented);
+        assert.equal(f.read('previous'), renderPreviousCatalog(advanced));
+    } finally {
+        f.dispose();
+    }
+});
+
+void it('keeps the live version as previous across two moves without a deploy', () => {
+    const live = generate();
+    const f = catalogFiles(live, renderPreviousCatalog(moved()));
+    try {
+        const second = generate(p => inputs[p].replace('1 / 256', '1 / 1024'));
+        const third = generate(p => inputs[p].replace('1 / 256', '1 / 2048'));
+        // Production runs `live` throughout: nothing was deployed between the two moves.
+        const options = { check: false, contentOnly: true, live: liveIs(versionOf(live).slice(0, 8), '--live') };
+        writeAcquisitionCatalog(second, options, f.files);
+        assert.equal(f.read('current'), second);
+        assert.equal(f.read('previous'), renderPreviousCatalog(live));
+        const report = writeAcquisitionCatalog(third, options, f.files);
+        assert.equal(f.read('current'), third);
+        assert.equal(f.read('previous'), renderPreviousCatalog(live));
+        assert.equal(previousVersionOf(f.read('previous')), versionOf(live));
+        const [l, s] = [versionOf(live), versionOf(second)].map(v => v.slice(0, 8));
+        assert.match(report!, new RegExp(`NOT rotated: ${s} was never deployed, so the previous file keeps ${l} \\(live ${l}, from --live\\)`));
+        // A deploy of `third` later: the next move rotates it in.
+        const fourth = generate(p => inputs[p].replace('1 / 256', '1 / 4096'));
+        writeAcquisitionCatalog(fourth, { ...options, live: liveIs(versionOf(third)) }, f.files);
+        assert.equal(f.read('previous'), renderPreviousCatalog(third));
+    } finally {
+        f.dispose();
+    }
+});
+
+void it('refuses a move when the live version is unknown or in neither file, writing nothing', () => {
+    const output = generate();
+    const kept = renderPreviousCatalog(moved());
+    const f = catalogFiles(output, kept);
+    try {
+        const next = generate(p => inputs[p].replace('1 / 256', '1 / 1024'));
+        const write = (live?: LiveLookup) => () => writeAcquisitionCatalog(next, { check: false, contentOnly: true, live }, f.files);
+        assert.throws(write(() => ({ missing: 'no release tag' })), /production runs is not known \(no release tag\)\. Nothing was written[^]*--live/);
+        assert.throws(write(), /production runs is not known/);
+        assert.throws(write(liveIs('f'.repeat(64))), /live version ffffffff \(spec\) is in neither file[^]*Nothing was written/);
+        assert.throws(write(liveIs('0123456')), /not 8 to 64 hex digits/);
+        assert.equal(f.read('current'), output);
+        assert.equal(f.read('previous'), kept);
+    } finally {
+        f.dispose();
+    }
+});
+
+void it('checks the current file alone: a previous file present never fails --check or --content-only', () => {
+    const output = generate();
+    const kept = renderPreviousCatalog(moved());
+    const f = catalogFiles(output, kept);
+    try {
+        writeAcquisitionCatalog(output, { check: true, contentOnly: false }, f.files);
+        writeAcquisitionCatalog(output, { check: true, contentOnly: true }, f.files);
+        const repinned = generate(undefined, packagesFor(species, { '@pkmn/dex': '0.10.11 sha512-other==' }));
+        writeAcquisitionCatalog(repinned, { check: true, contentOnly: true }, f.files);
+        assert.throws(
+            () => writeAcquisitionCatalog(repinned, { check: true, contentOnly: false }, f.files),
+            /Acquisition catalog is stale/,
+        );
+        assert.throws(
+            () => writeAcquisitionCatalog(moved(), { check: true, contentOnly: true }, f.files),
+            /Acquisition catalog is stale/,
+        );
+        // A check writes nothing.
+        assert.equal(f.read('current'), output);
+        assert.equal(f.read('previous'), kept);
+    } finally {
+        f.dispose();
+    }
+});
+
+void it('seeds a missing previous file from the catalog on disk, and never on --check', () => {
+    const output = generate();
+    const f = catalogFiles(output);
+    try {
+        writeAcquisitionCatalog(output, { check: true, contentOnly: false }, f.files);
+        assert.equal(existsSync(f.files.previous), false);
+        assert.match(writeAcquisitionCatalog(output, { check: false, contentOnly: true }, f.files)!, /seeded/);
+        assert.equal(f.read('previous'), renderPreviousCatalog(output));
+        assert.equal(previousVersionOf(f.read('previous')), versionOf(output));
+    } finally {
+        f.dispose();
+    }
+});
+
+void it("reads the live version from pmd-online's newest release tag and the library it pins", () => {
+    const root = mkdtempSync(join(tmpdir(), 'acquisition-catalog-released-'));
+    const library = join(root, 'pmd-shared');
+    const source = join(root, 'pmd-online');
+    let clock = 1_766_000_000;
+    const git = (cwd: string, ...args: string[]): string => {
+        const date = `${clock++} +0000`;
+        return execFileSync('git', ['-C', cwd, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+        }).trim();
+    };
+    try {
+        for (const repo of [library, source]) execFileSync('git', ['init', '--initial-branch=main', repo], { stdio: 'pipe' });
+        const released = generate();
+        const later = moved();
+        const libraryCommit = (text: string): string => {
+            mkdirSync(join(library, 'pmd-contracts/src'), { recursive: true });
+            writeFileSync(join(library, 'pmd-contracts/src/acquisition-catalog.generated.ts'), text);
+            git(library, 'add', '.');
+            git(library, 'commit', '-m', 'catalog');
+            return git(library, 'rev-parse', 'HEAD');
+        };
+        const pinCommit = (pin: string | null, tag?: string): void => {
+            writeFileSync(join(source, 'README.md'), `${clock}\n`);
+            git(source, 'add', 'README.md');
+            if (pin) git(source, 'update-index', '--add', '--cacheinfo', `160000,${pin},libs/pmd-shared`);
+            git(source, 'commit', '-m', 'pin');
+            if (tag) git(source, 'tag', tag);
+        };
+        const lookup = () => releasedCatalogVersion(source, library);
+
+        pinCommit(null);
+        assert.match(JSON.stringify(lookup()), /no release tag/);
+        pinCommit(null, '2026.12.10+0000000');
+        assert.match(JSON.stringify(lookup()), /release tag 2026\.12\.10\+0000000 pins no libs\/pmd-shared/);
+
+        const releasedPin = libraryCommit(released);
+        pinCommit(releasedPin, '2026.12.19+579d11c');
+        // An untagged commit after the release, pinning a newer catalog: not live.
+        pinCommit(libraryCommit(later));
+        const found = lookup();
+        assert.deepEqual(found, {
+            version: versionOf(released),
+            from: `release tag 2026.12.19+579d11c, libs/pmd-shared at ${releasedPin.slice(0, 12)}`,
+        });
+        // A tag that is not a release's is not read.
+        git(source, 'tag', 'v9');
+        assert.deepEqual(lookup(), found);
+        // The newest release wins; a pin the library cannot read is said, not guessed.
+        pinCommit('e'.repeat(40), '2026.12.20+0123456');
+        assert.match(JSON.stringify(lookup()), /pins libs\/pmd-shared at eeeeeeeeeeee, which this library's checkout cannot read/);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+void it('takes --live and --provenance beside the shared arguments, never with a check', () => {
+    const live = 'ab'.repeat(32);
+    assert.deepEqual(parseAcquisitionArgs(['--source', 's', '--live', live, '--content-only']), {
+        source: 's',
+        at: undefined,
+        candidate: undefined,
+        check: false,
+        contentOnly: true,
+        live,
+        provenance: false,
+    });
+    assert.equal(parseAcquisitionArgs(['--provenance', '--source', 's', '--live', '69daa4c0']).provenance, true);
+    for (const bad of [
+        ['--source', 's', '--live'],
+        ['--source', 's', '--live', '69daa4c'],
+        ['--source', 's', '--live', 'XYZXYZXY'],
+        ['--source', 's', '--live', live, '--live', live],
+        ['--source', 's', '--provenance', '--provenance'],
+        ['--source', 's', '--provenance', '--content-only'],
+        ['--source', 's', '--check', '--provenance'],
+        ['--source', 's', '--check', '--live', live],
+        ['--live', live],
+    ]) {
+        assert.throws(() => parseAcquisitionArgs(bad), /Usage/, bad.join(' '));
     }
 });

@@ -96,7 +96,7 @@ void it('knows every holdable item id but the currency', () => {
     assert.equal(isGiftItem('Oran Berry'), false);
 });
 
-void it('lists every item an admin may gift into the bag: the items minus key items, eggs and ribbons', () => {
+void it('lists every item an admin may gift into the bag: the items minus key items, eggs, exclusive items and ribbons', () => {
     assert.ok(Object.isFrozen(GIFT_CATALOG.plainItems));
     assert.ok(GIFT_CATALOG.plainItems.length >= 200);
     assert.deepEqual([...GIFT_CATALOG.plainItems].sort(), [...GIFT_CATALOG.plainItems]);
@@ -114,10 +114,10 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     ]) {
         assert.equal(isGiftPlainItem(item), true, item);
     }
-    // Key items, eggs and the held ribbons are not, nor the currency; a ribbon
-    // is still a held item a gifted Pokémon may hold.
+    // Key items, eggs, exclusive items and the held ribbons are not, nor the
+    // currency; a ribbon is still a held item a gifted Pokémon may hold.
     const excluded = GIFT_CATALOG.items.filter(item => !isGiftPlainItem(item));
-    assert.deepEqual(excluded, [
+    const named = [
         'egg',
         'joy_ribbon',
         'keepsake_kite_string',
@@ -129,7 +129,15 @@ void it('lists every item an admin may gift into the bag: the items minus key it
         'luminous_ribbon',
         'lunar_ribbon',
         'sun_ribbon',
-    ]);
+    ];
+    for (const item of named) assert.ok(excluded.includes(item), item);
+    // pmd-online's 909 exclusive item rows (doc 88 §3), by category: the
+    // catalogue carries no categories, so they are counted, and three named.
+    for (const item of ['grass_silk', 'thundershard', 'chansey_lucky_charm']) {
+        assert.ok(excluded.includes(item), item);
+        assert.equal(isGiftItem(item), true, item);
+    }
+    assert.equal(excluded.length, named.length + 909);
     assert.equal(isGiftItem('joy_ribbon'), true);
     assert.equal(isGiftPlainItem('poke_money'), false);
     assert.equal(isGiftPlainItem('Oran Berry'), false);

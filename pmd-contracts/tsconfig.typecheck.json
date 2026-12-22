@@ -1,0 +1,22 @@
+{
+    // The no-emit typecheck of src and test. It resolves
+    // @singularity/http-contract from SOURCE, as AGENTS.md asks of every
+    // typecheck: the package's `exports` point at its dist/, which a fresh
+    // checkout has not built, and every route file then failed with
+    // "Cannot find module" (the build and the test run, which emit, keep
+    // reading the built package through tsconfig.json and tsconfig.spec.json).
+    // `../../kit` is the kit beside pmd-shared in both install roots (the
+    // superproject's libs/ and pmd-online's libs/).
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "noEmit": true,
+        "declaration": false,
+        "declarationMap": false,
+        "paths": {
+            "zod": ["../../../node_modules/zod"],
+            "@singularity/http-contract": ["../../kit/http-contract/src/index.ts"]
+        }
+    },
+    "include": ["src/**/*.ts", "test/**/*.ts"],
+    "exclude": ["node_modules", "dist", ".test-dist"]
+}

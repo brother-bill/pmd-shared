@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MISSION_MAX_TARGET_FLOOR } from './mission';
 
 /** Recommended maximum Poké thank-you; shared by client and API. */
 export const RESCUE_LIMITS = Object.freeze({ thanksPokeCap: 1_000 });
@@ -116,7 +117,8 @@ export type RescueJob = z.infer<typeof RescueJobSchema>;
 export const PostRescueRequestSchema = z.object({
     dungeonId: z.string().max(64),
     dungeonIndex: z.number().int().min(1).max(104),
-    floor: z.number().int().min(1).max(6),
+    /** The floor the team fell on, as deep as a mission can target (#7017; it stopped at 6 when dungeons had five floors). */
+    floor: z.number().int().min(1).max(MISSION_MAX_TARGET_FLOOR),
     seed: z.string().max(64),
     teamName: z.string().max(80),
     leaderSpecies: z.string().max(40),

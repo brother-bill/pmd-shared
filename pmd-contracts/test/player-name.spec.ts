@@ -110,7 +110,16 @@ async function runTests(): Promise<void> {
 
         await it('names its refusals', () => {
             assert.deepEqual(Object.values(PLAYER_NAME_ERROR_CODES), ['name-invalid', 'name-cooldown']);
+        });
+
+        await it('allows two new names in any rolling 24 hours (owner, 2026-12-19)', () => {
+            assert.equal(PLAYER_NAME_LIMITS.changesPerWindow, 2);
+            assert.equal(PLAYER_NAME_LIMITS.changeWindowHours, 24);
+            // Deprecated, kept until pmd-online stops reading it.
             assert.equal(PLAYER_NAME_LIMITS.changeCooldownDays, 7);
+            const description = pmdHome.pmdSetMyPlayerName.description;
+            assert.match(description, /2 times in any rolling\s+24 hours/);
+            assert.doesNotMatch(description, /day window/);
         });
     });
 

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    ACCESSORY_FIT_RULES,
+    ACCESSORY_FIT_SLOTS,
     RANK_TIER_RP,
     SPECIES_CATALOG,
     WORLD_PAYLOAD_LIMITS,
@@ -11,6 +13,7 @@ import {
     WORLD_PUBLIC_ROOMS,
     WORLD_REGION_ROOMS,
     WORLD_TOWN_ROOMS,
+    formatAccessoryFitTokens,
     isWorldPresenceValue,
 } from '../src';
 
@@ -85,6 +88,25 @@ async function runTests(): Promise<void> {
                 assert.equal(isWorldPresenceValue('accessories', list), true, list);
         });
 
+        await it('takes a worn id and a maximal fit token for every slot (parent #7316)', () => {
+            const tokens = formatAccessoryFitTokens(
+                Object.fromEntries(
+                    ACCESSORY_FIT_SLOTS.map(slot => [
+                        slot,
+                        {
+                            x: ACCESSORY_FIT_RULES.x.min,
+                            y: ACCESSORY_FIT_RULES.y.min,
+                            rotation: ACCESSORY_FIT_RULES.rotation.min,
+                            layer: 'behind',
+                        },
+                    ]),
+                ),
+            );
+            assert.equal(tokens.length, ACCESSORY_FIT_SLOTS.length);
+            const list = ['chef-toque', 'round-specs', 'gold-pendant', ...tokens].join(',');
+            assert.equal(isWorldPresenceValue('accessories', list), true, list);
+        });
+
         await it('takes every location and every facing', () => {
             for (const location of WORLD_PRESENCE_LOCATIONS)
                 assert.equal(isWorldPresenceValue('location', location), true, location);
@@ -103,6 +125,8 @@ async function runTests(): Promise<void> {
                 fs: 2,
                 vf: 1,
                 shiny: 0,
+                lk: 3,
+                sp: 0x9e3779b9,
                 pt: '0af',
                 helper: 1,
             };
@@ -112,6 +136,15 @@ async function runTests(): Promise<void> {
             for (const hd of [0, 12.5, 360]) assert.equal(isWorldPresenceValue('hd', hd), true);
             for (const coord of [0, 100_000, -100_000])
                 assert.equal(isWorldPresenceValue('x', coord), true);
+        });
+
+        await it('takes every Spinda spot seed, none and the full 32-bit word (doc 94 §7)', () => {
+            for (const sp of [0, 1, 0x7fffffff, 0x80000000, 0xffffffff])
+                assert.equal(isWorldPresenceValue('sp', sp), true, String(sp));
+        });
+
+        await it('takes every look, the usual colors (0) through alt 9', () => {
+            for (let lk = 0; lk <= 9; lk++) assert.equal(isWorldPresenceValue('lk', lk), true, String(lk));
         });
     });
 
@@ -163,7 +196,7 @@ async function runTests(): Promise<void> {
         });
 
         await it('refuses a string where a number goes, and numbers out of range', () => {
-            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'vf', 'shiny', 'helper'])
+            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'vf', 'shiny', 'lk', 'sp', 'helper'])
                 assert.equal(isWorldPresenceValue(key, '1'), false, key);
             for (const [key, value] of [
                 ['x', 100_000.5],
@@ -180,6 +213,14 @@ async function runTests(): Promise<void> {
                 ['shiny', 0.5],
                 ['helper', 2],
                 ['helper', -1],
+                ['sp', -1],
+                ['sp', 0x100000000],
+                ['sp', 1.5],
+                ['sp', Number.NaN],
+                ['lk', -1],
+                ['lk', 10],
+                ['lk', 1.5],
+                ['lk', Number.NaN],
             ] as const)
                 assert.equal(isWorldPresenceValue(key, value), false, `${key}=${value}`);
         });

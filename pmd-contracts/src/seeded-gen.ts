@@ -140,19 +140,28 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // played no seeded run, and the append-only rule protects played days,
     // of which none exist. It first read 2026-12-18.
     { fromDay: '2026-12-17', version: 19 },
-    // Generator 20 (pmd-online, player report 2026-12-10): buried items lie
-    // only in walls something can open, never in the floor's border or other
-    // impassable rock. Every item 19 buried in a wall that can be opened is
-    // unchanged; a floor loses only the ones nobody could reach. The same
-    // version carries fewer Monster Houses on the later dungeons (Discord
-    // 2026-12-19: DL 9+ chances 10/15/20 → 8/10/12), so a floor whose roll
-    // fell between the two loses its house; folded in before any day on 20
-    // was played, rather than a pin of its own. It plays
-    // from 2026-12-23 (owner, 2026-12-19; first written as 2026-12-21, before
-    // any day on it was played), so it cannot start before a deploy carrying
-    // it is live: the next deploy has no date yet, and every seeded run of a
-    // day must be played on one generator.
-    { fromDay: '2026-12-23', version: 20 },
+    // Generator 20 (pmd-online, player report 2026-12-10: buried items only
+    // in walls something can open; fewer Monster Houses from DL 9) has no
+    // row, as 18 has none. It shipped in build 2026.12.19+579d11c while its
+    // row still said 2026-12-23, so every live client refused the 19-pinned
+    // days (#7345), and its row was dropped before that day was reached: no
+    // seeded run was ever played on 20. A client plays only its own
+    // GENERATOR_VERSION, so a 20 row would have the next deploy's
+    // generator-21 build refuse those days in turn. A generator-20 client
+    // that has not reloaded keeps its layout seeds (`oldestLiveGeneratorVersion`
+    // answers anything from the previous day's version, 19, up) until the
+    // day after 21's first.
+    // Generator 21 (pmd-online, player report 2026-12-19: six traps in one
+    // small room): a Monster House lays at most two traps (one at DL 12-14,
+    // none below), DL 9-11 lays one trap a floor where it laid none, and
+    // Ghost types cross chasms (owner 2026-12-20, #7048 (c)), so a Ghost may
+    // spawn on a chasm tile of the sky and space dungeons; it carries all of
+    // 20. It plays from 2026-12-22 (operator, 2026-12-20, #7345): the owner
+    // deploys on the evening of 2026-12-21, New York time, so the next game
+    // day is the 22nd (api-time releases a game day at 02:00 New York time and
+    // records its generator then). It first read 2026-12-23. Never a day
+    // already served on 19 (2026-12-21 or earlier).
+    { fromDay: '2026-12-22', version: 21 },
 ];
 
 /**
@@ -281,6 +290,12 @@ export interface SeededWeeklyPreset {
 export interface SeededWeek extends SeededRun {
     mode: 'weekly';
     preset: SeededWeeklyPreset;
+    /**
+     * The week's omen (`seededModifierForWeekKey`), the one run modifier
+     * everyone playing the week plays under, or null for a week before
+     * `SEEDED_WEEKLY_MODIFIERS.fromWeek`.
+     */
+    modifier: SeededModifierId | null;
 }
 
 /** The kit every preset starts from; each row adds two themed stacks. */
@@ -386,9 +401,87 @@ export function seededPresetForWeekKey(weekKey: string): SeededWeeklyPreset | nu
     return SEEDED_WEEKLY_SCHEDULE[(parsed.year * 53 + parsed.week) % SEEDED_WEEKLY_SCHEDULE.length];
 }
 
+// ── the week's omen (pmd-online doc 95 §1.3) ───────────────────────────────
+
+/**
+ * A run modifier, what players read as the week's "omen" (doc 95 §1.2): a
+ * rule holding from the first floor to the last, with one upside and one
+ * downside. Only the Weekly Trial carries one; the Daily Descent never does.
+ * - `trawl`: every item on the floor comes to the leader on arrival, who
+ *   keeps one of them (doc 95 §4).
+ * - `hallucination`: every wild Pokémon wears another's guise until a hit
+ *   lands, and each floor's layout is revealed on arrival (doc 95 §3).
+ */
+export type SeededModifierId = 'trawl' | 'hallucination';
+
+/** The omens' rotation: from `fromWeek` on, one id a week, in order. */
+export interface SeededModifierRotation {
+    /** The first game week (`YYYY-Www`) with an omen. */
+    fromWeek: string;
+    /** The rotation, cycled one id a week from `fromWeek`. Never empty. */
+    ids: readonly [SeededModifierId, ...SeededModifierId[]];
+}
+
+/**
+ * Which omen each game week carries (doc 95 §1.3, owner 2026-12-21): Trawl
+ * on the first modifier week, Hallucination the week after, then the two
+ * alternate. Week `w` takes `ids[(weeks from fromWeek to w) % ids.length]`,
+ * counted in real weeks, so a 53-week year skips nothing.
+ *
+ * The deploy rule, as the generator pin's (doc 87 §4.3): `fromWeek` is a
+ * week AFTER the one the change ships in, so a week in progress never gains
+ * an omen halfway through. It was written in 2026-W52 and set to 2027-W02,
+ * leaving room for the client's omen work (doc 95 RM-2 to RM-4) to deploy
+ * before an omen week opens. It may move LATER while its Monday is still in
+ * the future; never earlier, and never once that Monday has been served.
+ *
+ * Append only, like `SEEDED_WEEKLY_SCHEDULE` and `RAID_SCHEDULE`. Appending
+ * changes the modulus, so it re-deals every week from `fromWeek` on, past
+ * ones included; it lands only in a change that plays from the next game
+ * week, as a generator bump does. Reordering or removing an id re-deals
+ * weeks players were already told about.
+ */
+export const SEEDED_WEEKLY_MODIFIERS: SeededModifierRotation = Object.freeze({
+    fromWeek: '2027-W02',
+    ids: Object.freeze(['trawl', 'hallucination'] as const),
+});
+
+/**
+ * Days from 1970-01-01 to the real date `dayKey` (`YYYY-MM-DD`), by integer
+ * arithmetic on the proleptic Gregorian calendar, since this file reads no
+ * `Date` (Howard Hinnant's `days_from_civil`).
+ */
+function civilDayNumber(dayKey: string): number {
+    const year = Number(dayKey.slice(0, 4));
+    const month = Number(dayKey.slice(5, 7));
+    const day = Number(dayKey.slice(8, 10));
+    const y = month <= 2 ? year - 1 : year;
+    const era = Math.floor(y / 400);
+    const yearOfEra = y - era * 400;
+    const dayOfYear = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+    const dayOfEra = yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear;
+    return era * 146097 + dayOfEra - 719468;
+}
+
+/**
+ * The omen week `weekKey` carries, or null for a week before
+ * `SEEDED_WEEKLY_MODIFIERS.fromWeek`, a malformed key, or a week its year
+ * lacks (`2025-W53`). A function of the key alone, so the client and
+ * api-time deal the same omen, as they do the preset.
+ */
+export function seededModifierForWeekKey(weekKey: string): SeededModifierId | null {
+    const monday = raidWeekMonday(weekKey);
+    const firstMonday = raidWeekMonday(SEEDED_WEEKLY_MODIFIERS.fromWeek);
+    if (monday === null || firstMonday === null) return null;
+    const weeks = (civilDayNumber(monday) - civilDayNumber(firstMonday)) / 7;
+    if (weeks < 0) return null;
+    const { ids } = SEEDED_WEEKLY_MODIFIERS;
+    return ids[weeks % ids.length];
+}
+
 /**
  * Game week `weekKey`'s Weekly Trial: 99 floors, the week's preset team and
- * kit, unlimited attempts, contents pinned. Null when `weekKey` is malformed or
+ * kit, its omen, unlimited attempts, contents pinned. Null when `weekKey` is malformed or
  * names a week its year lacks (`2025-W53`).
  *
  * The whole week plays on ONE generator, the one pinned for its Monday, so
@@ -410,5 +503,6 @@ export function seededWeekFor(weekKey: string): SeededWeek | null {
         generatorVersion,
         contents: 'pinned',
         preset,
+        modifier: seededModifierForWeekKey(weekKey),
     };
 }

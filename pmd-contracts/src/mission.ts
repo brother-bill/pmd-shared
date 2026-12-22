@@ -129,13 +129,55 @@ export const MissionTypeSchema = z.enum([
 ]);
 export type MissionType = z.infer<typeof MissionTypeSchema>;
 
+/**
+ * The special jobs a mission can be on top of its `type`. They are a field of
+ * their own, never more `MissionTypeSchema` values: pmd-online switches
+ * exhaustively over the type, and an older peer refuses a whole mission list
+ * holding a type it does not know, while it plays a variant it has never
+ * heard of as the plain base job. `generateDailyBoard` posts them from
+ * `BOARD_VARIANTS_FROM_DAY` on.
+ */
+export const MissionVariantSchema = z.enum([
+    'bodyguard',
+    'treasure-hunt',
+    'thief',
+    'monster-house',
+    'impostor',
+]);
+export type MissionVariant = z.infer<typeof MissionVariantSchema>;
+
+/**
+ * The box a treasure hunt asks for, as its `target`. This deposit box never
+ * lies on an ordinary floor (`onFloors: false` in pmd-online), so the one the
+ * job places is the only one a player can find on the way.
+ */
+export const TREASURE_HUNT_BOX_ID = 'box_deluxe';
+
+/**
+ * The deepest floor a mission may point at: as deep as a dungeon goes, so a
+ * player rescue posted from a deep floor keeps its floor (player report
+ * 2026-12-15, "even if someone faints on the 23rd floor, the rescue will be
+ * at B5 max"; owner 2026-12-16: "90floor rescues are meant to exist"). The
+ * registry's deepest dungeon is pmd-online's (`MAX_DUNGEON_FLOORS`, 98
+ * regular floors), and its boss floor is 99; pmd-shared carries no registry
+ * constant, so this is 99, the same depth as `SEEDED_RUN_MAX_FLOORS`. The
+ * daily board still rolls floors 1 to `BOARD_MAX_TARGET_FLOOR` only.
+ */
+export const MISSION_MAX_TARGET_FLOOR = 99;
+
 /** Doc 05 §1 mission model (daily missions; story/rescue reuse the shape). */
 export const MissionSchema = z.object({
     id: z.string(),
     kind: z.enum(['daily', 'story', 'player-rescue']),
     type: MissionTypeSchema,
+    /**
+     * The special job this is, if any; read it through `missionVariantOf`.
+     * One this build does not know (a newer peer's or server's) parses as
+     * undefined, so the mission plays as its base job rather than failing.
+     */
+    variant: MissionVariantSchema.optional().catch(undefined),
     dungeonId: z.string(),
-    targetFloor: z.number().int().min(1).max(5),
+    targetFloor: z.number().int().min(1).max(MISSION_MAX_TARGET_FLOOR),
     client: z.string(),
     target: z.string().optional(),
     difficulty: z.number().int().min(1).max(5),
@@ -154,12 +196,80 @@ export const MissionSchema = z.object({
 });
 export type Mission = z.infer<typeof MissionSchema>;
 
+/** The base type each variant is played on, and whether it needs a `target`. */
+const MISSION_VARIANT_BASE: Readonly<Record<MissionVariant, { type: MissionType; needsTarget: boolean }>> = {
+    // The target is the attacker's species.
+    'bodyguard': { type: 'escort', needsTarget: true },
+    // The target is the box (`TREASURE_HUNT_BOX_ID`).
+    'treasure-hunt': { type: 'find-item', needsTarget: true },
+    'thief': { type: 'defeat-outlaw', needsTarget: false },
+    'monster-house': { type: 'defeat-outlaw', needsTarget: false },
+    'impostor': { type: 'defeat-outlaw', needsTarget: false },
+};
+
 /**
- * The shallowest floor an escort may lead to. An escort to floor 1 cannot be
- * completed (player report; owner ruling 2026-12-04: an escort to floor 1
- * should not exist), so `generateDailyBoard` never posts one.
+ * The variant a mission is played as: its `variant` when that fits the
+ * mission's type and has the target it needs, otherwise undefined, and the
+ * mission is the plain base job. Takes only the fields it reads, so a stored
+ * job's loose JSON can be asked too: a variant this build does not know is
+ * undefined there as well.
  */
-export const MIN_ESCORT_FLOOR = 2;
+export function missionVariantOf(
+    mission: Pick<Mission, 'type' | 'target' | 'variant'>,
+): MissionVariant | undefined {
+    const variant = MissionVariantSchema.safeParse(mission.variant).data;
+    if (!variant) return undefined;
+    const base = MISSION_VARIANT_BASE[variant];
+    if (mission.type !== base.type) return undefined;
+    return base.needsTarget && !mission.target ? undefined : variant;
+}
+
+/**
+ * The shallowest floor a daily board notice of any type may point at. An
+ * escort to floor 1 cannot be completed (player report; owner ruling
+ * 2026-12-04: an escort to floor 1 should not exist), and no other notice
+ * belongs there either (owner, 2026-12-19: a daily rescue on the first floor
+ * "shouldn't be possible"). `generateDailyBoard` posts no escort to floor 1
+ * on any board, and no notice of any type there on a board from
+ * `BOARD_FLOOR_RULE_FROM_DAY` on.
+ */
+export const MIN_BOARD_TARGET_FLOOR = 2;
+
+/**
+ * The first game day (`YYYY-MM-DD`) whose board holds every notice type to
+ * `MIN_BOARD_TARGET_FLOOR`. Earlier boards keep their floor-1 rescues,
+ * find-item, deliver-item and outlaw notices exactly as they were served,
+ * because api-time regenerates a past board to check what it was handed: a
+ * turn-in by the notice's id, and an Egg's hatch against the notice's floor
+ * (`mintEgg`, for an Egg of any age), which a moved floor would refuse.
+ *
+ * The deploy rule of the seeded generator pin (`SEEDED_GENERATOR_PINS`, doc
+ * 87 §4.3) applies: this day must not start before a deploy carrying it is
+ * live on both the client and api-time. It is the day the owner set for the
+ * next deploy's generator pin (2026-12-19, for 20; generator 21's row took
+ * it on 2026-12-20, #7345); if that deploy slips past it, move both before
+ * deploying. Never move it to a day already played.
+ */
+export const BOARD_FLOOR_RULE_FROM_DAY = '2026-12-23';
+
+/**
+ * The first game day (`YYYY-MM-DD`) whose board posts the special jobs
+ * (`MissionVariantSchema`, pmd-online #7152). Earlier boards hold none and
+ * stay exactly as they were served.
+ *
+ * `BOARD_FLOOR_RULE_FROM_DAY`'s deploy rule applies: this day must not start
+ * before a deploy carrying it is live on both the client and api-time. If
+ * that deploy slips past it, move it before deploying. Never move it to a day
+ * already played.
+ */
+export const BOARD_VARIANTS_FROM_DAY = '2026-12-28';
+
+/**
+ * The shallowest floor an escort may lead to, on every board: the same floor
+ * as `MIN_BOARD_TARGET_FLOOR`, kept under its own name for its importers
+ * (pmd-online) and `isUnfinishableEscort`.
+ */
+export const MIN_ESCORT_FLOOR = MIN_BOARD_TARGET_FLOOR;
 
 /**
  * An escort whose destination is shallower than `MIN_ESCORT_FLOOR`: a job

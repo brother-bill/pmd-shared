@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import {
     canonical,
     compare,
@@ -17,6 +19,7 @@ import {
     staleCatalogMessage,
     verifyCanonicalSource,
     type Gender,
+    type GeneratorArgs,
     type GitReader,
     type SourceCommit,
     type PackageLoader,
@@ -52,7 +55,15 @@ const MIN_DUNGEONS = 100;
 const SUBSTITUTE_SPRITE_ID = '0000';
 
 const OUTPUT = resolve(__dirname, '../../src/acquisition-catalog.generated.ts');
+/**
+ * The catalog before the current one (owner 2026-12-20, #7062): api-time
+ * accepts both, so a recruit seals in the gap after an api-time deploy moved
+ * the catalog and before the client's deploy caught up.
+ */
+const PREVIOUS_OUTPUT = resolve(__dirname, '../../src/acquisition-catalog-previous.generated.ts');
 const ROOT = resolve(__dirname, '../../../../..');
+/** This library's own repository (pmd-shared), where a released pin's catalog is read. */
+const LIBRARY = resolve(__dirname, '../../..');
 
 interface PoolEntry {
     species: string;
@@ -227,17 +238,53 @@ function sortedRecord<T>(record: Record<string, T>): Record<string, T> {
     return Object.fromEntries(Object.entries(record).sort(([a], [b]) => compare(a, b)));
 }
 
+const FREEZE: readonly string[] = [
+    'function freeze<T>(value: T): T {',
+    "    if (value && typeof value === 'object') {",
+    '        for (const item of Object.values(value)) freeze(item);',
+    '        Object.freeze(value);',
+    '    }',
+    '    return value;',
+    '}',
+];
+
+/** `export const <name>: AcquisitionCatalog = freeze({ … });`, one line per entry. */
+function renderCatalogLiteral(name: string, catalog: Catalog): string[] {
+    const json = JSON.stringify;
+    const pool = (entry: PoolEntry): string =>
+        `            { species: ${json(entry.species)}, floors: ${
+            entry.floors ? `[${entry.floors.join(', ')}]` : 'null'
+        } },`;
+    return [
+        `export const ${name}: AcquisitionCatalog = freeze({`,
+        `    rareCoatChance: ${json(catalog.rareCoatChance)},`,
+        '    dungeons: {',
+        ...Object.entries(catalog.dungeons).flatMap(([id, dungeon]) => [
+            `        ${json(id)}: { floors: ${dungeon.floors}, pool: [`,
+            ...dungeon.pool.map(pool),
+            '        ] },',
+        ]),
+        '    },',
+        '    species: {',
+        ...Object.entries(catalog.species).map(
+            ([species, entry]) =>
+                `        ${json(species)}: { dexNo: ${entry.dexNo}, gender: ${
+                    typeof entry.gender === 'string'
+                        ? json(entry.gender)
+                        : `{ male: ${json(entry.gender.male)} }`
+                } },`,
+        ),
+        '    },',
+        '});',
+    ];
+}
+
 function render(
     commit: string,
     inputs: readonly (readonly [string, string])[],
     version: string,
     catalog: Catalog,
 ): string {
-    const json = JSON.stringify;
-    const pool = (entry: PoolEntry): string =>
-        `            { species: ${json(entry.species)}, floors: ${
-            entry.floors ? `[${entry.floors.join(', ')}]` : 'null'
-        } },`;
     return [
         '// GENERATED FILE — DO NOT EDIT BY HAND.',
         '// Canonical PMD origin/main commit: ' + commit,
@@ -276,34 +323,9 @@ function render(
         '',
         `export const ACQUISITION_CATALOG_VERSION = '${version}';`,
         '',
-        'function freeze<T>(value: T): T {',
-        "    if (value && typeof value === 'object') {",
-        '        for (const item of Object.values(value)) freeze(item);',
-        '        Object.freeze(value);',
-        '    }',
-        '    return value;',
-        '}',
+        ...FREEZE,
         '',
-        'export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({',
-        `    rareCoatChance: ${json(catalog.rareCoatChance)},`,
-        '    dungeons: {',
-        ...Object.entries(catalog.dungeons).flatMap(([id, dungeon]) => [
-            `        ${json(id)}: { floors: ${dungeon.floors}, pool: [`,
-            ...dungeon.pool.map(pool),
-            '        ] },',
-        ]),
-        '    },',
-        '    species: {',
-        ...Object.entries(catalog.species).map(
-            ([name, species]) =>
-                `        ${json(name)}: { dexNo: ${species.dexNo}, gender: ${
-                    typeof species.gender === 'string'
-                        ? json(species.gender)
-                        : `{ male: ${json(species.gender.male)} }`
-                } },`,
-        ),
-        '    },',
-        '});',
+        ...renderCatalogLiteral('ACQUISITION_CATALOG', catalog),
         '',
         '// Own keys only: an id such as `constructor` or `__proto__` is never a catalog entry.',
         'const own = (record: object, key: string): boolean =>',
@@ -331,8 +353,354 @@ function render(
     ].join('\n');
 }
 
+const VERSION_LINE = /^export const ACQUISITION_CATALOG_VERSION = '([a-f0-9]{64})';$/m;
+const COMMIT_LINE = /^\/\/ Canonical PMD origin\/main commit: ([a-f0-9]{40})$/m;
+
+function catalogVersionOf(text: string, what: string): string {
+    const version = VERSION_LINE.exec(text)?.[1];
+    if (!version) throw new Error(`${what} has no ACQUISITION_CATALOG_VERSION`);
+    return version;
+}
+
+/**
+ * The catalog a generated `acquisition-catalog.generated.ts` holds, read by
+ * evaluating it (it imports nothing), so the outgoing catalog is carried over
+ * exactly as it was written.
+ */
+export function readGeneratedCatalog(text: string): {
+    version: string;
+    commit: string | undefined;
+    catalog: Catalog;
+} {
+    const version = catalogVersionOf(text, 'The recorded acquisition catalog');
+    const result = ts.transpileModule(text, {
+        fileName: 'acquisition-catalog.generated.ts',
+        reportDiagnostics: true,
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    if (result.diagnostics?.some(d => d.category === ts.DiagnosticCategory.Error)) {
+        throw new Error('The recorded acquisition catalog is not valid TypeScript');
+    }
+    const exports: Record<string, unknown> = {};
+    runInNewContext(
+        result.outputText,
+        {
+            exports,
+            require: (specifier: string) => {
+                throw new Error(`The recorded acquisition catalog imports ${specifier}`);
+            },
+        },
+        { filename: 'acquisition-catalog.generated.ts', timeout: 5000 },
+    );
+    const catalog = exports.ACQUISITION_CATALOG as Partial<Catalog> | undefined;
+    if (
+        exports.ACQUISITION_CATALOG_VERSION !== version ||
+        !catalog ||
+        typeof catalog.rareCoatChance !== 'number' ||
+        !catalog.dungeons ||
+        typeof catalog.dungeons !== 'object' ||
+        !catalog.species ||
+        typeof catalog.species !== 'object'
+    ) {
+        throw new Error('The recorded acquisition catalog has no ACQUISITION_CATALOG');
+    }
+    // A plain, unfrozen copy in the evaluated key order (already sorted).
+    const plain = JSON.parse(JSON.stringify(catalog)) as Catalog;
+    return { version, commit: COMMIT_LINE.exec(text)?.[1], catalog: plain };
+}
+
+/** `acquisition-catalog-previous.generated.ts` for the catalog `recorded` holds. */
+export function renderPreviousCatalog(recorded: string): string {
+    const { version, commit, catalog } = readGeneratedCatalog(recorded);
+    return [
+        '// GENERATED FILE — DO NOT EDIT BY HAND.',
+        '// The acquisition catalog before the current one (owner 2026-12-20, #7062). api-time',
+        '// accepts it beside ACQUISITION_CATALOG, so a recruit seals in the gap after an api-time',
+        '// deploy moved the catalog and before the client caught up. generate:acquisition-catalog',
+        '// writes it from the outgoing acquisition-catalog.generated.ts when a write moves',
+        '// ACQUISITION_CATALOG_VERSION, and keeps it when the outgoing one was never deployed:',
+        '// it holds the version production runs. Nothing under the package root imports it:',
+        "// it is the package's ./acquisition-catalog-previous subpath, kept out of client bundles.",
+        `// Outgoing catalog read at PMD origin/main commit: ${commit ?? 'unrecorded'}`,
+        '',
+        "import type { AcquisitionCatalog } from './acquisition-catalog.generated';",
+        '',
+        `export const ACQUISITION_CATALOG_PREVIOUS_VERSION = '${version}';`,
+        '',
+        ...FREEZE,
+        '',
+        ...renderCatalogLiteral('ACQUISITION_CATALOG_PREVIOUS', catalog),
+        '',
+    ].join('\n');
+}
+
+export interface CatalogFiles {
+    /** `src/acquisition-catalog.generated.ts`. */
+    readonly current: string;
+    /** `src/acquisition-catalog-previous.generated.ts`. */
+    readonly previous: string;
+}
+
+/** The catalog version production runs, and where that came from (for the message). */
+export interface LiveVersion {
+    /** A full version, or (from `--live`) a prefix of at least 8 hex digits. */
+    readonly version: string;
+    readonly from: string;
+}
+
+/**
+ * Asked only when a write moves `ACQUISITION_CATALOG_VERSION`: the live
+ * version, or why none is known.
+ */
+export type LiveLookup = () => LiveVersion | { readonly missing: string };
+
+export interface WriteOptions {
+    readonly check: boolean;
+    /** With `check`: compare content alone. A write compares content alone whatever it says. */
+    readonly contentOnly: boolean;
+    /**
+     * Write even when only the provenance moved (`--provenance`): the header's
+     * commit and input hashes, and with them the version.
+     */
+    readonly provenance?: boolean;
+    readonly live?: LiveLookup;
+}
+
+const PREVIOUS_VERSION_LINE =
+    /^export const ACQUISITION_CATALOG_PREVIOUS_VERSION = '([a-f0-9]{64})';$/m;
+
+function previousVersionOf(text: string): string {
+    const version = PREVIOUS_VERSION_LINE.exec(text)?.[1];
+    if (!version)
+        throw new Error(
+            'The previous acquisition catalog has no ACQUISITION_CATALOG_PREVIOUS_VERSION',
+        );
+    return version;
+}
+
+const LIVE_PREFIX = /^[a-f0-9]{8,64}$/;
+const VERSION_PREFIX_SHOWN = 8;
+const short = (version: string): string => version.slice(0, VERSION_PREFIX_SHOWN);
+
+/** `live`'s version among the ones the files know, or an error saying why it is none of them. */
+function resolveLive(live: LiveVersion, known: readonly string[]): string {
+    if (!LIVE_PREFIX.test(live.version)) {
+        throw new Error(
+            `The live acquisition catalog version (${live.from}) is not 8 to 64 hex digits: ${live.version}`,
+        );
+    }
+    const matches = [...new Set(known)].filter(version => version.startsWith(live.version));
+    if (matches.length > 1) {
+        throw new Error(
+            `The live acquisition catalog version ${live.version} (${live.from}) is ambiguous: give more digits`,
+        );
+    }
+    return matches[0] ?? live.version;
+}
+
+/**
+ * Check or write a freshly generated catalog, keeping the previous file the
+ * catalog production runs (#7062 option A: api-time accepts the current and
+ * the previous version only, so the previous slot is what keeps live clients'
+ * wild recruits sealing across a deploy).
+ *
+ * - `--check` compares the current file alone, so the previous file never fails it.
+ * - A write happens only when the catalog's CONTENT moved (`sameCatalogContent`),
+ *   or with `provenance`. The version also hashes the raw text of every input
+ *   (a comment in `balance.config.ts` moves it), so a write on provenance alone
+ *   would move it for nothing (2026-12-20: ca9350f8 → 61c12f5e, same content).
+ * - A write that moves the version asks `live` for the version production
+ *   runs. The current file's: it rotates into the previous file. The previous
+ *   file's (the current one was never deployed): the previous file is kept and
+ *   the undeployed one dropped, so two moves between two deploys still leave
+ *   live clients accepted. The new one's: it rotates as usual. Any other, or
+ *   none known: nothing is written, and the error says how to supply it.
+ * - A missing previous file is seeded from the catalog on disk, so it always exists.
+ *
+ * Returns what it did, in a sentence; nothing for a check.
+ */
+export function writeAcquisitionCatalog(
+    output: string,
+    { check, contentOnly, provenance = false, live }: WriteOptions,
+    files: CatalogFiles = { current: OUTPUT, previous: PREVIOUS_OUTPUT },
+): string | undefined {
+    const recorded = readFileSync(files.current, 'utf8');
+    if (check) {
+        if (!generatedMatches(recorded, output, contentOnly))
+            throw new Error(
+                staleCatalogMessage('Acquisition catalog', 'generate:acquisition-catalog', output),
+            );
+        return undefined;
+    }
+    const current = catalogVersionOf(recorded, 'The recorded acquisition catalog');
+    const next = catalogVersionOf(output, 'The generated acquisition catalog');
+    const hasPrevious = existsSync(files.previous);
+    const sameContent = sameCatalogContent(recorded, output);
+    if (recorded === output || (sameContent && !provenance)) {
+        if (!hasPrevious) writeFileSync(files.previous, renderPreviousCatalog(recorded));
+        const seeded = hasPrevious
+            ? ''
+            : `; the missing previous file was seeded with ${short(current)}`;
+        return recorded === output
+            ? `Acquisition catalog unchanged (${short(current)})${seeded}.`
+            : `Acquisition catalog content unchanged: not rewritten, so ACQUISITION_CATALOG_VERSION stays ${short(
+                  current,
+              )} ` +
+                  `(only provenance moved; --provenance records it, and moves the version)${seeded}.`;
+    }
+    if (current === next) {
+        if (!hasPrevious) writeFileSync(files.previous, renderPreviousCatalog(recorded));
+        writeFileSync(files.current, output);
+        return `Acquisition catalog rewritten; ACQUISITION_CATALOG_VERSION stays ${short(
+            current,
+        )}.`;
+    }
+
+    const previous = hasPrevious
+        ? previousVersionOf(readFileSync(files.previous, 'utf8'))
+        : undefined;
+    const held = `the current file holds ${short(current)}, the previous file ${
+        previous ? short(previous) : 'nothing'
+    }`;
+    const found = live?.() ?? { missing: 'no lookup was given' };
+    if ('missing' in found) {
+        throw new Error(
+            `ACQUISITION_CATALOG_VERSION would move ${short(current)} → ${short(
+                next,
+            )}, and the version production runs is not known ` +
+                `(${found.missing}). Nothing was written: ${held}. Pass --live <version production runs>, ` +
+                'so the previous file keeps it (api-time accepts the current and the previous version only).',
+        );
+    }
+    const liveVersion = resolveLive(found, [current, next, ...(previous ? [previous] : [])]);
+    const what = `live ${short(liveVersion)}, from ${found.from}`;
+    if (liveVersion === current || liveVersion === next) {
+        writeFileSync(files.previous, renderPreviousCatalog(recorded));
+        writeFileSync(files.current, output);
+        return `Acquisition catalog moved ${short(current)} → ${short(
+            next,
+        )}; the previous file now holds ${short(current)} (${what}).`;
+    }
+    if (liveVersion === previous) {
+        writeFileSync(files.current, output);
+        return (
+            `Acquisition catalog moved ${short(current)} → ${short(next)}; NOT rotated: ${short(
+                current,
+            )} was never deployed, ` +
+            `so the previous file keeps ${short(previous)} (${what}) and ${short(
+                current,
+            )} is dropped.`
+        );
+    }
+    throw new Error(
+        `ACQUISITION_CATALOG_VERSION would move ${short(current)} → ${short(
+            next,
+        )}, but the live version ${short(liveVersion)} ` +
+            `(${found.from}) is in neither file: ${held}. Nothing was written: the previous file can only be written from ` +
+            'a catalog on disk. Check the live version, or regenerate from the deployed commit first.',
+    );
+}
+
+/** pmd-online's release tags, `YYYY.MM.DD+<singularity sha7>`: one per production build (scripts/pmd-release.mjs). */
+const RELEASE_TAGS = 'refs/tags/[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]+*';
+/** Where pmd-online pins this library. */
+const LIBRARY_PIN = 'libs/pmd-shared';
+const CATALOG_IN_LIBRARY = 'pmd-contracts/src/acquisition-catalog.generated.ts';
+
+/**
+ * The recorded deployed pin: the catalog version of pmd-online's newest
+ * release tag. Each production build of pmd-online tags the commit it builds
+ * (scripts/pmd-release.mjs, in build-sites.yml), and that commit pins this
+ * library at `libs/pmd-shared`; the catalog there is the one its clients
+ * send. Read offline, from the tags the `source` checkout holds and the pin's
+ * commit in `library` (this library's own repository). A tag cut for a build
+ * that never rolled out reads as live; `--live` overrides it.
+ */
+export function releasedCatalogVersion(
+    source: string,
+    library: string,
+    read: GitReader = readGit,
+): LiveVersion | { missing: string } {
+    let tag: string;
+    try {
+        tag = read(source, [
+            'for-each-ref',
+            '--sort=-creatordate',
+            '--count=1',
+            '--format=%(refname:short)',
+            RELEASE_TAGS,
+        ]);
+    } catch {
+        return { missing: 'the PMD checkout could not list its release tags' };
+    }
+    if (!tag)
+        return {
+            missing: 'the PMD checkout holds no release tag (YYYY.MM.DD+sha7); fetch its tags',
+        };
+    let pin: string;
+    try {
+        pin = read(source, ['rev-parse', '--verify', '--quiet', `${tag}^{commit}:${LIBRARY_PIN}`]);
+    } catch {
+        return { missing: `release tag ${tag} pins no ${LIBRARY_PIN}` };
+    }
+    try {
+        return {
+            version: catalogVersionOf(
+                read(library, ['show', `${pin}:${CATALOG_IN_LIBRARY}`]),
+                'The released acquisition catalog',
+            ),
+            from: `release tag ${tag}, ${LIBRARY_PIN} at ${pin.slice(0, 12)}`,
+        };
+    } catch {
+        return {
+            missing: `release tag ${tag} pins ${LIBRARY_PIN} at ${pin.slice(
+                0,
+                12,
+            )}, which this library's checkout cannot read`,
+        };
+    }
+}
+
+export interface AcquisitionArgs extends GeneratorArgs {
+    /** `--live <version>`: the version production runs, 8 to 64 hex digits. */
+    readonly live?: string;
+    /** `--provenance`: write when only the provenance moved. */
+    readonly provenance: boolean;
+}
+
+/** The shared generator arguments, plus `--live <version>` and `--provenance`. */
+export function parseAcquisitionArgs(args: readonly string[]): AcquisitionArgs {
+    const usage = new Error(
+        'Usage: --source <canonical-pmd-checkout> [--at <commit> | --candidate <commit>] ' +
+            '[--check [--content-only] | [--content-only | --provenance] [--live <version>]]',
+    );
+    const rest: string[] = [];
+    let live: string | undefined;
+    let provenance = false;
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (arg === '--live') {
+            const value = args[i + 1];
+            if (live !== undefined || !value || !LIVE_PREFIX.test(value)) throw usage;
+            live = value;
+            i++;
+        } else if (arg === '--provenance') {
+            if (provenance) throw usage;
+            provenance = true;
+        } else {
+            rest.push(arg);
+        }
+    }
+    const parsed = parseGeneratorArgs(rest);
+    // A check writes nothing, and --content-only already is the write's rule.
+    if ((parsed.check && (provenance || live !== undefined)) || (provenance && parsed.contentOnly))
+        throw usage;
+    return { ...parsed, live, provenance };
+}
+
 export function main(args: string[]): void {
-    const { source, at, candidate, check, contentOnly } = parseGeneratorArgs(args);
+    const { source, at, candidate, check, contentOnly, live, provenance } =
+        parseAcquisitionArgs(args);
     // The compiled script lives in .test-dist/scripts; output is always this root lib.
     if (readGit(ROOT, ['rev-parse', '--show-toplevel']) !== ROOT)
         throw new Error('Run from the root repository');
@@ -343,14 +711,16 @@ export function main(args: string[]): void {
         at,
         candidate,
     });
-    if (check) {
-        if (!generatedMatches(readFileSync(OUTPUT, 'utf8'), output, contentOnly))
-            throw new Error(
-                staleCatalogMessage('Acquisition catalog', 'generate:acquisition-catalog', output),
-            );
-    } else if (!contentOnly || !sameCatalogContent(readFileSync(OUTPUT, 'utf8'), output)) {
-        writeFileSync(OUTPUT, output);
-    }
+    const report = writeAcquisitionCatalog(output, {
+        check,
+        contentOnly,
+        provenance,
+        live: () =>
+            live !== undefined
+                ? { version: live, from: '--live' }
+                : releasedCatalogVersion(realpathSync(source), LIBRARY),
+    });
+    if (report) console.info(report);
 }
 
 if (require.main === module) main(process.argv.slice(2));

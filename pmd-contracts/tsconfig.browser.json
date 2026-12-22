@@ -3,7 +3,12 @@
     "compilerOptions": {
         "types": [],
         "lib": ["ES2020", "DOM", "DOM.Iterable"],
-        "noEmit": true
+        "noEmit": true,
+        // http-contract from source, as tsconfig.typecheck.json says why.
+        "paths": {
+            "zod": ["../../../node_modules/zod"],
+            "@singularity/http-contract": ["../../kit/http-contract/src/index.ts"]
+        }
     },
     "include": ["src/**/*.ts"]
 }

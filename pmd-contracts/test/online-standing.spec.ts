@@ -171,6 +171,18 @@ async function runTests(): Promise<void> {
             assert.equal(SaveResponseSchema.safeParse({ ...answer, adjusted: { clamps: [{ path: 'profile', before: {}, after: 0 }] } }).success, false);
         });
     });
+
+    await describe('the count of Pokémon registered to another account', async () => {
+        const answer = { savedAt: null, schemaVersion: null, blob: null };
+
+        await it('survives the parse, and is absent rather than 0 when nothing was dropped', () => {
+            assert.equal(SaveResponseSchema.parse({ ...answer, registeredToAnotherAccount: 2 }).registeredToAnotherAccount, 2);
+            assert.equal('registeredToAnotherAccount' in SaveResponseSchema.parse(answer), false);
+            for (const registeredToAnotherAccount of [0, -1, 1.5, '2', null]) {
+                assert.equal(SaveResponseSchema.safeParse({ ...answer, registeredToAnotherAccount }).success, false);
+            }
+        });
+    });
 }
 
 void runTests();
