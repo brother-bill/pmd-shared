@@ -362,11 +362,76 @@ void describe('scanSave', () => {
                 return { ...save, progress: { ...save.progress, highestUnlockedIndex: index } };
             };
             assert.deepEqual(scan(unlocked(1 + burst + perHour)).reasons, []);
-            only(scan(unlocked(1 + burst + perHour + 1)), 'unlock-gain');
+            assert.equal(only(scan(unlocked(1 + burst + perHour + 1)), 'unlock-gain').severity, 'info');
             // Twice the time, twice the hourly allowance.
             assert.deepEqual(scan(unlocked(1 + burst + perHour + 1, 120)).reasons, []);
             // Stamped no later than the base: the burst alone.
             only(scan(unlocked(1 + burst + 1, 0)), 'unlock-gain');
+        });
+
+        void it('a rank-up that opens whole regions in a minute is info, and the save stays clean', () => {
+            const save = progressed(1);
+            save.profile = { ...save.profile, rankPoints: 5000 };
+            save.progress = { ...save.progress, highestUnlockedIndex: 80 };
+            const result = scan(save);
+            const reason = only(result, 'unlock-gain');
+            assert.equal(reason.severity, 'info');
+            assert.equal(reason.evidence['file'], 80);
+            assert.equal(result.verdict, 'clean');
+        });
+
+        void it('one top-stake casino win is no reason, on top of a full board; a second is', () => {
+            // Blackjack at the 50,000 limit, split, both hands doubled and won: 200,000 in, 400,000 out.
+            const win = 200_000;
+            const fullBoard = SAVE_PLAUSIBILITY_RATES.money.burst - win;
+            assert.ok(fullBoard > 0);
+            const won = (gain: number) => {
+                const save = progressed(0);
+                return { ...save, profile: { ...save.profile, money: 300 + gain, bankMoney: 0 } };
+            };
+            assert.deepEqual(scan(won(win)).reasons, []);
+            assert.deepEqual(scan(won(win + fullBoard)).reasons, []);
+            assert.equal(only(scan(won(2 * win)), 'money-gain').severity, 'warn');
+        });
+
+        void describe('Poké the server knows it handed over', () => {
+            const GIFT = 1_000_000;
+            const holding = (money: number, bankMoney = 0) => {
+                const save = progressed(0);
+                return { ...save, profile: { ...save.profile, money, bankMoney } };
+            };
+            const moneyLimit = 300 + SAVE_PLAUSIBILITY_RATES.money.burst;
+            const bankLimit = SAVE_PLAUSIBILITY_RATES.bank.burst;
+
+            void it('a known gift is no gain; what grew beside it is still judged', () => {
+                only(scan(holding(300 + GIFT)), 'money-gain');
+                assert.deepEqual(scan(holding(300 + GIFT), { handedOverPoke: GIFT }).reasons, []);
+                assert.deepEqual(scan(holding(moneyLimit + GIFT), { handedOverPoke: GIFT }).reasons, []);
+                const over = only(scan(holding(moneyLimit + GIFT + 1), { handedOverPoke: GIFT }), 'money-gain');
+                assert.equal(over.evidence['limit'], moneyLimit + GIFT);
+                assert.equal(over.evidence['handedOverPoke'], GIFT);
+            });
+
+            void it('a gift put in the bank is no gain there either', () => {
+                only(scan(holding(300, GIFT)), 'bank-gain');
+                assert.deepEqual(scan(holding(300, bankLimit + GIFT), { handedOverPoke: GIFT }).reasons, []);
+                only(scan(holding(300, bankLimit + GIFT + 1), { handedOverPoke: GIFT }), 'bank-gain');
+            });
+
+            void it('one gift does not excuse two gains', () => {
+                const both = holding(moneyLimit + GIFT, bankLimit + GIFT);
+                assert.deepEqual(codes(scan(both, { handedOverPoke: GIFT })), ['bank-gain']);
+                const split = holding(moneyLimit + GIFT / 2, bankLimit + GIFT / 2);
+                assert.deepEqual(scan(split, { handedOverPoke: GIFT }).reasons, []);
+            });
+
+            void it('no amount, or one that is not a positive number, changes nothing', () => {
+                const rich = holding(300 + GIFT);
+                const plain = scan(rich);
+                for (const handedOverPoke of [undefined, 0, -GIFT, Number.NaN, Number.POSITIVE_INFINITY]) {
+                    assert.deepEqual(scan(rich, { handedOverPoke }), plain);
+                }
+            });
         });
 
         void it('the reader\'s previous figures are the base, over the save\'s stamp', () => {

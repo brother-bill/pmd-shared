@@ -137,6 +137,13 @@ export const UnlockRunRefSchema = z.object({
     dungeonId: z.string().max(64),
     floor: z.number().int().min(0).max(100_000),
     seed: z.string().max(64),
+    /**
+     * True when the run was played in a party. A guest follows the host into
+     * a dungeon their own save may not have opened yet, so a party clear
+     * needs no earlier unlock (`checkUnlockLedger`). Absent = not stated,
+     * which is read as solo: every client from before the flag.
+     */
+    party: z.boolean().optional(),
 });
 export type UnlockRunRef = z.infer<typeof UnlockRunRefSchema>;
 
@@ -268,7 +275,7 @@ export const UNLOCK_FLAG_REASONS = {
      * owner's example: a region gate opened with no recorded clears behind it.
      */
     snapshotUnsupported: 'snapshot-unsupported',
-    /** A dungeon cleared that the ledger never saw unlocked. */
+    /** A dungeon cleared solo that the ledger never saw unlocked (`UnlockRunRefSchema.party`). */
     clearWithoutUnlock: 'clear-without-unlock',
     /** A clear with no run behind it — no dungeon, no floor, no seed. */
     clearWithoutRun: 'clear-without-run',
@@ -471,10 +478,13 @@ function absorb(truth: GroundTruth, row: UnlockLedgerRow): void {
     switch (row.kind) {
         case 'dungeon-clear':
             truth.cleared.add(row.unlockId);
-            // A clear proves the door was open. Without this, a dungeon
+            // A solo clear proves the door was open. Without this, a dungeon
             // flagged `clear-without-unlock` once is flagged again on every
-            // revisit — `recordClear` audits repeat clears too.
-            truth.unlocked.add(row.unlockId);
+            // revisit — `recordClear` audits repeat clears too. A party
+            // clear proves only that the host's door was: the game opens
+            // nothing for the guest, so a later solo clear still needs its
+            // own unlock.
+            if (!row.snapshot.run?.party) truth.unlocked.add(row.unlockId);
             break;
         case 'dungeon-unlock':
             truth.unlocked.add(row.unlockId);
@@ -556,8 +566,9 @@ function kindReason(
             }
             // Before the baseline the ledger knows nothing, so it cannot say
             // a door was shut. After it, a clear in a dungeon with no recorded
-            // unlock is the shape the owner asked about.
-            if (truth.seeded && !truth.unlocked.has(row.unlockId)) {
+            // unlock is the shape the owner asked about, unless a party took
+            // the player there: only the host's own door has to be open.
+            if (truth.seeded && !run.party && !truth.unlocked.has(row.unlockId)) {
                 return UNLOCK_FLAG_REASONS.clearWithoutUnlock;
             }
             return null;
