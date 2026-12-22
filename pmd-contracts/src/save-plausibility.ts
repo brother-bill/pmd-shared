@@ -147,6 +147,14 @@ export interface SavePlausibilityBase {
 export interface SavePlausibilityInput {
     readonly file: PmdSaveBlob;
     readonly base: SavePlausibilityBase | null;
+    /**
+     * Poké the server knows it handed this save since the base (a money
+     * gift, a vault withdrawal). It is not play's income, so the money and
+     * bank gains are judged without it. Each Poké counts once: the wallet
+     * uses what it needs, and the bank gets the rest. Absent, or not a
+     * positive number, is none.
+     */
+    readonly handedOverPoke?: number;
     /** The reader's clock (the server's); the file's own stamps are not trusted for it. */
     readonly now: Date;
 }
@@ -201,6 +209,12 @@ const GAME_COPY = {
     floorsPerRun: 8,
     /** `BOARD.maxAcceptedMissions` (balance.config.ts): notices a team carries at once. */
     maxAcceptedMissions: 8,
+    /**
+     * `BALANCE.casino` (read 2026-12-22 at pmd-online `1fb500b78`): the
+     * highest stake, the hands one split makes, what doubling down multiplies
+     * a hand's stake by, and what a won hand returns, its stake included.
+     */
+    casino: { maxBet: 50_000, maxHands: 2, doubleMultiplier: 2, winReturn: 2 },
     /** `BALANCE.goldenSeedLevels`: levels a Golden Seed gives at once. */
     goldenSeedLevels: 5,
     /**
@@ -263,6 +277,16 @@ function maxNoticeMoney(): number {
     const depth = 1 + (5 - 1) * tuning.floorDepthBonus;
     const raw = tuning.base[5].money * depth * (1 + topJitter);
     return Math.ceil(raw / tuning.moneyRoundTo) * tuning.moneyRoundTo;
+}
+
+/**
+ * The most one casino round can add to the wallet: blackjack at the highest
+ * stake, split, both hands doubled and both won. More than a natural's 2.5×
+ * or a coin toss at the same stake.
+ */
+function maxCasinoWin(): number {
+    const { maxBet, maxHands, doubleMultiplier, winReturn } = GAME_COPY.casino;
+    return maxBet * maxHands * doubleMultiplier * (winReturn - 1);
 }
 
 /** pmd-online's `bossStoryRewardMoney` at the deepest dungeon level. */
@@ -352,16 +376,18 @@ function topOfCurveXp(levels: number): number {
  *
  * - **Money** (`profile.money`). `perHour`: `dungeonMoneyPerHour`. `burst`:
  *   a full board turned in at once, `maxAcceptedMissions` of the best notice
- *   (`BOARD_REWARD_TUNING`, board-rewards.ts). What the bank lost in the
- *   meantime is added to the allowance (a withdrawal is a move, not income).
+ *   (`BOARD_REWARD_TUNING`, board-rewards.ts), and one top-stake casino win
+ *   (`maxCasinoWin`; a longer streak is still flagged). What the bank lost
+ *   in the meantime is added to the allowance (a withdrawal is a move, not
+ *   income).
  *   Loot sold to the counters is income no game number bounds, and the
  *   honest explanation of a `money-rate` flag the flag's note names.
  * - **Bank** (`profile.bankMoney`). The bank pays no interest (pmd-online's
  *   Persian Bank dialog: "no interest"); it grows by a deposit of earned Poké
  *   or by a withdrawal from the Post's vault, which lands there. So
- *   `perHour` is money's, and `burst` is money's plus the vault's post credits
- *   a sitting can collect (`MARKET_CONFIG`: the raid claim, a rescue and the
- *   coin flip). What the wallet lost is added to the allowance (a deposit).
+ *   `perHour` is money's, and `burst` is a full board plus the vault's post
+ *   credits a sitting can collect (`MARKET_CONFIG`: the raid claim, a rescue
+ *   and the coin flip). A casino win pays the wallet, so it is not in it. What the wallet lost is added to the allowance (a deposit).
  *   A market sale withdrawn from the vault is not bounded by anything here,
  *   and is the honest explanation of a large `bank-rate` flag.
  * - **Total EXP** (every roster entry's `xp`). `perHour`: every team member
@@ -373,7 +399,7 @@ function topOfCurveXp(levels: number): number {
 export const SAVE_PLAUSIBILITY_RATES = {
     money: {
         perHour: dungeonMoneyPerHour(),
-        burst: GAME_COPY.maxAcceptedMissions * maxNoticeMoney(),
+        burst: GAME_COPY.maxAcceptedMissions * maxNoticeMoney() + maxCasinoWin(),
     },
     bank: {
         perHour: dungeonMoneyPerHour(),
@@ -441,11 +467,11 @@ const MS_PER_HOUR = 3_600_000;
  * base run.
  */
 export function checkSavePlausibility(input: SavePlausibilityInput): SavePlausibilityFlag[] {
-    const { file, base, now } = input;
+    const { file, base, now, handedOverPoke } = input;
     const flags: SavePlausibilityFlag[] = [];
     if (base) {
         flags.push(...progressFlags(file, base));
-        flags.push(...rateFlags(file, base));
+        flags.push(...rateFlags(file, base, wholeOf(handedOverPoke)));
     }
     flags.push(...rosterFlags(file));
     flags.push(...itemFlags(file));
@@ -554,7 +580,7 @@ function lineOf(species: string): Set<string> {
 
 // ── rates ───────────────────────────────────────────────────────────────────
 
-function rateFlags(file: PmdSaveBlob, base: SavePlausibilityBase): SavePlausibilityFlag[] {
+function rateFlags(file: PmdSaveBlob, base: SavePlausibilityBase, handedOver: number): SavePlausibilityFlag[] {
     const flags: SavePlausibilityFlag[] = [];
     const hours = hoursBetween(base.savedAt, file.savedAt);
     const was = base.figures;
@@ -562,14 +588,17 @@ function rateFlags(file: PmdSaveBlob, base: SavePlausibilityBase): SavePlausibil
     const bank = wholeOf(file.profile.bankMoney);
     const rates = SAVE_PLAUSIBILITY_RATES;
 
-    const moneyLimit = was.money + rates.money.burst + rates.money.perHour * hours + Math.max(0, was.bankMoney - bank);
+    const moneyEarned = was.money + rates.money.burst + rates.money.perHour * hours + Math.max(0, was.bankMoney - bank);
+    const moneyLimit = moneyEarned + handedOver;
     if (money > moneyLimit) {
         flags.push({
             code: 'money-rate', field: 'profile.money', base: was.money, file: money, limit: Math.floor(moneyLimit),
             note: `Poké on hand grew faster than play could earn in ${describeHours(hours)}; loot sold to the counters explains it honestly.`,
         });
     }
-    const bankLimit = was.bankMoney + rates.bank.burst + rates.bank.perHour * hours + Math.max(0, was.money - money);
+    // The bank gets only what the wallet's growth did not use up, so no handed-over Poké excuses two gains.
+    const handedToBank = Math.max(0, handedOver - Math.max(0, money - moneyEarned));
+    const bankLimit = was.bankMoney + rates.bank.burst + rates.bank.perHour * hours + Math.max(0, was.money - money) + handedToBank;
     if (bank > bankLimit) {
         flags.push({
             code: 'bank-rate', field: 'profile.bankMoney', base: was.bankMoney, file: bank, limit: Math.floor(bankLimit),
