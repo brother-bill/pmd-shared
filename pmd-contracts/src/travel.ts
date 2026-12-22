@@ -21,6 +21,7 @@ import {
     type BrobotPokemon,
     type BrobotReturnRequest,
 } from './transfer';
+import { brobotTravelLevel, minecraftTravelLevel, travelMoves, type BrobotStay } from './travel-rules';
 import {
     EvSpreadSchema,
     IvSpreadSchema,
@@ -61,7 +62,8 @@ import {
  * |-------------------|-------------------------------------------------------------|
  * | level             | Core: the highest ever seen, uncapped; never regresses.     |
  * |                   | Each game gets `min(core, cap)`: PMD 100                    |
- * |                   | (`TRANSFER_CONFIG`), Minecraft the server's configured max, |
+ * |                   | (`TRANSFER_CONFIG`), Minecraft `minecraftLevelCap`, though  |
+ * |                   | never lower than the level it last left Minecraft at,       |
  * |                   | brobot uncapped (its return wire still caps at 100 until    |
  * |                   | brobot lifts it; brobot keeps the higher of its own).       |
  * | species/evolution | Changes only by a forward evolution or a forme change       |
@@ -93,6 +95,10 @@ import {
  * | IVs, EVs,         | nature and ability; Minecraft: all). Null in the core until |
  * | friendship        | a game knows them; brobot's return wire does not carry them |
  * |                   | yet, so its row keeps its own.                              |
+ *
+ * What PMD may hand to the other games is narrower (`travel-rules.ts`): the
+ * moves are `departFromPmd`'s to hold back, and the levels `arrive`'s, given
+ * `minecraftLevelCap` and `brobotStay`.
  *
  * First visit to Minecraft (no leg): IVs seeded from the register id so a
  * re-send builds the same ones, EVs zero, a Poké Ball, nature and ability
@@ -427,7 +433,8 @@ function set<F extends CarriedField>(core: TravelCore, field: F, value: TravelCo
 /**
  * The carried fields `game` was handed on its last arrival, in the core's
  * vocabulary: its leg's value where the core has not changed since it left,
- * the core's otherwise. Recomputed from the record, which only a departure
+ * the core's otherwise. A core with no moves hands brobot and Minecraft none,
+ * and each keeps its own. Recomputed from the record, which only a departure
  * changes, so this is what it was really given.
  */
 function handed(game: TravelGame, record: TravelRecord): Carried {
@@ -437,7 +444,9 @@ function handed(game: TravelGame, record: TravelRecord): Carried {
     const legView = leg ? viewOf(game, leg.native) : undefined;
     const out: Carried = {};
     for (const field of MODELLED[game]) {
-        const kept = leg && legView?.ok && same(record.core[field], leg.coreAtDeparture[field]);
+        const none = field === 'moves' && game !== 'pmd' && record.core.moves.length === 0;
+        const kept =
+            leg && legView?.ok && (none || same(record.core[field], leg.coreAtDeparture[field]));
         out[field] = (kept ? legView.value.carried[field] : record.core[field]) as never;
     }
     return out;
@@ -567,11 +576,43 @@ export function depart<G extends TravelGame>(
     });
 }
 
+/**
+ * The Pokémon leaves PMD for another game: `depart('pmd', …)`, or a new
+ * record when it has none yet, with the core keeping only the moves that
+ * travel (`travelMoves`; a move another game's leg holds came from there, so
+ * it does). PMD's leg keeps `current` whole: a move held back is still there
+ * when the Pokémon comes home, unless it was given other moves while away.
+ */
+export function departFromPmd(
+    record: TravelRecord | null,
+    registerId: string,
+    current: PmdTravelState,
+): TravelResult<TravelRecord> {
+    const left = record ? depart('pmd', record, current) : newTravelRecord('pmd', registerId, current);
+    if (!left.ok) return left;
+    const { legs } = left.value;
+    const brought = [
+        ...(legs.brobot?.native.moves ?? []),
+        ...(legs.minecraft?.native.pokemon.moves ?? []),
+    ];
+    const core: TravelCore = {
+        ...left.value.core,
+        moves: travelMoves(left.value.core.species, left.value.core.moves, brought),
+    };
+    return ok({ ...left.value, core, legs: { ...legs, pmd: { native: current, coreAtDeparture: core } } });
+}
+
 export interface ArriveOptions {
     /** The register row it travels as: seeds a first visit's Minecraft IVs. */
     registerId: string;
-    /** The Minecraft server's configured `maxPokemonLevel`. */
+    /**
+     * The highest level PMD sends it to Minecraft at
+     * (`TRAVEL_RULES.minecraftLevelMax`). One that has been there
+     * before is never sent lower than it left (`minecraftTravelLevel`).
+     */
     minecraftLevelCap?: number;
+    /** Its stay in PMD, which bounds the level it takes to brobot (`brobotTravelLevel`). */
+    brobotStay?: BrobotStay;
 }
 
 /** Whether `field` changed in the core since `leg` left (always, with no leg). */
@@ -611,11 +652,14 @@ function arrivePmd(record: TravelRecord): PmdTravelState {
     };
 }
 
-function arriveBrobot(record: TravelRecord): TravelResult<BrobotArrival> {
+function arriveBrobot(record: TravelRecord, options: ArriveOptions): TravelResult<BrobotArrival> {
     const { core } = record;
     const leg = record.legs.brobot;
     if (!leg) return refuse('no-brobot-row', 'brobot', record.origin.key);
-    const arrival: BrobotArrival = { level: core.level };
+    const stay = options.brobotStay;
+    const arrival: BrobotArrival = {
+        level: stay ? Math.max(leg.native.level, brobotTravelLevel(core.level, stay)) : core.level,
+    };
     if (!sameSpecies(core.species, leg.coreAtDeparture.species)) {
         const entry = findSpecies(core.species);
         if (!entry) return refuse('unknown-species', 'brobot', core.species);
@@ -642,7 +686,7 @@ function arriveMinecraft(
     const { core } = record;
     const leg = record.legs.minecraft;
     const cap = options.minecraftLevelCap ?? TRAVEL_CONFIG.minecraftDefaultLevelCap;
-    const level = Math.min(core.level, cap);
+    const level = minecraftTravelLevel(core.level, leg?.native.pokemon.level ?? null, cap);
     // An unchanged species sends no showdownId: `base` restores the exact form.
     const changed = !leg || !sameSpecies(core.species, leg.coreAtDeparture.species);
     const target = changed ? minecraftTarget(core.species) : undefined;
@@ -671,6 +715,8 @@ function arriveMinecraft(
     for (const field of MODELLED.minecraft) {
         const value = core[field];
         if (unknown(field, value) || !changedSince(record, leg, field)) continue;
+        // No move of PMD's travels: it keeps its own, as `arriveBrobot` leaves it.
+        if (field === 'moves' && core.moves.length === 0) continue;
         (apply as Record<CarriedField, unknown>)[field] =
             value !== null && typeof value === 'object' && !Array.isArray(value)
                 ? { ...value }
@@ -704,7 +750,8 @@ export function minecraftDisplayedAs(pokemon: MinecraftPokemonSummary): string |
 /**
  * What `game` gets when the Pokémon arrives there: its leg restored, then
  * every core field that changed since that leg's `coreAtDeparture` applied.
- * Level is `min(core.level, cap)`. Does not change the record: the core moves
+ * Level is `min(core.level, cap)`, and never lower than Minecraft's leg left
+ * at when it goes back there. Does not change the record: the core moves
  * only at a departure.
  */
 export function arrive<G extends TravelGame>(
@@ -716,7 +763,7 @@ export function arrive<G extends TravelGame>(
         case 'pmd':
             return ok(arrivePmd(record)) as TravelResult<TravelArrivals[G]>;
         case 'brobot':
-            return arriveBrobot(record) as TravelResult<TravelArrivals[G]>;
+            return arriveBrobot(record, options) as TravelResult<TravelArrivals[G]>;
         default:
             return arriveMinecraft(record, options) as TravelResult<TravelArrivals[G]>;
     }
