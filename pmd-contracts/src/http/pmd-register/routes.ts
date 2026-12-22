@@ -181,13 +181,20 @@ export const pmdClaimRaid = defineRoute({
         the rotation. One claim per week: a replay answers with the same row
         and \`alreadyMinted: true\`. The claim is recorded apart from the
         Pokémon, so releasing the legendary does not hand the week back. A
-        first claim also credits the week's raid share of vault Poké.
+        first claim also credits the week's raid share of vault Poké, and
+        \`postCredit\` says how much (absent from an older server).
+
+        Refused 409 \`raid.no-run\` (\`RAID_ERRORS\`, as the \`message\`)
+        when the server has no run on record that fits this week's raid.
+        Nothing is claimed and the week stays open, so the raid can be run
+        again online.
     `,
     body: ClaimRaidRequestSchema,
     responses: {
         201: { description: 'The register row; `alreadyMinted` tells a replay from the first claim', body: MintResponseSchema },
         400: { description: 'Not a valid body, or `weekKey` is not the live raid week', body: PmdErrorResponse },
         ...signedIn,
+        409: { description: '`raid.no-run`: no run on record fits this week\'s raid; nothing claimed, and the week stays open', body: PmdErrorResponse },
         ...throttled('registry-write'),
     },
 });

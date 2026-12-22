@@ -33,11 +33,12 @@ export const pmdListOpenRescues = defineRoute({
     summary: 'Open rescue jobs posted by other players',
     description: doc`
         The SOS board: the SOSes the caller can claim, at most 50. Those
-        whose reward is still available come first, then those a first
-        rescue has already taken it from (\`rewardClaimed\`), each newest
-        first. Claims are per rescuer and several rescuers can hold one SOS
-        at once, so an SOS others have claimed is still listed, and \`status\`
-        is \`open\` on every row: an SOS stays on the board while it can be
+        nobody has rescued yet come first, then rescued ones whose reward is
+        still on offer (no completion has been paid it), then those a paid
+        completion has taken it from (\`rewardClaimed\`), each newest first.
+        Claims are per rescuer and several rescuers can hold one SOS at once,
+        so an SOS others have claimed is still listed, and \`status\` is
+        \`open\` on every row: an SOS stays on the board while it can be
         claimed, including after its first rescue, until \`closesAt\`.
 
         The caller's own SOS never appears on it (someone else has to do the
@@ -86,16 +87,20 @@ export const pmdListMyRescues = defineRoute({
         Claims are per rescuer, so \`startedAt\` and \`claimExpiresAt\` are
         the caller's own: when they set out (null until then), and their
         claim's current deadline (the start-by time before set-out, the
-        6-hour cap after). Once completed, \`rewardWon\` says whether their
-        completion won the reward (absent from an older server, meaning won).
+        6-hour cap after). \`rewardClaimed\` is false while they are on
+        their way if they set out before the first rescue landed, even once
+        another rescuer has been paid: their own completion can still win the
+        reward. Once completed, \`rewardWon\` says whether it did (absent from
+        an older server, meaning won).
 
         On the caller's own SOS, \`status\` stays \`open\` until the first
         rescue, then \`rescued\`; later completions never change it.
         \`rescuersOnTheWay\` counts the live claims on it, and
         \`claimedByName\` is the pseudonym (never an account name) of the
-        rescuer who won the reward, the one a thank-you goes to, null until
-        the first rescue. \`releasableAt\` is null: no single
-        claimer holds a shared SOS (see \`POST /pmd/rescues/{id}/release\`).
+        first rescuer, the one a thank-you goes to, whether or not they were
+        paid the reward; null until the first rescue. \`releasableAt\` is
+        null: no single claimer holds a shared SOS (see
+        \`POST /pmd/rescues/{id}/release\`).
 
         Every row carries \`rewardClaimed\`, \`rescuedAt\` and
         \`closesAt\`.
@@ -153,10 +158,11 @@ export const pmdClaimRescue = defineRoute({
         Takes the caller's own claim on an open SOS. Claims are per rescuer:
         several rescuers can hold one SOS at once, a claim keeps no one else
         off it, and an SOS stays claimable after its first rescue until
-        \`closesAt\` (\`rewardClaimed\` says the reward is gone). The
-        rescuer must set out (\`POST /pmd/rescues/{id}/start\`) within 20
-        minutes or their claim lapses; once started it lasts until the
-        6-hour cap. \`claimExpiresAt\` is the caller's current deadline.
+        \`closesAt\` (\`rewardClaimed\` says a paid completion has taken the
+        reward). The rescuer must set out
+        (\`POST /pmd/rescues/{id}/start\`) within 20 minutes or their claim
+        lapses; once started it lasts until the 6-hour cap.
+        \`claimExpiresAt\` is the caller's current deadline.
         Settled under the job's row lock. A lapsed job or claim is settled
         first, and that is kept even when the claim is refused.
 
@@ -189,19 +195,29 @@ export const pmdCompleteRescue = defineRoute({
     summary: 'Complete a rescue you claimed',
     description: doc`
         Completes the caller's own live claim: their view of the job becomes
-        \`rescued\`. Several rescuers can complete one SOS, and one
-        transaction, under the job's row lock, decides the single reward
-        winner: the first completion wins the reward (\`rewardWon: true\`,
-        with the posting-time \`rewardItemId\` if there is one), stamps
-        \`rescuedAt\`, sets \`rewardClaimed\` and moves the poster's view to
-        \`rescued\`. A later completion still succeeds, with
-        \`rewardWon: false\` and \`rewardItemId\` null, and changes nothing
-        the poster sees. The post credit is the winner's alone: the winning
-        completion, and never a replay, credits the rescuer's vault (at most
-        5 rescue credits a day; past that the rescue still completes and
-        mints nothing), and so does the thank-you. Idempotent per rescuer: a
-        replay on a job they already rescued answers it, with the same
-        \`rewardWon\`.
+        \`rescued\`. Several rescuers can complete one SOS. The first
+        completion, paid or not, stamps \`rescuedAt\` and moves the poster's
+        view to \`rescued\`, and the thank-you is that rescuer's alone.
+
+        Several completions of one SOS can win the reward
+        (\`rewardWon: true\`, with the posting-time \`rewardItemId\` if there
+        is one): the first rescue, and that of everyone who had set out
+        (\`startedAt\`) before it landed, each within their own caps. The
+        caps are the pair's (\`rpWon\`: how often this poster and rescuer
+        have completed each other's SOSes in the last day and week) and 5
+        rescue credits a day for the rescuer. A completion that wins credits
+        the rescuer's vault, once: a replay never does. \`postCredit\` says
+        how much, or why none (absent from an older server).
+
+        A completion past a cap still succeeds, with \`rewardWon: false\` and
+        \`rewardItemId\` null, and leaves the reward on offer: the next
+        completion within its caps wins it, whenever its rescuer set out. The
+        first completion paid sets \`rewardClaimed\`, and from then on a
+        rescuer who set out after the first rescue completes with
+        \`rewardWon: false\` and \`rewardItemId\` null too.
+
+        Idempotent per rescuer: a replay on a job they already rescued
+        answers it, with the same \`rewardWon\`.
 
         Refused with 400, keyed: \`rescue-withdrawn\` when the poster
         cancelled the job; \`claim-expired\` when the caller holds no live
@@ -341,13 +357,14 @@ export const pmdListPendingRescueThanks = defineRoute({
     path: '/pmd/rescues/thanks/pending',
     tags: ['PmdRescue'],
     security: session,
-    summary: 'Uncollected thank-yous for rescues I won, oldest first',
+    summary: 'Uncollected thank-yous for SOSes I was first to rescue, oldest first',
     description: doc`
-        The thank-yous sent for rescues the caller won (the completion that
-        won the reward: a thank-you goes to the winner only, never to a
-        later rescuer) and has not collected yet, oldest first, at most 100. The sender appears only
-        as a pseudonym (\`fromName\`). A row the server cannot read is left
-        out rather than hiding the rest of the queue. Collect each with
+        The thank-yous sent for SOSes the caller was first to rescue and has
+        not collected yet, oldest first, at most 100. A thank-you goes to the
+        first rescuer only, whether or not they were paid the reward, never
+        to a later one. The sender appears only as a pseudonym
+        (\`fromName\`). A row the server cannot read is left out rather than
+        hiding the rest of the queue. Collect each with
         \`POST /pmd/rescues/thanks/{id}/collect\`.
     `,
     responses: {
@@ -362,14 +379,14 @@ export const pmdCollectRescueThanks = defineRoute({
     path: '/pmd/rescues/thanks/{id}/collect',
     tags: ['PmdRescue'],
     security: session,
-    summary: 'Collect a thank-you sent for a rescue I won (idempotent)',
+    summary: 'Collect a thank-you sent for an SOS I was first to rescue (idempotent)',
     description: doc`
         Marks a thank-you collected and answers it. The server keeps the
         ledger only: the gift is the client's to deliver, and nothing is
         written to a vault or wallet. Anyone but the rescuer it was sent to
-        (the one whose completion won the reward) gets 404, whether or not
-        the thank-you exists, so a stranger learns neither the
-        gift nor whether it exists. A replay returns the same thank-you
+        (the SOS's first rescuer, paid the reward or not) gets 404, whether
+        or not the thank-you exists, so a stranger learns neither the gift
+        nor whether it exists. A replay returns the same thank-you
         without collecting it twice.
     `,
     params: z.object({
@@ -379,7 +396,7 @@ export const pmdCollectRescueThanks = defineRoute({
         201: { description: 'The thank-you, collected', body: RescueThanksSchema },
         400: badId,
         ...signedIn,
-        404: { description: 'No such thank-you for a rescue the caller won', body: PmdErrorResponse },
+        404: { description: 'No such thank-you for an SOS the caller was first to rescue', body: PmdErrorResponse },
     },
 });
 
@@ -416,13 +433,13 @@ export const pmdSendRescueThanks = defineRoute({
     security: session,
     summary: 'Thank the player who rescued my team with one item or Poké gift',
     description: doc`
-        Sends the one thank-you a rescued job may carry, to the rescuer whose
-        completion won the reward (never anyone the request names, and never
-        a later rescuer: several may complete a shared SOS, but the
-        thank-you, like the post credit, is the winner's alone). The server keeps the
-        ledger only: it cannot verify the sender owned the gift, writes
-        nothing to a vault or wallet, and leaves the debit to the client.
-        The rescuer sees the sender only as a pseudonym.
+        Sends the one thank-you a rescued job may carry, to its first
+        rescuer, whether or not they were paid the reward (never anyone the
+        request names, and never a later rescuer: several may complete a
+        shared SOS and be paid for it, but the thank-you is the first
+        rescuer's alone). The server keeps the ledger only: it cannot verify
+        the sender owned the gift, writes nothing to a vault or wallet, and
+        leaves the debit to the client. The rescuer sees the sender only as a pseudonym.
 
         Checked under the job's row lock, in this order: only the poster may
         send (403 \`not-your-job\`); the job must have been rescued at least

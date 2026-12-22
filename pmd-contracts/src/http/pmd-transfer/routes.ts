@@ -9,7 +9,9 @@ import { defineRoute, doc } from '@singularity/http-contract';
 import {
     MinecraftTravelListResponseSchema,
     MinecraftTravelResponseSchema,
+    REGISTER_CONFIG,
     TRANSFER_CONFIG,
+    TRAVEL_RULES,
     TransferResponseSchema,
     TravellingListResponseSchema,
 } from '../../core';
@@ -89,7 +91,9 @@ export const pmdBringFromBrobot = defineRoute({
         does not own it; 409 \`transfer_blocked\` with \`reason\`
         (\`register-closed\`, \`away-elsewhere\`: brobot holds it in PMD
         under another account's register row, \`in-minecraft\`,
-        \`held-by-market\`), or with \`refusal\` when the travel model
+        \`held-by-market\`, or \`daily-limit\`: a first bring past the
+        ${REGISTER_CONFIG.sealedArrivalsPerDay} Pokémon an account may register in a game day from every
+        source together, which a later day may bring), or with \`refusal\` when the travel model
         refuses the move (brobot's species is not a forward evolution of
         the one on record, or is one the catalogue lacks); 409
         \`brobot_refused\` when brobot's own exclusivity rules refuse it;
@@ -129,6 +133,12 @@ export const pmdSendBackToBrobot = defineRoute({
         as 100 returns as 150. The client removes the roster entry with
         \`pokemon.id\`.
 
+        A visit raises that level by at most ${TRAVEL_RULES.brobotLevelsPerDay} for each day it
+        lasted, and only moves the species, or one it evolved from, can
+        learn are sent. An account may send ${TRAVEL_RULES.sendsPerDay} Pokémon back in a game
+        day; past that it is a 409 \`transfer_daily_send_limit\` with
+        nothing moved.
+
         One transaction, as a bring: a brobot failure is 502
         \`brobot_unavailable\` with nothing changed here either.
 
@@ -157,7 +167,9 @@ export const pmdSendBackToBrobot = defineRoute({
         409: { description: doc`
             Nothing moved: \`twitch_not_linked\`, \`transfer_blocked\`
             (\`reason\` a \`TransferBlockedReason\`, or \`refusal\` a travel
-            refusal code), \`brobot_refused\` or \`transfer_in_progress\`
+            refusal code), \`brobot_refused\` or \`transfer_in_progress\`;
+            or \`transfer_daily_send_limit\`, the game day's sends to
+            brobot are made
         `, body: PmdErrorResponse },
         ...throttled('transfer-write'),
         ...brobotFailures,
@@ -258,6 +270,13 @@ export const pmdSendToMinecraft = defineRoute({
         and the traveller is \`on-the-way\` until a Minecraft server claims
         it for the player while they are online; drop the roster entry.
 
+        It arrives at level ${TRAVEL_RULES.minecraftLevelMax} at most, or at the level it last left
+        Minecraft at when that is higher. Only moves the species, or one
+        it evolved from, can learn are sent. Its PMD
+        level and moves are untouched. An account may send ${TRAVEL_RULES.sendsPerDay} Pokémon
+        in a game day; past that it is a 409
+        \`minecraft_travel_daily_send_limit\` with nothing moved.
+
         Idempotent on \`Idempotency-Key\`: a key that already sent this row
         replays as the row now stands (\`replayed: true\`); one used on any
         other move is a 409 \`minecraft_travel_in_progress\`.
@@ -288,7 +307,9 @@ export const pmdSendToMinecraft = defineRoute({
             \`minecraft_travel_blocked\` (\`reason\`),
             \`minecraft_travel_refused\` (\`refusal\`), or
             \`minecraft_travel_in_progress\` (never synced, another move in
-            flight, or the key was used on another move)
+            flight, or the key was used on another move); or
+            \`minecraft_travel_daily_send_limit\`, the game day's sends to
+            Minecraft are made
         `, body: PmdErrorResponse },
         ...throttled('transfer-write'),
         503: { description: '`minecraft_travel_not_configured`: Minecraft travel is not configured', body: PmdErrorResponse },

@@ -130,6 +130,30 @@ export const MissionTypeSchema = z.enum([
 export type MissionType = z.infer<typeof MissionTypeSchema>;
 
 /**
+ * The special jobs a mission can be on top of its `type`. They are a field of
+ * their own, never more `MissionTypeSchema` values: pmd-online switches
+ * exhaustively over the type, and an older peer refuses a whole mission list
+ * holding a type it does not know, while it plays a variant it has never
+ * heard of as the plain base job. `generateDailyBoard` posts them from
+ * `BOARD_VARIANTS_FROM_DAY` on.
+ */
+export const MissionVariantSchema = z.enum([
+    'bodyguard',
+    'treasure-hunt',
+    'thief',
+    'monster-house',
+    'impostor',
+]);
+export type MissionVariant = z.infer<typeof MissionVariantSchema>;
+
+/**
+ * The box a treasure hunt asks for, as its `target`. This deposit box never
+ * lies on an ordinary floor (`onFloors: false` in pmd-online), so the one the
+ * job places is the only one a player can find on the way.
+ */
+export const TREASURE_HUNT_BOX_ID = 'box_deluxe';
+
+/**
  * The deepest floor a mission may point at: as deep as a dungeon goes, so a
  * player rescue posted from a deep floor keeps its floor (player report
  * 2026-12-15, "even if someone faints on the 23rd floor, the rescue will be
@@ -146,6 +170,12 @@ export const MissionSchema = z.object({
     id: z.string(),
     kind: z.enum(['daily', 'story', 'player-rescue']),
     type: MissionTypeSchema,
+    /**
+     * The special job this is, if any; read it through `missionVariantOf`.
+     * One this build does not know (a newer peer's or server's) parses as
+     * undefined, so the mission plays as its base job rather than failing.
+     */
+    variant: MissionVariantSchema.optional().catch(undefined),
     dungeonId: z.string(),
     targetFloor: z.number().int().min(1).max(MISSION_MAX_TARGET_FLOOR),
     client: z.string(),
@@ -165,6 +195,34 @@ export const MissionSchema = z.object({
     expiresAt: z.string().optional(),
 });
 export type Mission = z.infer<typeof MissionSchema>;
+
+/** The base type each variant is played on, and whether it needs a `target`. */
+const MISSION_VARIANT_BASE: Readonly<Record<MissionVariant, { type: MissionType; needsTarget: boolean }>> = {
+    // The target is the attacker's species.
+    'bodyguard': { type: 'escort', needsTarget: true },
+    // The target is the box (`TREASURE_HUNT_BOX_ID`).
+    'treasure-hunt': { type: 'find-item', needsTarget: true },
+    'thief': { type: 'defeat-outlaw', needsTarget: false },
+    'monster-house': { type: 'defeat-outlaw', needsTarget: false },
+    'impostor': { type: 'defeat-outlaw', needsTarget: false },
+};
+
+/**
+ * The variant a mission is played as: its `variant` when that fits the
+ * mission's type and has the target it needs, otherwise undefined, and the
+ * mission is the plain base job. Takes only the fields it reads, so a stored
+ * job's loose JSON can be asked too: a variant this build does not know is
+ * undefined there as well.
+ */
+export function missionVariantOf(
+    mission: Pick<Mission, 'type' | 'target' | 'variant'>,
+): MissionVariant | undefined {
+    const variant = MissionVariantSchema.safeParse(mission.variant).data;
+    if (!variant) return undefined;
+    const base = MISSION_VARIANT_BASE[variant];
+    if (mission.type !== base.type) return undefined;
+    return base.needsTarget && !mission.target ? undefined : variant;
+}
 
 /**
  * The shallowest floor a daily board notice of any type may point at. An
@@ -195,6 +253,18 @@ export const MIN_BOARD_TARGET_FLOOR = 2;
 export const BOARD_FLOOR_RULE_FROM_DAY = '2026-12-23';
 
 /**
+ * The first game day (`YYYY-MM-DD`) whose board posts the special jobs
+ * (`MissionVariantSchema`, pmd-online #7152). Earlier boards hold none and
+ * stay exactly as they were served.
+ *
+ * `BOARD_FLOOR_RULE_FROM_DAY`'s deploy rule applies: this day must not start
+ * before a deploy carrying it is live on both the client and api-time. If
+ * that deploy slips past it, move it before deploying. Never move it to a day
+ * already played.
+ */
+export const BOARD_VARIANTS_FROM_DAY = '2026-12-28';
+
+/**
  * The shallowest floor an escort may lead to, on every board: the same floor
  * as `MIN_BOARD_TARGET_FLOOR`, kept under its own name for its importers
  * (pmd-online) and `isUnfinishableEscort`.
@@ -223,9 +293,45 @@ export const CompleteBoardMissionRequestSchema = z.object({
     missionId: z.string().max(64),
 });
 
+/**
+ * Why a claim paid no Post credit, for the ids a client has words for:
+ *
+ * - `no-run`: the server has no run on record that fits the claim (it was
+ *   played offline, say);
+ * - `daily-cap`: the account has earned the day's credits of this kind;
+ * - `pair-cap`: these two players have rescued each other as often as counts;
+ * - `reward-taken`: the reward went to rescuers who set out earlier.
+ */
+export const POST_CREDIT_REASONS = ['no-run', 'daily-cap', 'pair-cap', 'reward-taken'] as const;
+export type PostCreditReason = (typeof POST_CREDIT_REASONS)[number];
+
+/** True for a reason this client has words for (`POST_CREDIT_REASONS`). */
+export function isPostCreditReason(reason: string): reason is PostCreditReason {
+    return (POST_CREDIT_REASONS as readonly string[]).includes(reason);
+}
+
+/**
+ * What a claim paid into the Post Vault, and why it paid nothing (pmd-online
+ * doc 100 §6). An optional `postCredit` on the board, rescue and raid answers;
+ * absent means the answer does not say, as from an older server.
+ */
+export const PostCreditSchema = z.object({
+    /** Vault Poké this claim was paid; 0 when it was paid none. */
+    paid: z.number().int().nonnegative(),
+    /**
+     * Why `paid` is 0; null when it was paid, or when no reason is given. Any
+     * well-formed id parses, so a reason added later never fails an older
+     * client: show words only for `isPostCreditReason`.
+     */
+    reason: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).nullable(),
+});
+export type PostCredit = z.infer<typeof PostCreditSchema>;
+
 /** What completing it paid; `alreadyCompleted` replays pay nothing. */
 export const CompleteBoardMissionResponseSchema = z.object({
     rpAwarded: z.number().int(),
     moneyAwarded: z.number().int(),
     alreadyCompleted: z.boolean(),
+    /** The vault's share of the reward; absent from an older server. */
+    postCredit: PostCreditSchema.optional(),
 });

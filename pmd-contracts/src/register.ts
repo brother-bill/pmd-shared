@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EVOLUTION_EDGES } from './evolution-edges.generated';
+import { PostCreditSchema } from './mission';
 import { SaveSlotIdSchema } from './save-slots';
 // Type-only: save-schema imports REGISTER_CONFIG from here at runtime.
 import type { PmdSaveBlob } from './save-schema';
@@ -58,6 +59,17 @@ export const REGISTER_CONFIG = {
 
     /** Exactly one partner per account, forever — the story allows one. */
     partnerCount: 1,
+
+    /**
+     * Pokémon an account may register per game day (`gameDayKey`) from every
+     * repeatable source together: wild recruits, Eggs, and first arrivals from
+     * Minecraft and brobot (pmd-online doc 100 §4.6 rule 3). Wild recruits
+     * keep their own lower limit inside it (`ACQUISITION_CONFIG.slotsPerDay`).
+     * A starter, a partner, the raid prize and a gift do not count, nor does a
+     * Pokémon coming back. An arrival past it is refused `daily-limit`
+     * (`MinecraftDepositRefusalSchema`, `TransferBlockedReasonSchema`).
+     */
+    sealedArrivalsPerDay: 12,
 } as const;
 
 // ── the shared species tables ───────────────────────────────────────────────
@@ -535,6 +547,19 @@ export const MintEggRequestSchema = z.object({
     species: z.string().max(40),
 });
 
+/**
+ * Keyed refusals of `POST /pmd/raid/claim`. The code is the exception message,
+ * as `ACQUISITION_ERRORS`' are.
+ */
+export const RAID_ERRORS = {
+    /**
+     * 409: the server has no run on record that fits this week's raid. Nothing
+     * is claimed and the week stays open, so the raid can be run again online.
+     */
+    noRun: 'raid.no-run',
+} as const;
+export type RaidErrorCode = (typeof RAID_ERRORS)[keyof typeof RAID_ERRORS];
+
 /** POST /pmd/raid/claim — the week whose prize is being taken home. */
 export const ClaimRaidRequestSchema = z.object({
     weekKey: z.string().max(16),
@@ -548,6 +573,11 @@ export const ClaimRaidRequestSchema = z.object({
 export const MintResponseSchema = z.object({
     pokemon: RegisteredPokemonSchema,
     alreadyMinted: z.boolean(),
+    /**
+     * What the claim paid into the Post Vault. Only `POST /pmd/raid/claim`
+     * fills it: no other mint pays a Post credit. Absent from an older server.
+     */
+    postCredit: PostCreditSchema.optional(),
 });
 export type MintResponse = z.infer<typeof MintResponseSchema>;
 

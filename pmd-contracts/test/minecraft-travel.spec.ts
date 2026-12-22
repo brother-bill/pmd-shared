@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { describe, it } from 'node:test';
 import {
+    ACQUISITION_CONFIG,
     MINECRAFT_TRAVEL_HEADERS,
     MINECRAFT_TRAVEL_LIMITS,
     MINECRAFT_TRAVEL_MAX_CLOCK_SKEW_SECONDS,
@@ -20,6 +21,7 @@ import {
     MinecraftTravelListResponseSchema,
     MinecraftTravelResponseSchema,
     PmdRosterEntrySchema,
+    REGISTER_CONFIG,
     RegisterHolderSchema,
     RegisterOriginSchema,
     SaveResponseSchema,
@@ -27,6 +29,8 @@ import {
     TravellingStateSchema,
     minecraftTravelSigningString,
     minecraftTravelVectors as vectors,
+    pmdMinecraftTravel,
+    pmdTransfer,
     type MinecraftTravelSigningFields,
     type MinecraftTravelVector,
 } from '../src';
@@ -307,6 +311,12 @@ void describe('minecraft travel wire', () => {
             reason: 'not-forward-evolution',
             replayed: true,
         });
+        accepts(MinecraftDepositResponseSchema, {
+            outcome: 'refused',
+            transferId: uuid(1),
+            reason: 'daily-limit',
+            replayed: false,
+        });
         refuses(MinecraftDepositResponseSchema, {
             outcome: 'refused',
             transferId: uuid(1),
@@ -428,6 +438,7 @@ void describe('minecraft travel wire', () => {
         accepts(RegisterOriginSchema, 'minecraft');
         accepts(TravellingStateSchema, 'in-minecraft');
         accepts(TransferBlockedReasonSchema, 'in-minecraft');
+        accepts(TransferBlockedReasonSchema, 'daily-limit');
         accepts(PmdRosterEntrySchema, {
             id: uuid(3),
             species: 'Pikachu',
@@ -462,5 +473,17 @@ void describe('minecraft travel wire', () => {
             awayInMinecraft: [uuid(3)],
         });
         assert.deepEqual(saved.awayInMinecraft, [uuid(3)]);
+    });
+});
+
+void describe('the day\'s sealed arrivals', () => {
+    void it('are 12 from every source together, with wild recruits still at 8 inside them', () => {
+        assert.equal(REGISTER_CONFIG.sealedArrivalsPerDay, 12);
+        assert.equal(ACQUISITION_CONFIG.slotsPerDay, 8);
+    });
+
+    void it('both doors say so in their documentation', () => {
+        assert.match(pmdMinecraftTravel.minecraftTravelDeposit.description, /`daily-limit`[^.]*\b12\b/);
+        assert.match(pmdTransfer.pmdBringFromBrobot.description, /`daily-limit`[^.]*\b12\b/);
     });
 });

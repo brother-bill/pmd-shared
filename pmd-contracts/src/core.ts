@@ -294,17 +294,27 @@ export {
     CompleteBoardMissionResponseSchema,
     MissionSchema,
     MissionTypeSchema,
+    MissionVariantSchema,
+    PostCreditSchema,
     BOARD_FLOOR_RULE_FROM_DAY,
+    BOARD_VARIANTS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
     MIN_BOARD_TARGET_FLOOR,
     MIN_ESCORT_FLOOR,
     MISSION_MAX_TARGET_FLOOR,
+    POST_CREDIT_REASONS,
+    TREASURE_HUNT_BOX_ID,
+    isPostCreditReason,
     isUnfinishableEscort,
+    missionVariantOf,
 } from './mission';
 export type {
     Mission,
     MissionType,
+    MissionVariant,
     BoardDungeon,
+    PostCredit,
+    PostCreditReason,
 } from './mission';
 
 // Player rescues: the SOS board's HTTP shapes.
@@ -452,6 +462,7 @@ export {
     importBidFor,
     importStockForDayKey,
     listingFeeFor,
+    parcelPokeFeeFor,
     pokeConservationHolds,
     priceBoundsFor,
     saleTaxFor,
@@ -531,15 +542,18 @@ export {
 export type { RaidWeek, RaidResponse, RaidOverrideWeek } from './raid-gen';
 
 // Seeded runs, phase 1 (pmd-online doc 87 §4.1 and §4.2): the Daily
-// Descent's and the Weekly Trial's seed, segments, generator pin and the
-// weekly preset table. Pure, keyed by the game day and week.
+// Descent's and the Weekly Trial's seed, segments, generator pin, the
+// weekly preset table and the week's omen (doc 95 §1.3). Pure, keyed by the
+// game day and week.
 export {
     SEEDED_GENERATOR_PINS,
     SEEDED_RUN_FLOORS_BY_MODE,
     SEEDED_RUN_MAX_FLOORS,
     SEEDED_SEGMENT_FLOORS,
+    SEEDED_WEEKLY_MODIFIERS,
     SEEDED_WEEKLY_SCHEDULE,
     seededGeneratorVersionFor,
+    seededModifierForWeekKey,
     seededPresetForWeekKey,
     seededRunFor,
     seededSegmentAt,
@@ -550,6 +564,8 @@ export type {
     SeededContents,
     SeededGeneratorPin,
     SeededKitItem,
+    SeededModifierId,
+    SeededModifierRotation,
     SeededPresetMember,
     SeededRun,
     SeededRunMode,
@@ -639,6 +655,7 @@ export {
     SEEDED_INPUT_LOG_LIMITS,
     SEEDED_INPUT_LOG_VERSION,
     SEEDED_LOG_ACTION_OPS,
+    SEEDED_LOG_BAZAAR_STALLS,
     SEEDED_LOG_CHECKOUT_ANSWERS,
     SEEDED_LOG_DIRECTIONS,
     SEEDED_LOG_YES_NO_OPS,
@@ -651,6 +668,7 @@ export type {
     SeededInputLogRead,
     SeededLogAction,
     SeededLogActionType,
+    SeededLogBazaarStall,
     SeededLogCheckoutAnswer,
     SeededLogChoice,
     SeededLogDirection,
@@ -738,6 +756,7 @@ export {
     PARTNER_CANDIDATES,
     QUIZ_NATURES,
     RANK_TIER_RP,
+    RAID_ERRORS,
     REGISTER_CONFIG,
     REGISTER_FORM_SWAPS,
     REGISTER_SPECIES_DEX,
@@ -761,6 +780,7 @@ export {
 export type {
     ArrivedAs,
     MintResponse,
+    RaidErrorCode,
     RegisterHolder,
     RegisterMirror,
     RegisterMirrorSource,
@@ -1020,6 +1040,7 @@ export {
     arrive,
     brobotReturnRequest,
     depart,
+    departFromPmd,
     minecraftDisplayedAs,
     newTravelRecord,
     seededMinecraftIvs,
@@ -1042,6 +1063,17 @@ export type {
     TravelRefusalCode,
     TravelResult,
 } from './travel';
+
+// What a Pokémon passes when it leaves PMD (pmd-online doc 100 §4.5): the
+// moves and the level that travel, and the day's sends.
+export {
+    TRAVEL_RULES,
+    brobotTravelLevel,
+    minecraftTravelLevel,
+    travelLearnableMoves,
+    travelMoves,
+} from './travel-rules';
+export type { BrobotStay } from './travel-rules';
 
 // Minecraft (Cobblemon) travel: the player-facing routes and the signed
 // server-to-api-time wire (`minecraft-travel-v1`).

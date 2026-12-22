@@ -160,6 +160,9 @@ export const pmdCompleteBoardMission = defineRoute({
     description: doc`
         Records one notice from a day's board as completed, by its id, and
         answers what it paid; a fresh completion also mints its vault Poké.
+        \`postCredit\` says how much, or why none (\`POST_CREDIT_REASONS\`):
+        the notice still completes and pays its own reward. Absent from an
+        older server.
 
         \`boardDate\` must be today's game day or yesterday's (the day of
         grace keeps a board accepted just before a rollover completable after

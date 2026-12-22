@@ -16,6 +16,7 @@ import {
 
 const registryPath = 'src/app/shared/config/item-registry.ts';
 const furniturePath = 'src/app/shared/config/furniture-registry.ts';
+const tradePath = 'src/app/shared/lib/items/item-trade.ts';
 const inputs: Record<string, string> = {
     [registryPath]: `
         import { furniture } from './furniture-registry';
@@ -27,9 +28,13 @@ const inputs: Record<string, string> = {
             {id: 'egg', category: 'egg'}, ...furniture,
         ].map(item => [item.id, item]));`,
     [furniturePath]: `export const furniture = [{id: 'crafted_only', category: 'furniture'}];`,
+    [tradePath]: `
+        import { ITEM_REGISTRY } from '../../config/item-registry';
+        const RULES = { material: 'yes', furniture: 'yes', tool: 'never', currency: 'never', egg: 'never' };
+        export function isTradeable(id) { return RULES[ITEM_REGISTRY[id]?.category] === 'yes'; }`,
 };
 
-void it('evaluates mapped entries and imported crafted furniture reproducibly, excluding only money and the Egg', () => {
+void it('evaluates mapped entries and imported crafted furniture reproducibly, leaving out what a trade refuses', () => {
     const output = evaluateRegistry('canonical-commit', path => inputs[path]);
     assert.equal(
         evaluateRegistry('canonical-commit', path => inputs[path]),
@@ -37,12 +42,13 @@ void it('evaluates mapped entries and imported crafted furniture reproducibly, e
     );
     assert.match(output, /'crafted_only'/);
     assert.match(output, /'item_199'/);
-    assert.match(output, /'tool'/);
+    assert.doesNotMatch(output, /'tool'/);
     assert.doesNotMatch(output, /'poke_money'/);
     // The Egg is tied to the save's eggs record, so a rescue may never carry one.
     assert.doesNotMatch(output, /'egg'/);
     assert.match(output, /canonical-commit/);
     assert.match(output, /furniture-registry.ts: [a-f0-9]{64}/);
+    assert.match(output, /item-trade.ts: [a-f0-9]{64}/);
     assert.notEqual(
         evaluateRegistry('canonical-commit', path => inputs[path] + '\n'),
         output,
@@ -97,6 +103,21 @@ void it('rejects empty, syntactically truncated, missing and incomplete input in
             ),
         /missing or truncated/,
     );
+});
+
+void it('follows the trade rule, and fails closed when it is missing, empty or lets money or an Egg through', () => {
+    const withRule = (from: string, to: string) => {
+        assert.ok(inputs[tradePath].includes(from), from);
+        return evaluateRegistry('commit', path =>
+            path === tradePath ? inputs[path].replace(from, to) : inputs[path],
+        );
+    };
+    assert.match(withRule("tool: 'never'", "tool: 'yes'"), /'tool'/);
+    assert.doesNotMatch(withRule("furniture: 'yes'", "furniture: 'never'"), /'crafted_only'/);
+    assert.throws(() => withRule("currency: 'never'", "currency: 'yes'"), /allows poke_money/);
+    assert.throws(() => withRule("egg: 'never'", "egg: 'yes'"), /allows egg/);
+    assert.throws(() => withRule("material: 'yes'", "material: 'never'"), /too few items/);
+    assert.throws(() => withRule('isTradeable', 'mayTrade'), /Missing isTradeable/);
 });
 
 void it('requires an explicit verified PMD source and rejects the root repository', () => {
@@ -182,7 +203,7 @@ void it('retains recorded provenance on unrelated advances but detects every eva
         writeFileSync(join(f.source, registryPath), inputs[registryPath] + '\n// Changed evaluated bytes\n');
         f.commit('evaluated input advance');
         assert.equal(sameGeneratedCatalog(recorded, generateRescueGiftItems(f.source, f.read)), false);
-        assert.equal(sameGeneratedCatalog(recorded, recorded.replace("'tool'", "'fake_tool'")), false);
+        assert.equal(sameGeneratedCatalog(recorded, recorded.replace("'item_1'", "'fake_item'")), false);
         assert.equal(sameGeneratedCatalog(recorded, recorded + '\n'), false);
     } finally { f.dispose(); }
 });

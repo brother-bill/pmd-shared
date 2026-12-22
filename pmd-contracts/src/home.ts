@@ -435,21 +435,34 @@ export const PutHomeRequestSchema = PmdHomeSchema;
  * everywhere else it is other people's.
  */
 /**
- * The badges a client knows how to show on a player card (#6137). Each is a
- * standing the account holds, granted elsewhere and only reported here:
+ * The badges a client knows how to show on a player card (#6137), in the order
+ * to show them. Each is a standing the account holds, only reported here:
  *
  * - `sos-rescuer`: holds the SOS Rescuers role (#6026), the players who answer
  *   other players' SOS rescue requests.
  * - `helper`: a Helper, granted by the owner or held through the Helper role
  *   on Discord (the same standing as `MyPlayerCardSchema.helper`).
  * - `playtester`: a PMD Playtester.
+ * - `rescue-regular`: 25 rescues, of 15 different players.
+ * - `board-regular`: a board notice turned in on 30 different game days.
+ * - `raid-veteran`: the raid cleared in ten different raid weeks.
+ *
+ * The last three are service badges (pmd-online doc 100 §6): the server counts
+ * them from its own rows, and a save cannot claim one.
  *
  * The wire is wider than this list on purpose: `PlayerCardSchema.badges`
  * accepts any well-formed id, so a badge added later (achievement badges, say)
  * never fails an older client's parse. A client shows only the ids in this
  * list (`isPlayerBadge`) and ignores the rest.
  */
-export const PLAYER_BADGES = ['sos-rescuer', 'helper', 'playtester'] as const;
+export const PLAYER_BADGES = [
+    'sos-rescuer',
+    'helper',
+    'playtester',
+    'rescue-regular',
+    'board-regular',
+    'raid-veteran',
+] as const;
 export type PlayerBadge = (typeof PLAYER_BADGES)[number];
 
 /** True for a badge id this client knows how to show (`PLAYER_BADGES`). */

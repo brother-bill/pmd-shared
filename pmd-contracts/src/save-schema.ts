@@ -128,11 +128,13 @@ export const SAVE_LIMITS = {
      * player at 888 rows. pmd-online's `save-list-keepers.spec.ts` keeps the
      * bound at least twice the registry.
      *
-     * Raised from 1,024 on 2026-12-16. api-time must deploy a build with
-     * the new bound before pmd-online ships a client that writes past the
-     * old one; until it does, such a save is refused as it was before.
+     * Raised from 1,024 on 2026-12-16, and from 4,096 on 2026-12-22, when
+     * the exclusive items took the registry to 2,058 ids. api-time must
+     * deploy a build with the new bound before pmd-online ships a client
+     * that writes past the old one; until it does, such a save is refused
+     * as it was before.
      */
-    storageMax: 4096,
+    storageMax: 6144,
     /**
      * Mission docs, accepted to claimed. Keeper (c): pmd-online drops
      * claimed daily board jobs seven game days after their board and
@@ -378,6 +380,18 @@ export const PmdRosterEntrySchema = z.object({
     isBossRecruit: z.boolean(),
     /** Shiny coat (pit prize legendaries); absent = normal. */
     shiny: z.boolean().optional(),
+    /**
+     * Its look (pmd-online roster schema v16): alt n of SpriteCollab's
+     * alternate colors for its species, picked at Chansey. Absent = its usual
+     * colors, which is every Pokémon saved before v16, and the client deletes
+     * the key to go back to them, so the bound is its RxDB field's, 1 to 9
+     * (`ALTCOLOR_LOOK_MAX`), and 0 is refused rather than stored as a second
+     * "usual". Cosmetic: the client checks whether the species has that alt
+     * and draws the usual colors when it does not, so the contract holds only
+     * the bound. Declared so a cloud round-trip cannot strip it; optional, so
+     * this is not a schema-version bump.
+     */
+    look: z.number().int().min(1).max(9).optional(),
     /**
      * A Spinda's spot seed (pmd-online roster schema v17, doc 94 §7): the
      * seed its own spot pattern is painted from. Only Spinda carries one.
@@ -1010,6 +1024,16 @@ export const SaveResponseSchema = z.object({
      * (`minecraft-travel.ts`). Same handling, same absence rule.
      */
     awayInMinecraft: z.array(z.string()).optional(),
+    /**
+     * PUT only: how many roster entries the server dropped from the stored
+     * blob because another account holds their register row, so the client
+     * can tell the player "N Pokémon are registered to another account"
+     * (owner, 2026-12-19). A count, not ids: `blob` is the save as stored,
+     * without them. Absent (not 0) when nothing was dropped for this reason,
+     * and always absent on GET. An entry dropped because the player's own
+     * other save slot holds it is not counted.
+     */
+    registeredToAnotherAccount: z.int().min(1).optional(),
     /** The save revision this response reflects; absent = 0 (see `SaveRevisionSchema`). */
     revision: SaveRevisionSchema.optional(),
     /**

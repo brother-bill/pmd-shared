@@ -1,0 +1,175 @@
+[
+    {
+        "id": "daily-2026-12-28-0",
+        "kind": "daily",
+        "type": "find-item",
+        "dungeonId": "buried-relic",
+        "targetFloor": 5,
+        "client": "Pichu",
+        "difficulty": 1,
+        "reward": {
+            "money": 170,
+            "rp": 17
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z",
+        "target": "box_deluxe",
+        "variant": "treasure-hunt"
+    },
+    {
+        "id": "daily-2026-12-28-1",
+        "kind": "daily",
+        "type": "rescue",
+        "dungeonId": "mt-faraway",
+        "targetFloor": 4,
+        "client": "Sunkern",
+        "difficulty": 2,
+        "reward": {
+            "money": 340,
+            "rp": 34,
+            "item": "dragon_gummi"
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z",
+        "target": "Hoothoot"
+    },
+    {
+        "id": "daily-2026-12-28-2",
+        "kind": "daily",
+        "type": "find-item",
+        "dungeonId": "magma-cavern-pit",
+        "targetFloor": 4,
+        "client": "Skitty",
+        "difficulty": 2,
+        "reward": {
+            "money": 390,
+            "rp": 39,
+            "item": "all_mach_orb"
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z",
+        "target": "box_deluxe",
+        "variant": "treasure-hunt"
+    },
+    {
+        "id": "daily-2026-12-28-3",
+        "kind": "daily",
+        "type": "escort",
+        "dungeonId": "the-nightmare",
+        "targetFloor": 4,
+        "client": "Shroomish",
+        "difficulty": 3,
+        "reward": {
+            "money": 780,
+            "rp": 78
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z"
+    },
+    {
+        "id": "daily-2026-12-28-4",
+        "kind": "daily",
+        "type": "defeat-outlaw",
+        "dungeonId": "vast-ice-mountain",
+        "targetFloor": 4,
+        "client": "Whismur",
+        "difficulty": 3,
+        "reward": {
+            "money": 680,
+            "rp": 68,
+            "item": "power_band"
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z",
+        "target": "Gligar"
+    },
+    {
+        "id": "daily-2026-12-28-5",
+        "kind": "daily",
+        "type": "defeat-outlaw",
+        "dungeonId": "mystifying-forest",
+        "targetFloor": 5,
+        "client": "Skitty",
+        "difficulty": 3,
+        "reward": {
+            "money": 850,
+            "rp": 85
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z",
+        "target": "Sableye"
+    },
+    {
+        "id": "daily-2026-12-28-6",
+        "kind": "daily",
+        "type": "rescue",
+        "dungeonId": "sky-peak-7th-pass",
+        "targetFloor": 2,
+        "client": "Sunkern",
+        "difficulty": 4,
+        "reward": {
+            "money": 860,
+            "rp": 86
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z",
+        "target": "Budew"
+    },
+    {
+        "id": "daily-2026-12-28-7",
+        "kind": "daily",
+        "type": "escort",
+        "dungeonId": "chasm-cave",
+        "targetFloor": 2,
+        "client": "Shroomish",
+        "difficulty": 4,
+        "reward": {
+            "money": 1090,
+            "rp": 109,
+            "item": "sleepless"
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z",
+        "variant": "bodyguard",
+        "target": "Zangoose"
+    },
+    {
+        "id": "daily-2026-12-28-8",
+        "kind": "daily",
+        "type": "defeat-outlaw",
+        "dungeonId": "northern-range-peak",
+        "targetFloor": 5,
+        "client": "Shroomish",
+        "difficulty": 4,
+        "reward": {
+            "money": 1530,
+            "rp": 153,
+            "item": "twist_band"
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z",
+        "target": "Seviper",
+        "variant": "thief"
+    },
+    {
+        "id": "daily-2026-12-28-9",
+        "kind": "daily",
+        "type": "deliver-item",
+        "dungeonId": "ice-maze",
+        "targetFloor": 5,
+        "client": "Smoochum",
+        "difficulty": 5,
+        "reward": {
+            "money": 1890,
+            "rp": 189
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z",
+        "target": "apple_red"
+    },
+    {
+        "id": "daily-2026-12-28-10",
+        "kind": "daily",
+        "type": "rescue",
+        "dungeonId": "silent-chasm",
+        "targetFloor": 5,
+        "client": "Hoothoot",
+        "difficulty": 5,
+        "reward": {
+            "money": 1890,
+            "rp": 189
+        },
+        "expiresAt": "2026-12-28T23:59:59.999Z",
+        "target": "Budew"
+    }
+]

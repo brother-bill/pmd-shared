@@ -24,6 +24,7 @@ import {
     MinecraftDepositResponseSchema,
     MinecraftReleaseRequestSchema,
     MinecraftReleaseResponseSchema,
+    REGISTER_CONFIG,
     type MinecraftTravelPath,
 } from '../../core';
 import { z } from 'zod';
@@ -233,8 +234,11 @@ export const minecraftTravelDeposit = defineRoute({
         \`showdownId\`), \`not-forward-evolution\`, \`foreign-pokemon\`
         (\`registerId\` is another account's, or names no row),
         \`not-in-minecraft\` (\`registerId\` is not held by Minecraft with a
-        delivered move as its latest: it is in PMD or on its way) or
-        \`register-closed\`.
+        delivered move as its latest: it is in PMD or on its way),
+        \`register-closed\` or \`daily-limit\` (a Pokémon new to PMD, past
+        the ${REGISTER_CONFIG.sealedArrivalsPerDay} an account may register in a game day from every
+        source together: it can be deposited on a later day, with a new
+        \`transferId\`).
 
         \`registerId\` is the row the Pokémon travelled to Minecraft as, kept
         in its persistent data, or null for one never registered (caught in

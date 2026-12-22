@@ -196,12 +196,18 @@ export type TravellingState = z.infer<typeof TravellingStateSchema>;
  *    account does not hold (brought over by another account before a relink).
  *  - `in-minecraft`: its register row is held by Minecraft (there, on its way,
  *    or arrived and not yet brought into the party); bring it into PMD first.
+ *  - `daily-limit`: a first bring past the account's
+ *    `REGISTER_CONFIG.sealedArrivalsPerDay` for the game day; it stays in
+ *    brobot and may be brought on a later day. Only ever the `reason` of a
+ *    refused bring, never a listed Pokémon's `blockedReason`: a client from
+ *    before it cannot parse a list that holds it.
  */
 export const TransferBlockedReasonSchema = z.enum([
     'held-by-market',
     'register-closed',
     'away-elsewhere',
     'in-minecraft',
+    'daily-limit',
 ]);
 export type TransferBlockedReason = z.infer<typeof TransferBlockedReasonSchema>;
 
@@ -293,4 +299,6 @@ export const TRANSFER_ERRORS = {
     blocked: 'transfer_blocked',
     /** 409 — another transfer of the same Pokémon is in flight. */
     inProgress: 'transfer_in_progress',
+    /** 409 — the account has made the day's sends to brobot (`TRAVEL_RULES.sendsPerDay`). */
+    dailySendLimit: 'transfer_daily_send_limit',
 } as const;

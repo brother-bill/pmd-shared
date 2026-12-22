@@ -59,9 +59,10 @@ import { hashString, mulberry32 } from './rng';
 // ─── configuration ──────────────────────────────────────────────────────────
 
 /**
- * Today's client numbers: `BALANCE.wareStockSize` without its rank term,
- * `BALANCE.wardrobeShelf`, `BALANCE.crafting.workshopScrolls`, and the
- * `1 + floor(rng × 3)` quantity of `dailyShopStock`.
+ * The numbers began as the client's own: `BALANCE.wareStockSize` without its
+ * rank term, `BALANCE.wardrobeShelf`, the Workshop's 5 scrolls a day, and the
+ * `1 + floor(rng × 3)` quantity of `dailyShopStock`. They live only here now:
+ * api-time rolls the shelf from them and pmd-online reads them.
  */
 export const WARES_CONFIG = {
     /** Everyday furniture rows a day (the set slots and seasonal rows come on top). */
@@ -74,8 +75,12 @@ export const WARES_CONFIG = {
     setSlots: 2,
     /** Wardrobe pieces a day, per slot. */
     wardrobePerSlot: { hat: 3, face: 2, neck: 2 },
-    /** Recipe scrolls a day. */
-    scrollsPerDay: 5,
+    /**
+     * Recipe scrolls a day. 8 since 2026-12-21 (pmd-online's doc 53 §15):
+     * raised from 5 once the Workshop shelf paged its tiles, so about 219
+     * scroll recipes rotate in about 28 days rather than 44.
+     */
+    scrollsPerDay: 8,
     /** A furniture row's quantity. A Wardrobe or scroll row is always 1. */
     qty: { min: 1, max: 3 },
 } as const;
