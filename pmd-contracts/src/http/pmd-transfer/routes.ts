@@ -9,6 +9,7 @@ import { defineRoute, doc } from '@singularity/http-contract';
 import {
     MinecraftTravelListResponseSchema,
     MinecraftTravelResponseSchema,
+    REGISTER_CONFIG,
     TRANSFER_CONFIG,
     TRAVEL_RULES,
     TransferResponseSchema,
@@ -90,7 +91,9 @@ export const pmdBringFromBrobot = defineRoute({
         does not own it; 409 \`transfer_blocked\` with \`reason\`
         (\`register-closed\`, \`away-elsewhere\`: brobot holds it in PMD
         under another account's register row, \`in-minecraft\`,
-        \`held-by-market\`), or with \`refusal\` when the travel model
+        \`held-by-market\`, or \`daily-limit\`: a first bring past the
+        ${REGISTER_CONFIG.sealedArrivalsPerDay} Pokémon an account may register in a game day from every
+        source together, which a later day may bring), or with \`refusal\` when the travel model
         refuses the move (brobot's species is not a forward evolution of
         the one on record, or is one the catalogue lacks); 409
         \`brobot_refused\` when brobot's own exclusivity rules refuse it;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MISSION_MAX_TARGET_FLOOR } from './mission';
+import { MISSION_MAX_TARGET_FLOOR, PostCreditSchema } from './mission';
 
 /** Recommended maximum Poké thank-you; shared by client and API. */
 export const RESCUE_LIMITS = Object.freeze({ thanksPokeCap: 1_000 });
@@ -95,6 +95,13 @@ export const RescueJobSchema = z.object({
      * server caps nothing.
      */
     rpWon: z.boolean().optional(),
+    /**
+     * What this completion paid into the rescuer's Post Vault, or why it paid
+     * nothing. Filled on the POST /pmd/rescues/:id/complete answer only;
+     * absent from older servers, where `rewardWon` and `rpWon` are all a
+     * client can say.
+     */
+    postCredit: PostCreditSchema.optional(),
     /**
      * Shared SOS: when the first rescue happened; null or absent until then.
      * Filled on board rows, on the caller's rows in GET /pmd/rescues/mine and

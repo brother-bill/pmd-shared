@@ -248,13 +248,16 @@ export {
     MissionSchema,
     MissionTypeSchema,
     MissionVariantSchema,
+    PostCreditSchema,
     BOARD_FLOOR_RULE_FROM_DAY,
     BOARD_VARIANTS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
     MIN_BOARD_TARGET_FLOOR,
     MIN_ESCORT_FLOOR,
     MISSION_MAX_TARGET_FLOOR,
+    POST_CREDIT_REASONS,
     TREASURE_HUNT_BOX_ID,
+    isPostCreditReason,
     isUnfinishableEscort,
     missionVariantOf,
 } from './mission';
@@ -263,6 +266,8 @@ export type {
     MissionType,
     MissionVariant,
     BoardDungeon,
+    PostCredit,
+    PostCreditReason,
 } from './mission';
 
 // Player rescues: the SOS board's HTTP shapes.
@@ -410,6 +415,7 @@ export {
     importBidFor,
     importStockForDayKey,
     listingFeeFor,
+    parcelPokeFeeFor,
     pokeConservationHolds,
     priceBoundsFor,
     saleTaxFor,
@@ -703,6 +709,7 @@ export {
     PARTNER_CANDIDATES,
     QUIZ_NATURES,
     RANK_TIER_RP,
+    RAID_ERRORS,
     REGISTER_CONFIG,
     REGISTER_FORM_SWAPS,
     REGISTER_SPECIES_DEX,
@@ -726,6 +733,7 @@ export {
 export type {
     ArrivedAs,
     MintResponse,
+    RaidErrorCode,
     RegisterHolder,
     RegisterMirror,
     RegisterMirrorSource,
