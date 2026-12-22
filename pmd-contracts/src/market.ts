@@ -18,8 +18,8 @@ import { RegisteredPokemonSchema } from './register';
  * Everything tunable lives in `MARKET_CONFIG` and is shared with the client so
  * the UI can show a fee before the server charges it, and refuse a listing
  * before the server has to. The two sides must agree on the arithmetic, so the
- * arithmetic itself (`listingFeeFor`, `saleTaxFor`, `priceBoundsFor`) lives
- * here too rather than being re-derived on either side.
+ * arithmetic itself (`listingFeeFor`, `parcelPokeFeeFor`, `saleTaxFor`,
+ * `priceBoundsFor`) lives here too rather than being re-derived on either side.
  */
 
 // ─── configuration ──────────────────────────────────────────────────────────
@@ -29,6 +29,8 @@ export const MARKET_CONFIG = {
     listingFeeRate: 0.05,
     /** Taken from the seller's proceeds on a sale, destroyed. */
     saleTaxRate: 0.05,
+    /** Taken from the plain Poké a parcel offers, destroyed (doc 100 §4.7). */
+    parcelPokeFeeRate: 0.05,
 
     /** Kecleon Imports asks `refBuy × importMarkup`. */
     importMarkup: 1.5,
@@ -61,6 +63,11 @@ export const MARKET_CONFIG = {
 
     /** Import purchases per UTC day key, by rank tier (index `tier - 1`). */
     dailyImportBuyByTier: [10, 12, 14, 16, 18, 20, 22, 24, 26, 30] as readonly number[],
+    /**
+     * Units of one item an account may buy from the Import stall per game day,
+     * whatever its rank (pmd-online doc 100 §4.7). Past it: `unit-cap`.
+     */
+    importUnitsPerItemPerDay: 3,
 
     listingExpiryDays: 7,
     parcelExpiryDays: 3,
@@ -132,6 +139,8 @@ export const MARKET_ERROR_CODES = [
     'insufficient-wallet',
     'not-in-vault',
     'cap-reached',
+    /** The day's units of this one item are bought (`importUnitsPerItemPerDay`). */
+    'unit-cap',
     'price-out-of-bounds',
     'not-eligible',
     'stall-full',
@@ -155,6 +164,16 @@ export type MarketErrorCode = (typeof MARKET_ERROR_CODES)[number];
 /** Listing fee, charged up front from the vault wallet and destroyed. */
 export function listingFeeFor(priceEach: number, qty: number): number {
     return Math.floor(priceEach * qty * MARKET_CONFIG.listingFeeRate);
+}
+
+/**
+ * The fee on the plain Poké in a parcel's offer, rounded down. It comes out of
+ * the Poké sent: 1,000 offered costs the sender 1,000 and brings the recipient
+ * 950. Goods and Pokémon travel free, and a parcel that comes back brings its
+ * fee back with it.
+ */
+export function parcelPokeFeeFor(poke: number): number {
+    return Math.floor(poke * MARKET_CONFIG.parcelPokeFeeRate);
 }
 
 /** Sale tax, taken out of the seller's proceeds and destroyed. */
