@@ -26,8 +26,11 @@ export const GIFT_STATUSES = ['pending', 'declined', 'accepted', 'withdrawn'] as
 export const GiftStatusSchema = z.enum(GIFT_STATUSES);
 
 export const GIFT_LIMITS = {
-    /** The admin-written note shown to the player alongside the gift. */
-    messageMax: 200,
+    /**
+     * The admin-written note shown to the player alongside the gift: what an
+     * admin may SEND. A reader never enforces it (`PlayerGiftSchema.message`).
+     */
+    messageMax: 1000,
     /** The player's reply to a gift that asked for one. */
     replyMax: 1000,
     /**
@@ -144,8 +147,13 @@ export const PlayerGiftSchema = z.object({
      * the gift is anything else. Absent on the wire = null, as for `money`.
      */
     items: z.array(GiftItemSchema).min(1).max(GIFT_LIMITS.itemKindsMax).nullable().default(null),
-    /** Written by the admin and shown to the player; absent = no note. */
-    message: z.string().max(GIFT_LIMITS.messageMax).optional(),
+    /**
+     * Written by the admin and shown to the player; absent = no note. No
+     * maximum on purpose: `GIFT_LIMITS.messageMax` bounds the admin's request,
+     * and a reader that enforced it refused the WHOLE mailbox over one message
+     * longer than its own build knew of (every build from when it was 200).
+     */
+    message: z.string().optional(),
     /**
      * Whether the admin asked for a reply; see `GIFT_REPLY_MODES`. Absent on
      * the wire = `none`: the client and api-time deploy separately, and a

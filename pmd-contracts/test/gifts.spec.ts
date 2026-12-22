@@ -134,10 +134,12 @@ void describe('player gifts', () => {
         assert.equal(ReplyToGiftResponseSchema.safeParse({}).success, false);
     });
 
-    void it('bounds the admin note at GIFT_LIMITS.messageMax', () => {
-        assert.equal(GIFT_LIMITS.messageMax, 200);
-        assert.equal(PlayerGiftSchema.safeParse({ ...gift, message: 'x'.repeat(200) }).success, true);
-        assert.equal(PlayerGiftSchema.safeParse({ ...gift, message: 'x'.repeat(201) }).success, false);
+    void it('lets an admin write 1,000 characters, and reads a longer message than it knows of', () => {
+        assert.equal(GIFT_LIMITS.messageMax, 1000);
+        // The bound is the admin request's. A mailbox holding a message past
+        // this build's maximum still parses, whole and uncut.
+        const long = { ...gift, message: 'x'.repeat(GIFT_LIMITS.messageMax + 1) };
+        assert.deepEqual(GiftsResponseSchema.parse({ gifts: [gift, long] }).gifts, [gift, long]);
     });
 
     void it('bounds the spec like a roster entry and keeps its optional extras', () => {
