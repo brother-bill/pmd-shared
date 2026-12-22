@@ -10,7 +10,6 @@ import {
     TRANSFER_ERRORS,
     TRAVEL_RULES,
     arrive,
-    brobotTravelLevel,
     depart,
     departFromPmd,
     giftLearnset,
@@ -28,7 +27,6 @@ import {
 } from '../src';
 import { BROBOT_ID, REGISTER_ID, brobotRow, minecraftState, pmdState, summary } from './travel.fixtures';
 
-const DAY = 86_400_000;
 const options = {
     registerId: REGISTER_ID,
     minecraftLevelCap: TRAVEL_RULES.minecraftLevelMax,
@@ -48,7 +46,6 @@ void describe('travel rules: the numbers', () => {
     void it('are doc 100 §8', () => {
         assert.deepEqual(TRAVEL_RULES, {
             minecraftLevelMax: 50,
-            brobotLevelsPerDay: 10,
             sendsPerDay: 10,
         });
     });
@@ -157,16 +154,6 @@ void describe('travel rules: the level that travels', () => {
         assert.equal(minecraftTravelLevel(35, 20), 35);
         assert.equal(minecraftTravelLevel(80, null, 100), 80);
     });
-
-    void it('to brobot: 10 for each day begun, never below what it came with', () => {
-        assert.equal(brobotTravelLevel(100, { level: 5, stayedMs: 0 }), 15);
-        assert.equal(brobotTravelLevel(12, { level: 5, stayedMs: 1 }), 12);
-        assert.equal(brobotTravelLevel(100, { level: 5, stayedMs: DAY }), 15);
-        assert.equal(brobotTravelLevel(100, { level: 5, stayedMs: DAY + 1 }), 25);
-        assert.equal(brobotTravelLevel(100, { level: 5, stayedMs: 30 * DAY }), 100);
-        assert.equal(brobotTravelLevel(100, { level: 150, stayedMs: DAY }), 150);
-        assert.equal(brobotTravelLevel(100, { level: 5, stayedMs: -DAY }), 15, 'a clock stepped back');
-    });
 });
 
 void describe('travel rules in the travel model', () => {
@@ -227,17 +214,16 @@ void describe('travel rules in the travel model', () => {
         assert.deepEqual(value(arrive('pmd', record, options)).mirror.moves, ['Spore']);
     });
 
-    void it('home to brobot: the stay bounds the level, and only moves that travel are sent', () => {
+    void it('home to brobot: its PMD level whole, and only moves that travel are sent', () => {
         const row = brobotRow({ level: 20 });
         const brought = value(newTravelRecord('brobot', BROBOT_ID, row));
         const home = value(arrive('pmd', brought, options));
-        const stay = { level: 20, stayedMs: 2 * DAY };
         const record = sent(pmdWith({ level: 100, moves }, home), brought);
-        const back = value(arrive('brobot', record, { ...options, brobotStay: stay }));
-        assert.deepEqual(back, { level: 40, moves: ['thunderbolt'] });
+        const back = value(arrive('brobot', record, options));
+        assert.deepEqual(back, { level: 100, moves: ['thunderbolt'] });
 
         const none = sent(pmdWith({ moves: ['Spore'] }, home), brought);
-        assert.deepEqual(value(arrive('brobot', none, { ...options, brobotStay: stay })), { level: 20 });
+        assert.deepEqual(value(arrive('brobot', none, options)), { level: 20 });
     });
 });
 
