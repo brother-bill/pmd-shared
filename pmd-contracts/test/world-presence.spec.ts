@@ -125,6 +125,7 @@ async function runTests(): Promise<void> {
                 fs: 2,
                 vf: 1,
                 shiny: 0,
+                lk: 3,
                 sp: 0x9e3779b9,
                 pt: '0af',
                 helper: 1,
@@ -140,6 +141,10 @@ async function runTests(): Promise<void> {
         await it('takes every Spinda spot seed, none and the full 32-bit word (doc 94 §7)', () => {
             for (const sp of [0, 1, 0x7fffffff, 0x80000000, 0xffffffff])
                 assert.equal(isWorldPresenceValue('sp', sp), true, String(sp));
+        });
+
+        await it('takes every look, the usual colors (0) through alt 9', () => {
+            for (let lk = 0; lk <= 9; lk++) assert.equal(isWorldPresenceValue('lk', lk), true, String(lk));
         });
     });
 
@@ -191,7 +196,7 @@ async function runTests(): Promise<void> {
         });
 
         await it('refuses a string where a number goes, and numbers out of range', () => {
-            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'vf', 'shiny', 'sp', 'helper'])
+            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'vf', 'shiny', 'lk', 'sp', 'helper'])
                 assert.equal(isWorldPresenceValue(key, '1'), false, key);
             for (const [key, value] of [
                 ['x', 100_000.5],
@@ -212,6 +217,10 @@ async function runTests(): Promise<void> {
                 ['sp', 0x100000000],
                 ['sp', 1.5],
                 ['sp', Number.NaN],
+                ['lk', -1],
+                ['lk', 10],
+                ['lk', 1.5],
+                ['lk', Number.NaN],
             ] as const)
                 assert.equal(isWorldPresenceValue(key, value), false, `${key}=${value}`);
         });

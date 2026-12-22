@@ -1,30 +1,30 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: d85d72ace344b97b4cac26fe984fdff1523a4b11
+// Canonical PMD origin/main commit: cf9d60a4aea77d363f08a65a96f4e7934c8637fb
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
 // catalogue, so any input change moves it.
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
-// src/app/shared/config/animated-objects.config.ts: 04b61711ea8592bf295e9e3ddea36182d86f999f137740a16aee119cd713445a
-// src/app/shared/config/balance.config.ts: 3a96621c0e710ba81b6bef5fcb8184bc401174cbb4c2f40df5831c528b864df5
+// src/app/shared/config/animated-objects.config.ts: 67e598452272a45ad74b914691040cb27df42a85a87e0fea53031e1c2f1ff562
+// src/app/shared/config/balance.config.ts: 6a9ed3e6d7457f3b6926d7ff836804cfb9f3bac82f00635ae09660baa0908edf
 // src/app/shared/config/deposit-box.config.ts: 8978206a8ae2f8a494ad84c85d0dd20f1e135c04f98f8c605929a51a6e845893
 // src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
-// src/app/shared/config/exclusive-item-art.config.ts: b271c438f53a6a59c0d52950342e0a394edf5a80caa632d235c5b34972da6dab
+// src/app/shared/config/exclusive-item-art.config.ts: ddf9dec67b3e266eaba553c1ad80052e8f90e97e508d5e97aa680b09d59fe94e
 // src/app/shared/config/exclusive-items/eos-exclusive-item-sprites.generated.ts: ef4449fc74d79381ae862c56ae43b5d2b39a88e25eff3f74f03349b3d9df548a
 // src/app/shared/config/exclusive-items/eos-exclusive-items.generated.ts: a663afde21e1a96f8754c60c184ca10e9cf8b2b794281a56d7805df5eff64af7
 // src/app/shared/config/exclusive-items/exclusive-effect-text.ts: c8cc2e04d946d14cb3324eb3c547dcf0e65e8e6109ea98f2e640f9bc57507756
 // src/app/shared/config/exclusive-items/exclusive-item-additions.ts: c3db8c7893bc6c2925f8a2f14bee622f268a7f5ad296aba0e9b1b4e8d4ff4824
-// src/app/shared/config/exclusive-items/exclusive-item-defs.ts: 9b521d0a353d8a89ba58e44fe8ff29ac5c1836cf752c8fee3b47e7b19f929e62
+// src/app/shared/config/exclusive-items/exclusive-item-defs.ts: 719d542470971a405ef2df08e2aedab313325edae8b0d6faaf087296cee9559a
 // src/app/shared/config/exclusive-items/exclusive-item-id.ts: 33ca1201fc0d6fc8c0ca3ad7ebc3c484540846ac10724dc776c8a56a6c3dab1b
-// src/app/shared/config/exclusive-items/exclusive-items.tracking.ts: 5e39ee5d4671ed5e3f5c64d368887928cd92f8feb171dd62fe13a9c7767a446e
+// src/app/shared/config/exclusive-items/exclusive-items.tracking.ts: 6cb8c86d8894f864b73cd32f6220dcb86f8aaef23933563836556a03dd4663ff
 // src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
 // src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
-// src/app/shared/config/furniture-registry.ts: 285cace5f9341384c64933b2d886800a4b7427e7f19efaf221a9bc2ddced7395
-// src/app/shared/config/item-registry.ts: 3d9aedba2cd3ddd2ca153bb8166d596bbf02f37133c469ba01a7509367c5c6f3
+// src/app/shared/config/furniture-registry.ts: 42a7a870b89d66aa2e9745b0cfd2f93a842ae8fd338a50b21e1ea4466527451a
+// src/app/shared/config/item-registry.ts: 225167dd5a0833147a38cab53c4a2a08661dcdedf8bccd7be52378fa18ac5354
 // src/app/shared/config/music-registry.ts: 277b7267ab464136405bce4deaad280f9f0cc6d76b1770dd40a565eaaea0d110
 // src/app/shared/config/sprite-coverage.ts: 320a5887008629b22b87e9d5421152b6048345407ddd204c6b0cb08f72c0b7d4
-// src/app/shared/config/swatch-registry.ts: ec3be777a22f9c7fec62d17911723925ac672416281a8943a76beb82fdbf5bae
+// src/app/shared/config/swatch-registry.ts: bdadec99ce7ca266ccf31a97e784bd7bb4108581ef450dc6fb6800018ad62d6a
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
 // src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 5a1a63a67a73ba0157ece571a338e7244b4de2773dbe81236145e5d8f79cbc6c
@@ -53,7 +53,7 @@ export interface GiftCatalog {
     readonly plainItems: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = '16000c8579609a6fc990d5ac301271fc26d865728be8e56b53c8a063c9653207';
+export const GIFT_CATALOG_VERSION = 'cf5e7dbd431929c073f5447983812b484dc82a068da4efb6207bbbf94c08985f';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -62,7 +62,7 @@ export const GIFT_CATALOG_VERSION = '16000c8579609a6fc990d5ac301271fc26d865728be
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: 'd85d72ace344b97b4cac26fe984fdff1523a4b11', committedAt: '2026-12-21T04:24:34.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: 'cf9d60a4aea77d363f08a65a96f4e7934c8637fb', committedAt: '2026-12-21T15:54:28.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -2085,6 +2085,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "afire_collar",
         "aged_scarf",
         "aggronite",
+        "air_blade",
         "alakazite",
         "all_mach_orb",
         "all_protect_orb",
@@ -2096,9 +2097,12 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "ampharosite",
         "ancient_ring",
         "angel_scarf",
+        "anger_scarf",
         "anvil",
         "apple_display",
         "apple_red",
+        "aqua_blade",
+        "aqua_mantle",
         "aqua_tie",
         "aquarium",
         "arcade_cabinet",
@@ -2187,6 +2191,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "blueprint",
         "body_collar",
         "bold_belt",
+        "bolt_fang",
         "bonsly_card",
         "bonsly_dew",
         "bookcase_wide",
@@ -2301,6 +2306,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "chime_scarf",
         "chimecho_bell_stand",
         "chisel",
+        "chitin_bow",
         "clay",
         "clay_planter",
         "clay_vase",
@@ -2332,6 +2338,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "cottage_log_stool",
         "cottage_mushroom_stool",
         "cotton_torc",
+        "counter_ruff",
         "courage_dust",
         "cover_armor",
         "cower_sash",
@@ -2376,6 +2383,8 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "desert_bow",
         "desk_study",
         "diancite",
+        "diary_green",
+        "diary_purple",
         "dining_table",
         "dodge_bow",
         "dojo_dummy",
@@ -2417,6 +2426,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "dust_scarf",
         "dustox_bow",
         "dye",
+        "eager_brooch",
         "easy_charm",
         "eevee_card",
         "eevee_tail",
@@ -2508,6 +2518,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "fish_mount",
         "flabby_belt",
         "flame_bangle",
+        "flare_fang",
         "flash_tag",
         "float_aid",
         "float_card",
@@ -2567,6 +2578,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "flowers_windflower_1",
         "flowers_windflower_2",
         "flowers_windflower_wild",
+        "fluffy_scarf",
         "flying_gummi",
         "foe_hold_orb",
         "forest_ore",
@@ -2612,6 +2624,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "gliscor_cape",
         "glitter_robe",
         "glittery_bow",
+        "glowing_bow",
         "glue",
         "glutton_cape",
         "goggle_specs",
@@ -2623,6 +2636,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "gone_pebble",
         "gore_scarf",
         "grace_scarf",
+        "grass_blade",
         "grass_dust",
         "grass_guard",
         "grass_gummi",
@@ -2642,6 +2656,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "ground_gummi",
         "grovy_card",
         "grovy_shoot",
+        "guard_bow",
         "guard_claw",
         "guard_collar",
         "guard_drink",
@@ -2660,6 +2675,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "happiny_card",
         "happiny_dew",
         "happy_rock",
+        "hard_helmet",
         "hasty_bow",
         "havoc_robe",
         "heal_seed",
@@ -2685,6 +2701,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "honey",
         "honey_rock",
         "horizon_bow",
+        "horn_torc",
         "hot_pebble",
         "hot_spring",
         "houndoominite",
@@ -2695,6 +2712,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "hydro_band",
         "hydro_jaw",
         "ice_gummi",
+        "ice_sash",
         "icy_dust",
         "iggly_card",
         "iggly_dew",
@@ -2739,6 +2757,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "keepsake_teacup",
         "kelp_hat",
         "key",
+        "king_cap",
         "king_sash",
         "kings_rock",
         "kiss_charm",
@@ -2805,6 +2824,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "magne_torc",
         "magneton_bow",
         "mailbox",
+        "makuhit_belt",
         "manectite",
         "mantine_card",
         "mantine_foam",
@@ -2830,6 +2850,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "meta_torc",
         "metagrossite",
         "metal_coat",
+        "meteor_torc",
         "mewtwonite_x",
         "mewtwonite_y",
         "midair_scarf",
@@ -2926,9 +2947,11 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "pidgeot_torc",
         "pidgeotite",
         "pierce_band",
+        "pierce_drill",
         "pikachu_card",
         "pikachu_hair",
         "pink_silk",
+        "pinsir_sash",
         "pinsirite",
         "piplup_card",
         "piplup_foam",
@@ -2958,6 +2981,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "pot",
         "potters_wheel",
         "power_band",
+        "power_bangle",
         "power_drink",
         "predict_torc",
         "pretty_bow",
@@ -2965,6 +2989,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "prin_card",
         "prin_crest",
         "prin_foam",
+        "prism_ruff",
         "probo_hat",
         "protect_mask",
         "protector",
@@ -2974,6 +2999,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "psychic_gummi",
         "psyduck_hat",
         "punching_bag",
+        "punish_torc",
         "pure_heart",
         "purple_silk",
         "quag_torc",
@@ -2988,6 +3014,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "raichu_hair",
         "rain_crown",
         "rainbow_gummi",
+        "ratta_scarf",
         "ravage_ring",
         "rawst_berry",
         "razor_claw",
@@ -3013,6 +3040,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "robust_bow",
         "rock_dust",
         "rock_gummi",
+        "rock_sash",
         "rouse_charm",
         "royal_silk",
         "rug_long",
@@ -3021,6 +3049,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "ruin_armlet",
         "ruin_scarf",
         "ruler",
+        "rushing_bow",
         "rustic_stool",
         "sablenite",
         "sacred_scarf",
@@ -3066,6 +3095,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "silver_spike",
         "silver_veil",
         "sitrus_berry",
+        "skar_cape",
         "skitty_card",
         "skitty_fang",
         "skull_helmet",
@@ -3100,6 +3130,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "sparkle_ruff",
         "special_band",
         "speed_tag",
+        "spike_brooch",
         "spinda_juice_bar",
         "spinning_wheel",
         "spooky_candelabra",
@@ -3134,6 +3165,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "steel_charm",
         "steel_dust",
         "steel_gummi",
+        "steel_sash",
         "steelixite",
         "stench_sash",
         "stern_sash",
@@ -3148,6 +3180,8 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "straw_cape",
         "stream_charm",
         "string",
+        "strong_belt",
+        "strong_sash",
         "stump_chair",
         "stump_chair_indoors",
         "stump_table",
@@ -3424,6 +3458,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "tenta_cape",
         "terra_ring",
         "thick_scarf",
+        "thorned_torc",
         "thrust_belt",
         "thunder_dust",
         "thundershard",
@@ -3436,6 +3471,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "tile_signal",
         "tile_switch",
         "tile_wonder",
+        "time_shield",
         "tm_acid_spray",
         "tm_acrobatics",
         "tm_aerial_ace",
@@ -3770,12 +3806,14 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "vibra_scarf",
         "vicious_bow",
         "victree_torc",
+        "vigor_sash",
         "vile_seed",
         "vile_tag",
         "violent_seed",
         "vivid_silk",
         "volt_bangle",
         "volt_charm",
+        "volt_torc",
         "voltaic_band",
         "voltaic_rock",
         "vulcan_rock",
@@ -3809,6 +3847,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "watering_can_gold",
         "wave_jewel",
         "weather_band",
+        "weather_cape",
         "weavile_claw",
         "weavile_fang",
         "weeds",
@@ -3837,6 +3876,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "wood",
         "wool_bow",
         "wool_tuft",
+        "wooper_bow",
         "woven_basket",
         "wreath_flower",
         "wreath_ribbon",
@@ -4022,6 +4062,8 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "defense_scarf",
         "desk_study",
         "diancite",
+        "diary_green",
+        "diary_purple",
         "dining_table",
         "dojo_dummy",
         "doll_bulbasaur",

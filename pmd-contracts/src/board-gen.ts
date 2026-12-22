@@ -1,6 +1,7 @@
-import type { BoardDungeon, Mission, MissionType } from './mission';
+import type { BoardDungeon, Mission, MissionType, MissionVariant } from './mission';
 import {
-    BOARD_FLOOR_RULE_FROM_DAY, DEFAULT_BOARD_DUNGEONS, MIN_BOARD_TARGET_FLOOR, MIN_ESCORT_FLOOR,
+    BOARD_FLOOR_RULE_FROM_DAY, BOARD_VARIANTS_FROM_DAY, DEFAULT_BOARD_DUNGEONS, MIN_BOARD_TARGET_FLOOR,
+    MIN_ESCORT_FLOOR, TREASURE_HUNT_BOX_ID,
 } from './mission';
 import type { BoardDifficulty } from './board-rewards';
 import { rollBoardReward } from './board-rewards';
@@ -111,15 +112,60 @@ export function rollTargetFloor(u: number, type: MissionType, dayKey?: string): 
 }
 
 /**
+ * What a notice of each type may be posted as, each entry equally likely
+ * (undefined is the plain job): half the escorts are bodyguard jobs, half the
+ * find-item notices are treasure hunts, and an outlaw notice is any of its
+ * four. A type not listed is always plain.
+ */
+const VARIANT_ROLLS: Readonly<Partial<Record<MissionType, readonly (MissionVariant | undefined)[]>>> = {
+    'escort': [undefined, 'bodyguard'],
+    'find-item': [undefined, 'treasure-hunt'],
+    'defeat-outlaw': [undefined, 'thief', 'monster-house', 'impostor'],
+};
+
+/**
+ * Notice `i` of `dateUtc`'s board with its special job rolled. The roll has a
+ * stream of its own, never the board's, so nothing but `variant` and
+ * `target` can differ from the plain notice, on this one or any other.
+ */
+function withVariant(mission: Mission, dateUtc: string, i: number): Mission {
+    const rolls = VARIANT_ROLLS[mission.type];
+    if (!rolls) return mission;
+    const rng = mulberry32(hashString(`${dateUtc}:variant:${i}`));
+    const variant = pick(rng, rolls);
+    if (!variant) return mission;
+    // The attacker, the box, or the outlaw the notice already names.
+    if (variant === 'bodyguard') return { ...mission, variant, target: pick(rng, OUTLAW_SPECIES) };
+    if (variant === 'treasure-hunt') return { ...mission, variant, target: TREASURE_HUNT_BOX_ID };
+    return { ...mission, variant };
+}
+
+/**
  * The day's mission board: 8–12 missions spanning difficulty 1–5. Never an
  * escort to floor 1 (`isUnfinishableEscort`), and from
  * `BOARD_FLOOR_RULE_FROM_DAY` on no notice of any type there
- * (`rollTargetFloor`).
+ * (`rollTargetFloor`). From `BOARD_VARIANTS_FROM_DAY` on, some notices are
+ * special jobs (`withVariant`).
  *
  * @param dateUtc - 'YYYY-MM-DD' (UTC); boards reset at 00:00 UTC
  * @param universe - dungeon pool; defaults to the shared registry snapshot
  */
 export function generateDailyBoard(
+    dateUtc: string,
+    universe: readonly BoardDungeon[] = DEFAULT_BOARD_DUNGEONS,
+): Mission[] {
+    const board = generatePlainBoard(dateUtc, universe);
+    // `YYYY-MM-DD` keys order as strings.
+    if (dateUtc < BOARD_VARIANTS_FROM_DAY) return board;
+    return board.map((mission, i) => withVariant(mission, dateUtc, i));
+}
+
+/**
+ * The day's board before any special job, every field off the board's one
+ * stream. Exported for the spec, which holds `generateDailyBoard` to it;
+ * everything else reads that.
+ */
+export function generatePlainBoard(
     dateUtc: string,
     universe: readonly BoardDungeon[] = DEFAULT_BOARD_DUNGEONS,
 ): Mission[] {

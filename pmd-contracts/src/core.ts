@@ -247,16 +247,21 @@ export {
     CompleteBoardMissionResponseSchema,
     MissionSchema,
     MissionTypeSchema,
+    MissionVariantSchema,
     BOARD_FLOOR_RULE_FROM_DAY,
+    BOARD_VARIANTS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
     MIN_BOARD_TARGET_FLOOR,
     MIN_ESCORT_FLOOR,
     MISSION_MAX_TARGET_FLOOR,
+    TREASURE_HUNT_BOX_ID,
     isUnfinishableEscort,
+    missionVariantOf,
 } from './mission';
 export type {
     Mission,
     MissionType,
+    MissionVariant,
     BoardDungeon,
 } from './mission';
 
@@ -597,6 +602,7 @@ export {
     SEEDED_INPUT_LOG_LIMITS,
     SEEDED_INPUT_LOG_VERSION,
     SEEDED_LOG_ACTION_OPS,
+    SEEDED_LOG_BAZAAR_STALLS,
     SEEDED_LOG_CHECKOUT_ANSWERS,
     SEEDED_LOG_DIRECTIONS,
     SEEDED_LOG_YES_NO_OPS,
@@ -609,6 +615,7 @@ export type {
     SeededInputLogRead,
     SeededLogAction,
     SeededLogActionType,
+    SeededLogBazaarStall,
     SeededLogCheckoutAnswer,
     SeededLogChoice,
     SeededLogDirection,

@@ -64,14 +64,15 @@ const SET_POOL = WARES_CATALOG.filter(row => row.kind === 'furniture' && row.set
  * set slots (2026-11-24), then with Hearthside Kitchen's eight Wares rows
  * (2026-11-24), then with Brookstone Washroom's six (2026-11-24), then
  * with Chartroom Study's five (2026-11-24), then with Snug Burrow's five
- * (2026-11-25), then with Emberglow Parlor's five (2026-11-25).
+ * (2026-11-25), then with Emberglow Parlor's five (2026-11-25), then with
+ * the two diaries (2026-12-21).
  */
 const BEFORE_SET_SLOTS: Readonly<Record<string, readonly string[]>> = {
     '2026-11-24': [
-        'cafe_cup_stack:3',
-        'chart_map_table:2',
-        'extra_rug_rolled:3',
-        'pokeball_clock:2',
+        'cafe_herb_pot:3',
+        'chart_ship_lantern:2',
+        'extra_mirror_gold:3',
+        'pokeball_bin:2',
         'pokeball_stool:3',
         'storage_box:3',
         'wall_mirror:2',
@@ -79,20 +80,20 @@ const BEFORE_SET_SLOTS: Readonly<Record<string, readonly string[]>> = {
     '2027-03-15': [
         'cafe_cake_stand:3',
         'chart_ship_lantern:1',
-        'cottage_acorn_lamp:3',
+        'cottage_fern:3',
         'cottage_mushroom_stool:3',
-        'extra_rug_rolled:1',
-        'flowers_lavender_2:2',
-        'flowers_rose_2:1',
-        'flowers_tropical_1:1',
+        'extra_mirror_gold:1',
+        'flowerpot_white:2',
+        'flowers_rose_1:1',
+        'flowers_town_4:1',
         'logs_large:2',
     ],
     '2027-07-04': [
         'cottage_honey_pot:1',
         'cottage_log_stool:1',
         'crystal_glow_shroom:1',
-        'ember_side_table:1',
-        'extra_grandfather_clock:3',
+        'ember_sconce:1',
+        'extra_globe_blue:3',
         'extra_side_table_lamp:1',
         'storage_box:2',
         'table:2',

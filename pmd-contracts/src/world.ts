@@ -237,6 +237,11 @@ export const WORLD_PRESENCE_KEYS = [
     'vf',
     // The leader's coat (0/1): a stranger's shiny is as public as its species.
     'shiny',
+    // The body's look (pmd-online's altcolor-look.ts): alt n of SpriteCollab's
+    // alternate colors, 0 = usual colors. As public as the coat, like
+    // `shiny`; the receiver draws the usual colors for a species with no art
+    // for that alt.
+    'lk',
     // The leader's Spinda spot seed (pmd-online doc 94 §7): a 32-bit word,
     // 0 = none. A stranger's spot pattern is as public as its coat, like
     // `shiny`; the receiver draws it only on a Spinda.
@@ -378,6 +383,8 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     fs: z.number().int().min(0).max(2),
     vf: presenceBit,
     shiny: presenceBit,
+    // pmd-online's ALTCOLOR_LOOK_MAX (9) bounds it, as `parsePresence` does.
+    lk: z.number().int().min(0).max(9),
     sp: z.number().int().min(0).max(0xffffffff),
     tm: z.string().regex(WORLD_TOWN_MEGA_RE),
     pt: WorldPartyTagSchema,
