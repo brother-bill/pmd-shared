@@ -13,6 +13,7 @@ import {
     ImportStockSchema,
     ImportTradeSchema,
     LedgerPageSchema,
+    MARKET_CONFIG,
     ListingSchema,
     MarketPageSchema,
     MarketQuerySchema,
@@ -439,7 +440,9 @@ export const pmdBuyFromImportStall = defineRoute({
         ${REFUSALS} Refused 409 \`frozen\` for a frozen account; 400
         \`not-eligible\` for an item the Post does not trade; 409
         \`cap-reached\` past the day's import purchases for your rank tier
-        (\`dailyImportBuysForTier\`); 400 \`out-of-stock\` when the item is not
+        (\`dailyImportBuysForTier\`); 409 \`unit-cap\` when \`qty\` would take
+        the account past \`MARKET_CONFIG.importUnitsPerItemPerDay\`
+        (${MARKET_CONFIG.importUnitsPerItemPerDay}) units of this item today; 400 \`out-of-stock\` when the item is not
         on today's stall, and 409 \`out-of-stock\` when fewer than \`qty\` are
         left; 400 \`insufficient-wallet\` when the wallet cannot pay; 409
         \`vault-full\` when the item would open a stack past
@@ -459,7 +462,7 @@ export const pmdBuyFromImportStall = defineRoute({
             Nothing written
         `, body: PmdErrorResponse },
         ...signedIn,
-        409: { description: '`frozen`, `cap-reached` (the daily import cap), `out-of-stock` (too few left) or `vault-full`. Nothing written', body: PmdErrorResponse },
+        409: { description: '`frozen`, `cap-reached` (the daily import cap), `unit-cap` (the day\'s units of this item), `out-of-stock` (too few left) or `vault-full`. Nothing written', body: PmdErrorResponse },
         ...idempotencyMismatch,
         ...writeThrottled,
         ...marketPaused,
@@ -538,6 +541,11 @@ export const pmdLodgeParcel = defineRoute({
         offer leaves the sender's vault now and is escrowed on the parcel;
         the ask moves only if the recipient accepts. The parcel expires after
         \`MARKET_CONFIG.parcelExpiryDays\` (3) days, returning the offer.
+
+        The Poké in the offer pays a fee (\`parcelPokeFeeFor\`:
+        \`MARKET_CONFIG.parcelPokeFeeRate\`, rounded down), taken out of what
+        the recipient gets and destroyed; goods travel free. A parcel that
+        comes back returns the fee too.
 
         ${REFUSALS} Refused 409 \`frozen\` for a frozen account; 400
         \`own-listing\` for a parcel to yourself; 404 \`parcel-gone\` when no

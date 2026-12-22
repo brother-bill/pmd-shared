@@ -17,6 +17,8 @@ import {
 export { sameGeneratedCatalog, type GitReader };
 
 const REGISTRY = 'src/app/shared/config/item-registry.ts';
+/** The game's own answer to what one player may hand another (pmd-online doc 54 §2). */
+const TRADE = 'src/app/shared/lib/items/item-trade.ts';
 const OUTPUT = resolve(__dirname, '../../src/rescue-gift-items.generated.ts');
 const ROOT = resolve(__dirname, '../../../../..');
 
@@ -34,7 +36,11 @@ export function generateRescueGiftItems(
     return evaluateRegistry(commit, path => showCommitted(source, commit, path));
 }
 
-/** Evaluate all runtime imports; exported for deterministic input-integrity tests. */
+/**
+ * Every registry item a party trade allows, by the game's own `isTradeable`,
+ * so the list follows a change to that rule. Evaluates all runtime imports;
+ * exported for deterministic input-integrity tests.
+ */
 export function evaluateRegistry(commit: string, read: (path: string) => string): string {
     const { load, hashes } = createModuleLoader(read, 'registry');
     const {
@@ -42,6 +48,8 @@ export function evaluateRegistry(commit: string, read: (path: string) => string)
         POKE_MONEY_ITEM_ID: currency,
         EGG_ITEM_ID: egg,
     } = load(REGISTRY);
+    const { isTradeable } = load(TRADE);
+    if (typeof isTradeable !== 'function') throw new Error('Missing isTradeable rule');
     if (!registry || typeof registry !== 'object' || currency !== 'poke_money') {
         throw new Error('Missing complete ITEM_REGISTRY or currency definition');
     }
@@ -66,13 +74,18 @@ export function evaluateRegistry(commit: string, read: (path: string) => string)
     }
     const ids = entries
         .map(([id]) => id)
-        .filter(id => id !== currency && id !== egg)
+        .filter(id => isTradeable(id) === true)
         .sort();
+    // Whatever the trade rule becomes, neither of these is ever a gift.
+    for (const id of [currency, egg]) {
+        if (ids.includes(id)) throw new Error(`The trade rule allows ${id}`);
+    }
+    if (ids.length < 200) throw new Error('The trade rule allows too few items');
     return [
         '// GENERATED FILE — DO NOT EDIT BY HAND.',
         '// Canonical PMD origin/main commit: ' + commit,
         '// Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>',
-        '// Every evaluated runtime input (SHA-256); only the currency pseudo-item and the Egg are excluded.',
+        '// Every evaluated runtime input (SHA-256); the items a party trade allows (isTradeable).',
         ...[...hashes]
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([path, hash]) => `// ${path}: ${hash}`),

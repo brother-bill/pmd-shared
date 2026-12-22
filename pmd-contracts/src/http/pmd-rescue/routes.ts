@@ -206,7 +206,8 @@ export const pmdCompleteRescue = defineRoute({
         caps are the pair's (\`rpWon\`: how often this poster and rescuer
         have completed each other's SOSes in the last day and week) and 5
         rescue credits a day for the rescuer. A completion that wins credits
-        the rescuer's vault, once: a replay never does.
+        the rescuer's vault, once: a replay never does. \`postCredit\` says
+        how much, or why none (absent from an older server).
 
         A completion past a cap still succeeds, with \`rewardWon: false\` and
         \`rewardItemId\` null, and leaves the reward on offer: the next

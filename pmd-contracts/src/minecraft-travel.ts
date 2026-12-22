@@ -257,6 +257,12 @@ export type MinecraftDepositRequest = z.infer<typeof MinecraftDepositRequestSche
  *  - `foreign-pokemon`: `registerId` belongs to another account.
  *  - `not-in-minecraft`: `registerId` is not held by Minecraft (already home).
  *  - `register-closed`: `registerId` was released or transferred.
+ *  - `daily-limit`: a first arrival past the account's
+ *    `REGISTER_CONFIG.sealedArrivalsPerDay` for the game day. It stays in
+ *    Minecraft and may be deposited on a later day, under a new `transferId`.
+ *    A Pokémon coming back is never refused it. api-time must not send it
+ *    before the mod release that knows it is live: an older mod cannot read
+ *    the answer.
  */
 export const MinecraftDepositRefusalSchema = z.enum([
     'not-linked',
@@ -265,6 +271,7 @@ export const MinecraftDepositRefusalSchema = z.enum([
     'foreign-pokemon',
     'not-in-minecraft',
     'register-closed',
+    'daily-limit',
 ]);
 export type MinecraftDepositRefusal = z.infer<typeof MinecraftDepositRefusalSchema>;
 

@@ -303,16 +303,26 @@ async function runTests(): Promise<void> {
         }
     });
 
-    await it('retains the complete known catalog including materials, tools and crafted-only goods', () => {
+    await it('lists what a party trade allows, materials and crafted-only goods included', () => {
         assert.ok(RESCUE_GIFT_ITEM_IDS.length > 200);
         assert.deepEqual([...RESCUE_GIFT_ITEM_IDS].sort(), RESCUE_GIFT_ITEM_IDS);
         assert.equal(new Set(RESCUE_GIFT_ITEM_IDS).size, RESCUE_GIFT_ITEM_IDS.length);
-        for (const id of ['oran_berry', 'watering_can', 'toolbox', 'wood', 'craft_barrel_of_wood'])
+        for (const id of ['oran_berry', 'wood', 'craft_barrel_of_wood', 'pecha_scarf'])
             assert.equal(isRescueGiftItemId(id), true, id);
         // The Egg is tied to the save's eggs record (pmd-online doc 91 §8), so a
         // crafted request naming one is refused like Poké.
-        for (const id of ['', 'poke_money', 'egg', 'unknown_item'])
+        // Tools, keys, boxes and exclusive items stay with their owner (pmd-online doc 100 §4.8).
+        for (const id of ['', 'poke_money', 'egg', 'unknown_item', 'watering_can', 'toolbox', 'key', 'box_deluxe', 'grass_silk'])
             assert.equal(isRescueGiftItemId(id), false, id);
+    });
+
+    await it('still parses a thank-you for an item the list has since left out, on the wire and in a save', () => {
+        const old = { kind: 'item' as const, itemId: 'watering_can' };
+        assert.equal(isRescueGiftItemId(old.itemId), false);
+        assert.deepEqual(SendRescueThanksRequestSchema.parse({ gift: old }), { gift: old });
+        const waiting = { ...receive, gift: old };
+        const journal = { [key(waiting)]: waiting };
+        assert.deepEqual(PmdSaveBlobSchema.parse(save(journal)).profile.rescueThanksJournal, journal);
     });
 }
 

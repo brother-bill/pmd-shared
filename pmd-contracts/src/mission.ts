@@ -293,9 +293,45 @@ export const CompleteBoardMissionRequestSchema = z.object({
     missionId: z.string().max(64),
 });
 
+/**
+ * Why a claim paid no Post credit, for the ids a client has words for:
+ *
+ * - `no-run`: the server has no run on record that fits the claim (it was
+ *   played offline, say);
+ * - `daily-cap`: the account has earned the day's credits of this kind;
+ * - `pair-cap`: these two players have rescued each other as often as counts;
+ * - `reward-taken`: the reward went to rescuers who set out earlier.
+ */
+export const POST_CREDIT_REASONS = ['no-run', 'daily-cap', 'pair-cap', 'reward-taken'] as const;
+export type PostCreditReason = (typeof POST_CREDIT_REASONS)[number];
+
+/** True for a reason this client has words for (`POST_CREDIT_REASONS`). */
+export function isPostCreditReason(reason: string): reason is PostCreditReason {
+    return (POST_CREDIT_REASONS as readonly string[]).includes(reason);
+}
+
+/**
+ * What a claim paid into the Post Vault, and why it paid nothing (pmd-online
+ * doc 100 §6). An optional `postCredit` on the board, rescue and raid answers;
+ * absent means the answer does not say, as from an older server.
+ */
+export const PostCreditSchema = z.object({
+    /** Vault Poké this claim was paid; 0 when it was paid none. */
+    paid: z.number().int().nonnegative(),
+    /**
+     * Why `paid` is 0; null when it was paid, or when no reason is given. Any
+     * well-formed id parses, so a reason added later never fails an older
+     * client: show words only for `isPostCreditReason`.
+     */
+    reason: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).nullable(),
+});
+export type PostCredit = z.infer<typeof PostCreditSchema>;
+
 /** What completing it paid; `alreadyCompleted` replays pay nothing. */
 export const CompleteBoardMissionResponseSchema = z.object({
     rpAwarded: z.number().int(),
     moneyAwarded: z.number().int(),
     alreadyCompleted: z.boolean(),
+    /** The vault's share of the reward; absent from an older server. */
+    postCredit: PostCreditSchema.optional(),
 });
