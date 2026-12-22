@@ -293,4 +293,6 @@ export const TRANSFER_ERRORS = {
     blocked: 'transfer_blocked',
     /** 409 — another transfer of the same Pokémon is in flight. */
     inProgress: 'transfer_in_progress',
+    /** 409 — the account has made the day's sends to brobot (`TRAVEL_RULES.sendsPerDay`). */
+    dailySendLimit: 'transfer_daily_send_limit',
 } as const;
