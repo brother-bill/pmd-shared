@@ -1,11 +1,15 @@
 /**
  * Wiki comments and their votes (api-time `PmdWikiController` and
  * `PmdWikiVotesController`, both under `pmd/wiki`): the two public reads,
- * the author's three writes, and the thumbs on a comment.
+ * the author's three writes, and the thumbs on a comment. And the Discuss
+ * button's redirect to a move's or ability's Discord forum post (#7235).
  */
 import { defineRoute, doc, intParam } from '@singularity/http-contract';
 import {
     CastWikiVoteSchema,
+    DISCUSSION_TOPIC_ERRORS,
+    DISCUSSION_TOPIC_KEY_MAX,
+    DISCUSSION_TOPIC_KINDS,
     EditWikiCommentSchema,
     PATCH_NONE,
     PATCH_NOTE_LIMITS,
@@ -269,6 +273,50 @@ export const pmdRemoveWikiCommentVote = defineRoute({
     },
 });
 
+export const pmdOpenWikiDiscussion = defineRoute({
+    operationId: 'pmdOpenWikiDiscussion',
+    method: 'get',
+    path: '/pmd/wiki/discuss/{kind}/{id}',
+    tags: ['PmdWiki'],
+    security: [],
+    summary: 'Open a move\'s or ability\'s Discord discussion (redirect)',
+    description: doc`
+        The wiki's Discuss button (#7235, owner 2026-12-20): a browser
+        navigation, not a fetch. Public: no session is read. Answers 302 with
+        \`Location\` set to the topic's post in the Discord server's forum.
+
+        One post per topic, made on demand: the first press for a topic
+        creates its post, and every press after that, by anyone, redirects to
+        that same post. A press creates the post at most once, however many
+        arrive together.
+
+        The topics are \`DISCUSSION_TOPICS\` (\`findDiscussionTopic(kind, id)\`):
+        every move and ability a player can meet, \`id\` in @pkmn's \`toID\`
+        form, the wiki page's anchor (\`thunderpunch\`). A pair the list does
+        not hold is 404 \`${DISCUSSION_TOPIC_ERRORS.notFound}\`, and Discord is
+        not asked. When the post cannot be made or found because the bot
+        cannot reach Discord, or the forum is at Discord's active-thread
+        limit, the answer is 503 \`${DISCUSSION_TOPIC_ERRORS.unavailable}\`;
+        nothing is stored, so a later press tries again.
+    `,
+    params: z.object({
+        kind: z.enum(DISCUSSION_TOPIC_KINDS).meta({ description: 'What the topic is: `move` or `ability`.' }),
+        id: z.string().min(1).max(DISCUSSION_TOPIC_KEY_MAX).meta({ description: 'The move\'s or ability\'s id, @pkmn\'s `toID` of its name (`thunderpunch`).' }),
+    }),
+    responses: {
+        302: {
+            description: 'The topic\'s Discord post, created first if this is its first press',
+            headers: z.object({
+                Location: z.url().meta({ description: 'The forum post\'s URL, `https://discord.com/channels/<server>/<post>`.' }),
+            }),
+        },
+        400: { description: `\`kind\` is not one of ${DISCUSSION_TOPIC_KINDS.join(', ')}, or \`id\` is empty or over ${DISCUSSION_TOPIC_KEY_MAX} characters`, body: PmdErrorResponse },
+        404: { description: `The kind and id name no topic: \`message\` is \`${DISCUSSION_TOPIC_ERRORS.notFound}\``, body: PmdErrorResponse },
+        ...throttled('wiki-discuss'),
+        503: { description: `The bot cannot reach Discord, or the forum is at Discord's active-thread limit: \`message\` is \`${DISCUSSION_TOPIC_ERRORS.unavailable}\``, body: PmdErrorResponse },
+    },
+});
+
 export const pmdWikiRoutes = [
     pmdListWikiComments,
     pmdListWikiCommentReplies,
@@ -277,4 +325,5 @@ export const pmdWikiRoutes = [
     pmdDeleteWikiComment,
     pmdVoteOnWikiComment,
     pmdRemoveWikiCommentVote,
+    pmdOpenWikiDiscussion,
 ] as const;
