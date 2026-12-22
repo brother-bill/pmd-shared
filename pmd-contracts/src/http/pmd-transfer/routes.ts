@@ -133,11 +133,9 @@ export const pmdSendBackToBrobot = defineRoute({
         as 100 returns as 150. The client removes the roster entry with
         \`pokemon.id\`.
 
-        A visit raises that level by at most ${TRAVEL_RULES.brobotLevelsPerDay} for each day it
-        lasted, and only moves the species, or one it evolved from, can
-        learn are sent. An account may send ${TRAVEL_RULES.sendsPerDay} Pokémon back in a game
-        day; past that it is a 409 \`transfer_daily_send_limit\` with
-        nothing moved.
+        Only moves the species, or one it evolved from, can learn are
+        sent. An account may send ${TRAVEL_RULES.sendsPerDay} Pokémon back in a game day; past
+        that it is a 409 \`transfer_daily_send_limit\` with nothing moved.
 
         One transaction, as a bring: a brobot failure is 502
         \`brobot_unavailable\` with nothing changed here either.
