@@ -33,11 +33,23 @@ export const pmdGetSave = defineRoute({
         answer for an account other than the one it asked for. A slot
         never stored reads as no save (\`savedAt\`, \`schemaVersion\` and
         \`blob\` null).
+
+        A server that keeps the roster as rows says so in \`rosterRows\`
+        (the slot's generation and highest row \`seq\`), and builds the
+        blob's \`roster\` from the slot's rows, unless \`rows\` asks for it
+        empty.
     `,
     query: z.object({
         slot: slot.optional().meta({ description: doc`
             Which save slot to read; absent is 1. The answer is that slot
             alone, and says which slot it is.
+        ` }),
+        rows: z.enum(['true', '1']).optional().meta({ description: doc`
+            \`true\` (or \`1\`): the client reads the roster as rows
+            (\`GET /pmd/roster\`), so a server that keeps rows answers the
+            blob with \`roster\` empty. Absent, or from a server that keeps
+            no rows (the answer has no \`rosterRows\`), \`roster\` is the
+            slot's whole roster, as for every client before rows.
         ` }),
     }),
     responses: {
@@ -85,6 +97,14 @@ export const pmdPutSave = defineRoute({
         that \`blob\` in place of its local save, or its next push carries
         the same values again. A save that is not valid at all is still
         refused 400.
+
+        \`rosterRows\` marks a client that keeps the roster as rows, and
+        only one whose last answer carried \`rosterRows\` sends it:
+        \`push\`, its changes go through \`POST /pmd/roster/changes\` and
+        this \`roster\` is compared with the rows, never applied to them;
+        \`held\`, \`roster\` is sent empty and ignored. Absent, a server
+        that keeps rows turns \`roster\` into row changes behind the guards
+        above, so a client from before rows keeps working.
     `,
     query: z.object({
         fork: z.enum(['true', '1']).optional().meta({ description: doc`

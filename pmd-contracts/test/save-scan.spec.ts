@@ -9,6 +9,7 @@ import {
     SaveClampSchema,
     SaveScanResultSchema,
     clampImpossibleSave,
+    clampRosterEntry,
     pmdXpForLevel,
     saveBaseFigures,
     saveItemQuantities,
@@ -213,6 +214,46 @@ void describe('clampImpossibleSave', () => {
         const { blob, clamps } = clampImpossibleSave(odd);
         assert.deepEqual(clamps, []);
         assert.deepEqual(blob, odd);
+    });
+});
+
+void describe('clampRosterEntry', () => {
+    /** Every roster clamp at once, on two entries, beside one the clamp leaves alone. */
+    function impossibleRoster(): PmdSaveBlob {
+        const save = progressed();
+        save.roster[0] = { ...save.roster[0], level: 250, dexNo: 9999, moves: ['a', 'b', 'c', 'd', 'e'], pp: [1, 2, 3, 4, 5, 6] };
+        save.roster[2] = { ...save.roster[2], level: 0, dexNo: -1 };
+        return save;
+    }
+
+    void it('is clampImpossibleSave\'s roster rule: entry by entry, the same entries and the same clamps', () => {
+        for (const save of [progressed(), impossibleRoster()]) {
+            const whole = clampImpossibleSave(save);
+            const roster = (whole.blob as PmdSaveBlob).roster;
+            const one = save.roster.map((entry, index) => clampRosterEntry(entry, `roster.${index}`));
+            assert.deepEqual(one.map(result => result.entry), roster);
+            assert.deepEqual(one.flatMap(result => result.clamps), whole.clamps.filter(clamp => clamp.path.startsWith('roster.')));
+        }
+    });
+
+    void it('names each clamp by the field alone when no path is given', () => {
+        const { entry, clamps } = clampRosterEntry(impossibleRoster().roster[0]);
+        assert.deepEqual(clamps, [
+            { path: 'dexNo', before: 9999, after: 1025 },
+            { path: 'level', before: 250, after: 100 },
+            { path: 'moves.length', before: 5, after: 4 },
+            { path: 'pp.length', before: 6, after: 4 },
+        ]);
+        for (const clamp of clamps) SaveClampSchema.parse(clamp);
+        assert.equal(PmdSaveBlobSchema.shape.roster.element.parse(entry).level, 100);
+    });
+
+    void it('never changes its input, and leaves what is not an object as it is', () => {
+        const raw = impossibleRoster().roster[0];
+        const before = JSON.stringify(raw);
+        clampRosterEntry(raw, 'x');
+        assert.equal(JSON.stringify(raw), before);
+        for (const odd of [null, undefined, 7, 'mon', [1]]) assert.deepEqual(clampRosterEntry(odd), { entry: odd, clamps: [] });
     });
 });
 

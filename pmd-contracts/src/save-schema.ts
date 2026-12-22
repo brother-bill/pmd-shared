@@ -771,6 +771,50 @@ export const SaveRevisionSchema = z.number().int().nonnegative();
 export const SaveAccountIdSchema = z.number().int().positive();
 
 /**
+ * The roster as server rows (pmd-online `docs/design/96-roster-rows.md`,
+ * written as doc 94, #7237): what a server that keeps the roster as rows
+ * says on every save answer (`SaveResponse.rosterRows`).
+ *
+ * - `generation`: the slot's generation, its `slotRevision`. The roster
+ *   routes (`roster-rows.ts`) are sent it and refuse any other with 409
+ *   `SAVE_ERRORS.superseded`.
+ * - `seq`: the highest row sequence number the slot holds in that
+ *   generation (0: no row yet). Server-assigned, one sequence for every
+ *   row, in commit order within an account.
+ *
+ * Absent means the server does not keep rows (today's server, or one with
+ * rows switched off): the client then sends `roster` whole in every PUT and
+ * calls no roster route, so a server rolled back to a build without rows
+ * gets whole saves again without a client release (doc 96 §5.3).
+ */
+export const SaveRosterRowsSchema = z.object({
+    generation: SaveRevisionSchema,
+    seq: z.number().int().nonnegative(),
+});
+export type SaveRosterRows = z.infer<typeof SaveRosterRowsSchema>;
+
+/**
+ * `PutSaveRequest.rosterRows`: the PUT's marker that its client keeps the
+ * roster as server rows (doc 96 §5.1, §9 steps 6 to 8). Only a client whose
+ * last answer carried `SaveResponse.rosterRows` sends it.
+ *
+ * - `push`: the client pushes every roster change through
+ *   `POST /pmd/roster/changes`. This body's `roster` is still the device's
+ *   whole roster, but the server never applies it to the rows (a blob built
+ *   a minute ago would undo a change pushed since): it only compares it with
+ *   them and counts the differences, an admin signal.
+ * - `held`: as `push`, and the roster is held as rows alone, so `roster` is
+ *   sent EMPTY. It is not the roster: the server neither stores nor compares
+ *   it. The stored save's roster is the slot's rows.
+ *
+ * Absent is today's PUT: `roster` is the roster, and a server that keeps rows
+ * turns it into row changes behind the PUT's own guards (an old client).
+ */
+export const SAVE_ROSTER_ROWS_MARKERS = ['push', 'held'] as const;
+export const SaveRosterRowsMarkerSchema = z.enum(SAVE_ROSTER_ROWS_MARKERS);
+export type SaveRosterRowsMarker = z.infer<typeof SaveRosterRowsMarkerSchema>;
+
+/**
  * PUT /api/pmd/save request body: the blob itself, plus the revision the
  * client last adopted. `basedOnRevision` is a top-level sibling of the blob's
  * keys so a pre-revision client's body still parses; it is request metadata,
@@ -802,6 +846,13 @@ export const PutSaveRequestSchema = PmdSaveBlobSchema.extend({
      * stored record is left as it is: an ordinary save never clears it.
      */
     suspendedRun: SuspendedRunStateSchema.optional(),
+    /**
+     * The roster is held as server rows (`SaveRosterRowsMarkerSchema`):
+     * `push`, the roster is sent but only compared with the rows; `held`, it
+     * is sent empty. Request metadata like the fields above, never stored.
+     * Absent, `roster` is the roster, as from every client before rows.
+     */
+    rosterRows: SaveRosterRowsMarkerSchema.optional(),
 });
 export type PutSaveRequest = z.infer<typeof PutSaveRequestSchema>;
 
@@ -1034,6 +1085,15 @@ export const SaveResponseSchema = z.object({
      * then keeps relying on its local quicksave alone.
      */
     suspendedRun: SuspendedRunRecordSchema.nullable().optional(),
+    /**
+     * This server keeps the roster as rows (`SaveRosterRowsSchema`): the
+     * slot's generation and its highest row `seq`, on every GET and PUT
+     * answer (and every body that carries a stored save) from such a server.
+     * A client uses the roster routes, and marks its PUT
+     * (`PutSaveRequest.rosterRows`), only while its last answer carried it.
+     * Absent: the server keeps no rows, and the client sends `roster` whole.
+     */
+    rosterRows: SaveRosterRowsSchema.optional(),
 });
 
 export type SaveResponse = z.infer<typeof SaveResponseSchema>;

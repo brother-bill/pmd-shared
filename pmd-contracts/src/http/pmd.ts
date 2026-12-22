@@ -25,6 +25,7 @@ import * as pmd from '../core';
 import type { z } from 'zod';
 import { PmdErrorResponse } from './pmd-common/schemas';
 import { pmdSaveRoutes } from './pmd-save/routes';
+import { pmdRosterRoutes } from './pmd-roster/routes';
 import { pmdDailyRoutes } from './pmd-daily/routes';
 import { pmdSeedsRoutes } from './pmd-seeds/routes';
 import { pmdSeededRoutes } from './pmd-seeded/routes';
@@ -123,6 +124,7 @@ export const pmdSchemas: PmdSchemas = (() => {
 /** Every PMD route, in the document's order. */
 export const pmdRoutes: readonly RouteDefinition[] = [
     ...pmdSaveRoutes,
+    ...pmdRosterRoutes,
     ...pmdDailyRoutes,
     ...pmdSeedsRoutes,
     ...pmdSeededRoutes,
