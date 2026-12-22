@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { FRIEND_LIMITS } from './friends';
 import { LAYOUT_SEED_MAX, LAYOUT_SEED_MAX_GENERATOR, LAYOUT_SEED_MIN_GENERATOR } from './layout-seed';
+import { SaveRevisionSchema } from './save-schema';
+import { SaveSlotIdSchema } from './save-slots';
 import { SEEDED_RUN_MAX_FLOORS } from './seeded-gen';
 import { SeededInputLogSchema } from './seeded-input-log';
 
@@ -14,7 +16,9 @@ import { SeededInputLogSchema } from './seeded-input-log';
  * - `POST /pmd/seeded/attempts` (signed in, `Idempotency-Key`) opens an
  *   attempt: an `attemptKey`, the seed and the server's `startedAt`. One
  *   daily attempt per account and game day; a second is a 409. The weekly's
- *   are unlimited (doc 87 §4.1).
+ *   are unlimited (doc 87 §4.1). A daily open names the save it brought
+ *   (`save`), and the server judges and records whether that team is one it
+ *   holds (`team`, SR-8, doc 87 §5.3.1).
  * - `POST /pmd/seeded/attempts/{attemptKey}/checkpoints {floor}` on each
  *   floor reached: monotonic, and refused when it arrives faster than the
  *   pace rule allows.
@@ -117,6 +121,33 @@ export const SEEDED_ATTEMPT_ERROR_STATUS: Readonly<Record<SeededAttemptErrorCode
     [SEEDED_ATTEMPT_ERRORS.clearShort]: 400,
 });
 
+/**
+ * Whether the team a Daily Descent attempt brought is one the server holds
+ * (doc 87 §5.3.1, SR-8), judged once, at the open, from the save the open
+ * named (`save`) and the anti-cheat scans api-time keeps of it. Only a
+ * `held` attempt goes on the public daily board; every attempt records
+ * alike, for the player and the friends board. The weekly's team and bag
+ * are the server's table, so a weekly attempt has no verdict (null).
+ *
+ * - `held`: the named save is the stored one, its revision was scanned, its
+ *   lineage is signed, and no flag on the team stands at that revision or
+ *   any earlier one.
+ * - `unnamed`: the open named no save (a build older than SR-8).
+ * - `out-of-sync`: the named slot is not stored at that revision with that
+ *   hash; push the save before entering, as for a world ticket.
+ * - `unscanned`: that revision was never scanned.
+ * - `lineage`: its lineage is not signed.
+ * - `team-flag`: a plausibility flag on the team stands.
+ *
+ * The public board judges a `held` attempt again whenever it is read, and
+ * leaves it out once its team is no longer held (an operator confirmed a
+ * flag, or a later scan of that revision raised one). The verdict recorded
+ * here does not move.
+ */
+export const SEEDED_TEAM_VERDICTS = ['held', 'unnamed', 'out-of-sync', 'unscanned', 'lineage', 'team-flag'] as const;
+export type SeededTeamVerdict = (typeof SEEDED_TEAM_VERDICTS)[number];
+export const SeededTeamVerdictSchema = z.enum(SEEDED_TEAM_VERDICTS);
+
 // ── wire pieces ─────────────────────────────────────────────────────────────
 
 const ServerTimeSchema = z.iso.datetime();
@@ -166,6 +197,19 @@ export type SeededTodayResponse = z.infer<typeof SeededTodayResponseSchema>;
 // ── POST /pmd/seeded/attempts ───────────────────────────────────────────────
 
 /**
+ * The save a Daily Descent attempt is played from, named as a world ticket
+ * names it (`WorldTicketRequestSchema`): the slot, the `revision` of the
+ * client's last answer about that slot (the push that stored it, or the
+ * read it adopted), and `saveBlobHash` of the save as the client holds it.
+ */
+export const SeededBroughtSaveSchema = z.object({
+    slot: SaveSlotIdSchema,
+    revision: SaveRevisionSchema,
+    blobHash: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type SeededBroughtSave = z.infer<typeof SeededBroughtSaveSchema>;
+
+/**
  * Opens today's daily or one of this week's weekly attempts. The key is
  * always the server's own day or week, never the client's.
  */
@@ -177,6 +221,15 @@ export const OpenSeededAttemptRequestSchema = z.object({
      * out-of-date build never spends the day's one attempt.
      */
     generator: GeneratorSchema,
+    /**
+     * The save the run brought its team from (SR-8, doc 87 §5.3.1). Read on
+     * a daily only, where it decides the attempt's `team` verdict; a weekly
+     * plays the server's table and ignores it. Optional: an open without it
+     * still opens, its verdict `unnamed`, so it never reaches the public
+     * daily board. A save that is not the stored one never refuses the
+     * open either: its verdict is `out-of-sync`.
+     */
+    save: SeededBroughtSaveSchema.optional(),
 });
 export type OpenSeededAttemptRequest = z.infer<typeof OpenSeededAttemptRequestSchema>;
 
@@ -194,6 +247,12 @@ export const SeededAttemptTicketSchema = z.object({
      * a checkpoint or end received at or after it is `seeded.attempt-closed`.
      */
     closesAt: ServerTimeSchema,
+    /**
+     * A daily's team verdict, judged at the open (`SEEDED_TEAM_VERDICTS`):
+     * `held` may go on the public daily board, anything else never will.
+     * Null on a weekly. Told to the attempt's own player only.
+     */
+    team: SeededTeamVerdictSchema.nullable(),
 });
 export type SeededAttemptTicket = z.infer<typeof SeededAttemptTicketSchema>;
 
@@ -256,6 +315,8 @@ export const SeededAttemptResultSchema = z.object({
     floorAt: ServerTimeSchema,
     /** Server receipt of the end. */
     endedAt: ServerTimeSchema,
+    /** The verdict the open recorded (`SeededAttemptTicket.team`); null on a weekly. */
+    team: SeededTeamVerdictSchema.nullable(),
 });
 export type SeededAttemptResult = z.infer<typeof SeededAttemptResultSchema>;
 

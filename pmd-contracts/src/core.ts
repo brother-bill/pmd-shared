@@ -614,15 +614,18 @@ export {
     SEEDED_ATTEMPT_MODES,
     SEEDED_ATTEMPT_OUTCOMES,
     SEEDED_BOARD_LIMITS,
+    SEEDED_TEAM_VERDICTS,
     SeededAttemptKeySchema,
     SeededAttemptResultSchema,
     SeededAttemptTicketSchema,
     SeededBoardQuerySchema,
     SeededBoardResponseSchema,
     SeededBoardRowSchema,
+    SeededBroughtSaveSchema,
     SeededCheckpointReceiptSchema,
     SeededCheckpointRequestSchema,
     SeededReleaseSchema,
+    SeededTeamVerdictSchema,
     SeededTodayResponseSchema,
 } from './seeded-attempt';
 export type {
@@ -636,9 +639,11 @@ export type {
     SeededBoardQuery,
     SeededBoardResponse,
     SeededBoardRow,
+    SeededBroughtSave,
     SeededCheckpointReceipt,
     SeededCheckpointRequest,
     SeededRelease,
+    SeededTeamVerdict,
     SeededTodayResponse,
 } from './seeded-attempt';
 
