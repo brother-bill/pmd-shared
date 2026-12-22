@@ -247,16 +247,20 @@ export {
     CompleteBoardMissionResponseSchema,
     MissionSchema,
     MissionTypeSchema,
+    MissionVariantSchema,
     BOARD_FLOOR_RULE_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
     MIN_BOARD_TARGET_FLOOR,
     MIN_ESCORT_FLOOR,
     MISSION_MAX_TARGET_FLOOR,
+    TREASURE_HUNT_BOX_ID,
     isUnfinishableEscort,
+    missionVariantOf,
 } from './mission';
 export type {
     Mission,
     MissionType,
+    MissionVariant,
     BoardDungeon,
 } from './mission';
 

@@ -130,6 +130,29 @@ export const MissionTypeSchema = z.enum([
 export type MissionType = z.infer<typeof MissionTypeSchema>;
 
 /**
+ * The special jobs a mission can be on top of its `type`. They are a field of
+ * their own, never more `MissionTypeSchema` values: pmd-online switches
+ * exhaustively over the type, and an older peer refuses a whole mission list
+ * holding a type it does not know, while it plays a variant it has never
+ * heard of as the plain base job. `generateDailyBoard` posts none yet.
+ */
+export const MissionVariantSchema = z.enum([
+    'bodyguard',
+    'treasure-hunt',
+    'thief',
+    'monster-house',
+    'impostor',
+]);
+export type MissionVariant = z.infer<typeof MissionVariantSchema>;
+
+/**
+ * The box a treasure hunt asks for, as its `target`. This deposit box never
+ * lies on an ordinary floor (`onFloors: false` in pmd-online), so the one the
+ * job places is the only one a player can find on the way.
+ */
+export const TREASURE_HUNT_BOX_ID = 'box_deluxe';
+
+/**
  * The deepest floor a mission may point at: as deep as a dungeon goes, so a
  * player rescue posted from a deep floor keeps its floor (player report
  * 2026-12-15, "even if someone faints on the 23rd floor, the rescue will be
@@ -146,6 +169,12 @@ export const MissionSchema = z.object({
     id: z.string(),
     kind: z.enum(['daily', 'story', 'player-rescue']),
     type: MissionTypeSchema,
+    /**
+     * The special job this is, if any; read it through `missionVariantOf`.
+     * One this build does not know (a newer peer's or server's) parses as
+     * undefined, so the mission plays as its base job rather than failing.
+     */
+    variant: MissionVariantSchema.optional().catch(undefined),
     dungeonId: z.string(),
     targetFloor: z.number().int().min(1).max(MISSION_MAX_TARGET_FLOOR),
     client: z.string(),
@@ -165,6 +194,34 @@ export const MissionSchema = z.object({
     expiresAt: z.string().optional(),
 });
 export type Mission = z.infer<typeof MissionSchema>;
+
+/** The base type each variant is played on, and whether it needs a `target`. */
+const MISSION_VARIANT_BASE: Readonly<Record<MissionVariant, { type: MissionType; needsTarget: boolean }>> = {
+    // The target is the attacker's species.
+    'bodyguard': { type: 'escort', needsTarget: true },
+    // The target is the box (`TREASURE_HUNT_BOX_ID`).
+    'treasure-hunt': { type: 'find-item', needsTarget: true },
+    'thief': { type: 'defeat-outlaw', needsTarget: false },
+    'monster-house': { type: 'defeat-outlaw', needsTarget: false },
+    'impostor': { type: 'defeat-outlaw', needsTarget: false },
+};
+
+/**
+ * The variant a mission is played as: its `variant` when that fits the
+ * mission's type and has the target it needs, otherwise undefined, and the
+ * mission is the plain base job. Takes only the fields it reads, so a stored
+ * job's loose JSON can be asked too: a variant this build does not know is
+ * undefined there as well.
+ */
+export function missionVariantOf(
+    mission: Pick<Mission, 'type' | 'target' | 'variant'>,
+): MissionVariant | undefined {
+    const variant = MissionVariantSchema.safeParse(mission.variant).data;
+    if (!variant) return undefined;
+    const base = MISSION_VARIANT_BASE[variant];
+    if (mission.type !== base.type) return undefined;
+    return base.needsTarget && !mission.target ? undefined : variant;
+}
 
 /**
  * The shallowest floor a daily board notice of any type may point at. An
