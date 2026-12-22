@@ -533,6 +533,8 @@ export const LEDGER_KINDS = [
     'import-sell',
     'withdraw-claim',
     'withdraw-ack',
+    /** An admin takes vault Poké back. Always a new row: the ones it answers are never edited. */
+    'correction',
 ] as const;
 
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
@@ -604,7 +606,7 @@ export type AuditResponse = z.infer<typeof AuditSchema>;
  * spec and any future audit ask the same question:
  *
  *   Σ wallets + Σ fees destroyed + Σ Import takings + Σ pending-parcel poke
- *   + Σ withdrawn poke  ===  Σ mints
+ *   + Σ withdrawn poke + Σ taken back by a correction  ===  Σ mints
  *
  * There is no "deposits" term because there are no deposits. If this is ever
  * unequal, either a code path created Poké outside a mint or one destroyed it
@@ -616,6 +618,8 @@ export interface PokeConservation {
     importTakings: number;
     escrowedInParcels: number;
     withdrawn: number;
+    /** Taken back by `correction` rows; absent is none. */
+    corrected?: number;
     minted: number;
 }
 
@@ -625,7 +629,8 @@ export function pokeConservationHolds(totals: PokeConservation): boolean {
             totals.feesDestroyed +
             totals.importTakings +
             totals.escrowedInParcels +
-            totals.withdrawn ===
+            totals.withdrawn +
+            (totals.corrected ?? 0) ===
         totals.minted
     );
 }

@@ -985,6 +985,7 @@ export {
     arrive,
     brobotReturnRequest,
     depart,
+    departFromPmd,
     minecraftDisplayedAs,
     newTravelRecord,
     seededMinecraftIvs,
@@ -1007,6 +1008,17 @@ export type {
     TravelRefusalCode,
     TravelResult,
 } from './travel';
+
+// What a Pokémon passes when it leaves PMD (pmd-online doc 100 §4.5): the
+// moves and the level that travel, and the day's sends.
+export {
+    TRAVEL_RULES,
+    brobotTravelLevel,
+    minecraftTravelLevel,
+    travelLearnableMoves,
+    travelMoves,
+} from './travel-rules';
+export type { BrobotStay } from './travel-rules';
 
 // Minecraft (Cobblemon) travel: the player-facing routes and the signed
 // server-to-api-time wire (`minecraft-travel-v1`).

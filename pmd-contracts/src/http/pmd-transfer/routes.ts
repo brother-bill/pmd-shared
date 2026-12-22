@@ -10,6 +10,7 @@ import {
     MinecraftTravelListResponseSchema,
     MinecraftTravelResponseSchema,
     TRANSFER_CONFIG,
+    TRAVEL_RULES,
     TransferResponseSchema,
     TravellingListResponseSchema,
 } from '../../core';
@@ -129,6 +130,12 @@ export const pmdSendBackToBrobot = defineRoute({
         as 100 returns as 150. The client removes the roster entry with
         \`pokemon.id\`.
 
+        A visit raises that level by at most ${TRAVEL_RULES.brobotLevelsPerDay} for each day it
+        lasted, and only moves the species, or one it evolved from, can
+        learn are sent. An account may send ${TRAVEL_RULES.sendsPerDay} Pokémon back in a game
+        day; past that it is a 409 \`transfer_daily_send_limit\` with
+        nothing moved.
+
         One transaction, as a bring: a brobot failure is 502
         \`brobot_unavailable\` with nothing changed here either.
 
@@ -157,7 +164,9 @@ export const pmdSendBackToBrobot = defineRoute({
         409: { description: doc`
             Nothing moved: \`twitch_not_linked\`, \`transfer_blocked\`
             (\`reason\` a \`TransferBlockedReason\`, or \`refusal\` a travel
-            refusal code), \`brobot_refused\` or \`transfer_in_progress\`
+            refusal code), \`brobot_refused\` or \`transfer_in_progress\`;
+            or \`transfer_daily_send_limit\`, the game day's sends to
+            brobot are made
         `, body: PmdErrorResponse },
         ...throttled('transfer-write'),
         ...brobotFailures,
@@ -258,6 +267,13 @@ export const pmdSendToMinecraft = defineRoute({
         and the traveller is \`on-the-way\` until a Minecraft server claims
         it for the player while they are online; drop the roster entry.
 
+        It arrives at level ${TRAVEL_RULES.minecraftLevelMax} at most, or at the level it last left
+        Minecraft at when that is higher. Only moves the species, or one
+        it evolved from, can learn are sent. Its PMD
+        level and moves are untouched. An account may send ${TRAVEL_RULES.sendsPerDay} Pokémon
+        in a game day; past that it is a 409
+        \`minecraft_travel_daily_send_limit\` with nothing moved.
+
         Idempotent on \`Idempotency-Key\`: a key that already sent this row
         replays as the row now stands (\`replayed: true\`); one used on any
         other move is a 409 \`minecraft_travel_in_progress\`.
@@ -288,7 +304,9 @@ export const pmdSendToMinecraft = defineRoute({
             \`minecraft_travel_blocked\` (\`reason\`),
             \`minecraft_travel_refused\` (\`refusal\`), or
             \`minecraft_travel_in_progress\` (never synced, another move in
-            flight, or the key was used on another move)
+            flight, or the key was used on another move); or
+            \`minecraft_travel_daily_send_limit\`, the game day's sends to
+            Minecraft are made
         `, body: PmdErrorResponse },
         ...throttled('transfer-write'),
         503: { description: '`minecraft_travel_not_configured`: Minecraft travel is not configured', body: PmdErrorResponse },
