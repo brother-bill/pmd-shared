@@ -162,6 +162,14 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // records its generator then). It first read 2026-12-23. Never a day
     // already served on 19 (2026-12-21 or earlier).
     { fromDay: '2026-12-22', version: 21 },
+    // Generator 22 (pmd-online, owner 2026-12-22): a Kecleon Shop on 10% of
+    // floors (20 before), and Explorers of Sky's own Monster House chance on
+    // each floor of the dungeons it shares with the game, 5% elsewhere from
+    // DL 6. A seeded run's floors play the 5% rule. It plays from the game day
+    // after it landed; if its deploy lands later than 2026-12-22, move this row
+    // to the game day after that deploy (pmd-online's check-seeded-pin.ts
+    // fails the build otherwise), never onto a day already served on 21.
+    { fromDay: '2026-12-23', version: 22 },
 ];
 
 /**
