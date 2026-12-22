@@ -131,13 +131,13 @@ void it('lists every item an admin may gift into the bag: the items minus key it
         'sun_ribbon',
     ];
     for (const item of named) assert.ok(excluded.includes(item), item);
-    // pmd-online's 667 exclusive item rows (doc 88, EX-1a and EX-6a), by category: the
+    // pmd-online's 909 exclusive item rows (doc 88 §3), by category: the
     // catalogue carries no categories, so they are counted, and three named.
     for (const item of ['grass_silk', 'thundershard', 'chansey_lucky_charm']) {
         assert.ok(excluded.includes(item), item);
         assert.equal(isGiftItem(item), true, item);
     }
-    assert.equal(excluded.length, named.length + 667);
+    assert.equal(excluded.length, named.length + 909);
     assert.equal(isGiftItem('joy_ribbon'), true);
     assert.equal(isGiftPlainItem('poke_money'), false);
     assert.equal(isGiftPlainItem('Oran Berry'), false);
