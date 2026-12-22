@@ -55,6 +55,7 @@ export * as pmdPopulation from './pmd-population/routes';
 export * as pmdRegister from './pmd-register/routes';
 export * as pmdReports from './pmd-reports/routes';
 export * as pmdRescue from './pmd-rescue/routes';
+export * as pmdRoster from './pmd-roster/routes';
 export * as pmdSave from './pmd-save/routes';
 export * as pmdSeeded from './pmd-seeded/routes';
 export * as pmdSeeds from './pmd-seeds/routes';

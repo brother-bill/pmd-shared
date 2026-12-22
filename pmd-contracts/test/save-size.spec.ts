@@ -443,6 +443,23 @@ void describe('save size (audit LIB-33)', () => {
         );
     });
 
+    void it('measures the wire save without its roster, which the roster rows carry instead (doc 96 §9 step 8)', () => {
+        const blob = worstCaseBlob();
+        const full = { ...blob, basedOnRevision: 999_999 };
+        // `held`: the roster is held as rows, so the PUT sends it empty.
+        const held = { ...full, roster: [], rosterRows: 'held' as const };
+        const parsed = PutSaveRequestSchema.safeParse(held);
+        assert.equal(parsed.success, true, parsed.success ? '' : JSON.stringify(parsed.error.issues.slice(0, 3)));
+        const fullBytes = serializedSaveBytes(full);
+        const rosterBytes = serializedSaveBytes(blob.roster);
+        const heldBytes = serializedSaveBytes(held);
+        console.info(`[save-size] worst honest PUT body without its roster: ${heldBytes} bytes (with it ${fullBytes}; the roster ${rosterBytes})`);
+        // Exactly the roster's bytes fewer, for `[]` and the marker.
+        assert.equal(heldBytes, fullBytes - rosterBytes + '[]'.length + ',"rosterRows":"held"'.length);
+        // What remains keeps the ceiling's 2x headroom without the roster.
+        assert.ok(heldBytes * 2 <= SAVE_LIMITS.maxBodyBytes, `${heldBytes} bytes leaves under 2x headroom`);
+    });
+
     void it('builds the longest look from three ids and three maximal fit tokens', () => {
         const entries = worstLook().split(',');
         assert.equal(entries.length, ACCESSORY_FIT_SLOTS.length * 2);

@@ -25,6 +25,9 @@ export {
     SaveFreshOverProgressResponseSchema,
     SaveClampSchema,
     SaveAdjustedSchema,
+    SAVE_ROSTER_ROWS_MARKERS,
+    SaveRosterRowsMarkerSchema,
+    SaveRosterRowsSchema,
 } from './save-schema';
 export type {
     ExportSaveRequest,
@@ -38,7 +41,49 @@ export type {
     SaveClamp,
     SaveFreshOverProgressResponse,
     SaveResponse,
+    SaveRosterRows,
+    SaveRosterRowsMarker,
 } from './save-schema';
+
+// The roster as server rows (pmd-online doc 96, written as doc 94; #7237):
+// the rows, the change batch and its answers, the pull page and their limits.
+export {
+    ROSTER_ROWS,
+    ROSTER_ROW_ERRORS,
+    ROSTER_ROW_REFUSALS,
+    ROSTER_TOMBSTONE_REASONS,
+    RosterChangeAdjustedSchema,
+    RosterChangeAppliedSchema,
+    RosterChangeConflictSchema,
+    RosterChangeRefusedSchema,
+    RosterChangeResultSchema,
+    RosterChangeUnchangedSchema,
+    RosterChangesRequestSchema,
+    RosterChangesResponseSchema,
+    RosterEntryHashSchema,
+    RosterPageSchema,
+    RosterRowChangeSchema,
+    RosterRowDeleteSchema,
+    RosterRowIdSchema,
+    RosterRowRefusalSchema,
+    RosterRowSchema,
+    RosterRowUpsertSchema,
+    RosterSeqSchema,
+    RosterTombstoneReasonSchema,
+    rosterEntryHash,
+} from './roster-rows';
+export type {
+    RosterChangeResult,
+    RosterChangesRequest,
+    RosterChangesResponse,
+    RosterPage,
+    RosterRow,
+    RosterRowChange,
+    RosterRowDelete,
+    RosterRowRefusal,
+    RosterRowUpsert,
+    RosterTombstoneReason,
+} from './roster-rows';
 
 // Save slots (owner 2026-11-03): a second save inside the same jsonb row.
 export {
@@ -160,10 +205,12 @@ export {
     SaveScanResultSchema,
     SaveScanSeveritySchema,
     clampImpossibleSave,
+    clampRosterEntry,
     saveItemQuantities,
     scanSave,
 } from './save-scan';
 export type {
+    RosterEntryClampResult,
     SaveClampResult,
     SaveScanContext,
     SaveScanPopulation,
