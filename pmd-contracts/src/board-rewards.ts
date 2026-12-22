@@ -37,6 +37,13 @@ export const BOARD_REWARD_TUNING = {
      * the same star rating the player can already SEE on the row, so it is
      * what the money tracks — the jitter below is only there to break ties
      * between jobs that are genuinely equivalent.
+     *
+     * No cap at the deep end (`BOARD_DEEP_FLOORS_FROM_DAY`). A B98F job pays
+     * 12.64× a B1F one, but takes 98 floors to reach, and pay per floor walked
+     * falls as depth grows: a 5★ job is 2,220 Poké and 222 RP at B5F (44 RP a
+     * floor), 12,120 and 1,212 at B60F (20 a floor), 18,960 and 1,896 at B98F
+     * (19 a floor). A player's rescue reads this bonus too (pmd-online's
+     * `rescueRewardRp`), so a cap here would lower those as well.
      */
     floorDepthBonus: 0.12,
     /**

@@ -248,6 +248,7 @@ export {
     MissionSchema,
     MissionTypeSchema,
     MissionVariantSchema,
+    BOARD_DEEP_FLOORS_FROM_DAY,
     BOARD_FLOOR_RULE_FROM_DAY,
     BOARD_VARIANTS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
@@ -299,10 +300,14 @@ export type {
 } from './rescue';
 
 export {
+    BOARD_DEEP_HALF_SHARE,
     BOARD_MAX_TARGET_FLOOR,
     DAILY_BOARD_MAX_MISSIONS,
+    boardDifficultyFor,
+    boardMaxTargetFloor,
     generateDailyBoard,
     minTargetFloorFor,
+    rollDeepTargetFloor,
     rollTargetFloor,
 } from './board-gen';
 

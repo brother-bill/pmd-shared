@@ -1,7 +1,7 @@
 import type { BoardDungeon, Mission, MissionType, MissionVariant } from './mission';
 import {
-    BOARD_FLOOR_RULE_FROM_DAY, BOARD_VARIANTS_FROM_DAY, DEFAULT_BOARD_DUNGEONS, MIN_BOARD_TARGET_FLOOR,
-    MIN_ESCORT_FLOOR, TREASURE_HUNT_BOX_ID,
+    BOARD_DEEP_FLOORS_FROM_DAY, BOARD_FLOOR_RULE_FROM_DAY, BOARD_VARIANTS_FROM_DAY, DEFAULT_BOARD_DUNGEONS,
+    MIN_BOARD_TARGET_FLOOR, MIN_ESCORT_FLOOR, TREASURE_HUNT_BOX_ID,
 } from './mission';
 import type { BoardDifficulty } from './board-rewards';
 import { rollBoardReward } from './board-rewards';
@@ -53,7 +53,7 @@ const OUTLAW_SPECIES = [
 const MISSION_ITEMS = ['oran_berry', 'apple_red', 'blast_seed', 'sleep_seed', 'escape_orb'];
 
 /** Difficulty from the dungeon's position in the 104-chain (doc 05: 1–5). */
-function difficultyFor(index: number): BoardDifficulty {
+export function boardDifficultyFor(index: number): BoardDifficulty {
     if (index <= 10) return 1;
     if (index <= 30) return 2;
     if (index <= 55) return 3;
@@ -62,13 +62,23 @@ function difficultyFor(index: number): BoardDifficulty {
 }
 
 /**
- * Floors a daily board notice can point at: 1 to this. Narrower than the
- * schema's `MISSION_MAX_TARGET_FLOOR`, which a player rescue from a deep
- * floor needs: raising that cap left the board's own roll as it was.
- * Anything describing what the BOARD pays (pmd-online's
- * wiki) reads this, never the schema's cap.
+ * The deepest floor a notice points at on a board before
+ * `BOARD_DEEP_FLOORS_FROM_DAY`, whatever its dungeon. From that day on the
+ * limit is the dungeon's own length: anything describing what the board pays
+ * (pmd-online's wiki) reads `boardMaxTargetFloor`.
  */
 export const BOARD_MAX_TARGET_FLOOR = 5;
+
+/**
+ * The deepest floor a notice of `difficulty` stars can point at: the regular
+ * floors of the longest dungeon that posts notices of that many stars.
+ */
+export function boardMaxTargetFloor(
+    difficulty: BoardDifficulty,
+    universe: readonly BoardDungeon[] = DEFAULT_BOARD_DUNGEONS,
+): number {
+    return Math.max(...universe.filter(d => boardDifficultyFor(d.index) === difficulty).map(d => d.floors));
+}
 
 /**
  * The shallowest floor a notice of `type` on game day `dayKey`'s board may
@@ -86,7 +96,8 @@ export function minTargetFloorFor(type: MissionType, dayKey?: string): number {
 }
 
 /**
- * A notice's target floor from its ONE floor draw `u` (in [0, 1)).
+ * A notice's target floor from its ONE floor draw `u` (in [0, 1)), on a board
+ * before `BOARD_DEEP_FLOORS_FROM_DAY`.
  *
  * The draw lands on floor 1 + floor(u * 5), as the board always has; a
  * floor shallower than the notice's minimum (`minTargetFloorFor`) is moved.
@@ -96,7 +107,7 @@ export function minTargetFloorFor(type: MissionType, dayKey?: string): number {
  * (only `reward`, which reads the floor, follows it), and a notice that
  * already rolled deep enough keeps its floor.
  *
- * @param dayKey - the board's game day; omitted means today's rule
+ * @param dayKey - the board's game day; omitted means under the floor rule
  */
 export function rollTargetFloor(u: number, type: MissionType, dayKey?: string): number {
     const floor = 1 + Math.floor(u * BOARD_MAX_TARGET_FLOOR);
@@ -109,6 +120,37 @@ export function rollTargetFloor(u: number, type: MissionType, dayKey?: string): 
     const within = (u * BOARD_MAX_TARGET_FLOOR) / (min - 1);
     const span = BOARD_MAX_TARGET_FLOOR - min + 1;
     return Math.min(BOARD_MAX_TARGET_FLOOR, min + Math.floor(within * span));
+}
+
+/**
+ * The share of notices that point into the deeper half of their dungeon, from
+ * `BOARD_DEEP_FLOORS_FROM_DAY` on. The rest point into the shallower half.
+ */
+export const BOARD_DEEP_HALF_SHARE = 2 / 3;
+
+/**
+ * A notice's target floor from its ONE floor draw `u` (in [0, 1)), on a board
+ * from `BOARD_DEEP_FLOORS_FROM_DAY` on: any regular floor of its dungeon from
+ * the notice's minimum (`minTargetFloorFor`) down. `BOARD_DEEP_HALF_SHARE` of
+ * the draw lies evenly over the deeper half of the dungeon and the rest evenly
+ * over the shallower half, the middle floor of an odd length counted as deep.
+ * A dungeon too short to have a shallow floor a notice may take (Tiny Woods)
+ * spreads the whole draw over its deeper half.
+ *
+ * One draw, as `rollTargetFloor` takes, so every other field of the board is
+ * what it would have been.
+ *
+ * @param floors - the dungeon's regular floors (`BoardDungeon.floors`)
+ */
+export function rollDeepTargetFloor(u: number, type: MissionType, floors: number): number {
+    const min = Math.min(minTargetFloorFor(type), floors);
+    const deepFrom = Math.max(min, Math.floor(floors / 2) + 1);
+    const shallowShare = deepFrom > min ? 1 - BOARD_DEEP_HALF_SHARE : 0;
+    const [from, to, within] = u < shallowShare
+        ? [min, deepFrom - 1, u / shallowShare]
+        : [deepFrom, floors, (u - shallowShare) / (1 - shallowShare)];
+    // The clamp is for a rounded-up `within` of 1.
+    return Math.min(to, from + Math.floor(within * (to - from + 1)));
 }
 
 /**
@@ -145,7 +187,13 @@ function withVariant(mission: Mission, dateUtc: string, i: number): Mission {
  * escort to floor 1 (`isUnfinishableEscort`), and from
  * `BOARD_FLOOR_RULE_FROM_DAY` on no notice of any type there
  * (`rollTargetFloor`). From `BOARD_VARIANTS_FROM_DAY` on, some notices are
- * special jobs (`withVariant`).
+ * special jobs (`withVariant`), and from `BOARD_DEEP_FLOORS_FROM_DAY` on a
+ * notice reaches as deep as its dungeon (`rollDeepTargetFloor`).
+ *
+ * The board is one for everybody, so it never asks who is reading it. Depth
+ * follows a player's progress all the same: each notice comes from its own
+ * stretch of the dungeon chain, whose dungeons grow longer, so the dungeons a
+ * player has opened are what decides how deep a job they can take.
  *
  * @param dateUtc - 'YYYY-MM-DD' (UTC); boards reset at 00:00 UTC
  * @param universe - dungeon pool; defaults to the shared registry snapshot
@@ -180,8 +228,12 @@ export function generatePlainBoard(
         const dungeon = universe[bandStart + Math.floor(rng() * (bandEnd - bandStart))];
 
         const type = pick(rng, MISSION_TYPES);
-        const difficulty = difficultyFor(dungeon.index);
-        const targetFloor = rollTargetFloor(rng(), type, dateUtc);
+        const difficulty = boardDifficultyFor(dungeon.index);
+        const floorDraw = rng();
+        // `YYYY-MM-DD` keys order as strings.
+        const targetFloor = dateUtc < BOARD_DEEP_FLOORS_FROM_DAY
+            ? rollTargetFloor(floorDraw, type, dateUtc)
+            : rollDeepTargetFloor(floorDraw, type, dungeon.floors);
 
         const mission: Mission = {
             id: `daily-${dateUtc}-${i}`,

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import {
-    BOARD_FLOOR_RULE_FROM_DAY, DAILY_BOARD_MAX_MISSIONS, MIN_BOARD_TARGET_FLOOR, MIN_ESCORT_FLOOR, MissionSchema,
+    BOARD_DEEP_FLOORS_FROM_DAY, BOARD_FLOOR_RULE_FROM_DAY, DAILY_BOARD_MAX_MISSIONS, MIN_BOARD_TARGET_FLOOR, MIN_ESCORT_FLOOR, MissionSchema,
     MissionTypeSchema, generateDailyBoard, isUnfinishableEscort, minTargetFloorFor, rollTargetFloor,
 } from '../src';
 import type { Mission } from '../src';
@@ -14,7 +14,8 @@ import type { Mission } from '../src';
  * from `BOARD_FLOOR_RULE_FROM_DAY` on (owner, 2026-12-19: a daily rescue on
  * the first floor "shouldn't be possible"). Boards before that day are left
  * as they were served, because api-time regenerates a past board to check a
- * turn-in and an Egg's hatch floor.
+ * turn-in and an Egg's hatch floor. board-deep-floors.spec.ts has the floors a
+ * notice takes from `BOARD_DEEP_FLOORS_FROM_DAY` on.
  *
  * Two golden days pin it:
  * - 2026-01-04, before the rule day: its notice 3 is an escort that rolled
@@ -42,6 +43,8 @@ function boardsFrom(start: number, days: number): Mission[] {
 const YEAR_START = Date.UTC(2026, 0, 1);
 const RULE_START = Date.parse(`${BOARD_FLOOR_RULE_FROM_DAY}T00:00:00Z`);
 const DAYS_BEFORE_RULE = Math.round((RULE_START - YEAR_START) / 86_400_000);
+/** This year's boards on floors 1 to 5, before the deep floors. */
+const DAYS_BEFORE_DEEP = Math.round((Date.parse(`${BOARD_DEEP_FLOORS_FROM_DAY}T00:00:00Z`) - YEAR_START) / 86_400_000);
 
 function pinGolden(path: string, board: Mission[]): Mission[] {
     if (process.env['UPDATE_GOLDENS'] === '1') writeFileSync(path, `${JSON.stringify(board, null, 4)}\n`);
@@ -135,7 +138,8 @@ async function runTests(): Promise<void> {
             const escorts = missions.filter(m => m.type === 'escort');
             assert.ok(escorts.length > 200, `only ${escorts.length} escorts`);
             assert.equal(escorts.filter(isUnfinishableEscort).length, 0);
-            assert.deepEqual([...new Set(escorts.map(m => m.targetFloor))].sort(), [2, 3, 4, 5]);
+            const shallow = boardsFrom(YEAR_START, DAYS_BEFORE_DEEP).filter(m => m.type === 'escort');
+            assert.deepEqual([...new Set(shallow.map(m => m.targetFloor))].sort(), [2, 3, 4, 5]);
         });
 
         await it('keeps every notice inside MissionSchema', () => {
@@ -172,7 +176,7 @@ async function runTests(): Promise<void> {
             assert.equal(missions.filter(m => m.targetFloor === 1).length, 0);
             for (const type of MissionTypeSchema.options) {
                 const floors = new Set(missions.filter(m => m.type === type).map(m => m.targetFloor));
-                assert.deepEqual([...floors].sort(), [2, 3, 4, 5], type);
+                for (const floor of [2, 3, 4, 5]) assert.ok(floors.has(floor), `${type} B${floor}F`);
             }
         });
 

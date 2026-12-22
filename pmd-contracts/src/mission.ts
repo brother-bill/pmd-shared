@@ -5,119 +5,128 @@ export interface BoardDungeon {
     id: string;
     /** Main-quest unlock index (1..104) — proxies difficulty. */
     index: number;
+    /** Regular floors, the boss floor not counted: the deepest a notice here can point. */
+    floors: number;
 }
 
 /**
- * Snapshot of the client's dungeon registry (id + index only). MUST stay in
- * step with apps/pmd-online dungeon-registry.ts — the client's
- * validate-dungeon-registry script asserts equality. Server-side board
- * generation uses this list so both sides produce identical boards.
+ * Snapshot of the client's dungeon registry (id, index and regular floors).
+ * MUST stay in step with apps/pmd-online dungeon-registry.ts (`floors` is its
+ * `DUNGEON_FLOORS`) — the client's validate-dungeon-registry script and its
+ * pmd-contracts.spec.ts assert equality. Server-side board generation uses
+ * this list so both sides produce identical boards.
+ *
+ * Every board from `BOARD_DEEP_FLOORS_FROM_DAY` on reads `floors`, past ones
+ * too: a dungeon made longer or shorter moves the floors of notices already
+ * served, and an Egg from one is checked against its floor for as long as it
+ * waits. Changing a length is a change to the generator, with a from-day of
+ * its own.
  */
 export const DEFAULT_BOARD_DUNGEONS: readonly BoardDungeon[] = [
-    { id: 'tiny-woods', index: 1 },
-    { id: 'frosty-forest', index: 2 },
-    { id: 'mt-thunder', index: 3 },
-    { id: 'mt-blaze', index: 4 },
-    { id: 'western-cave', index: 5 },
-    { id: 'buried-relic', index: 6 },
-    { id: 'lightning-field', index: 7 },
-    { id: 'deep-dark-crater', index: 8 },
-    { id: 'northwind-field', index: 9 },
-    { id: 'surrounded-sea', index: 10 },
-    { id: 'mt-faraway', index: 11 },
-    { id: 'purity-forest', index: 12 },
-    { id: 'aegis-cave-rock', index: 13 },
-    { id: 'aegis-cave-ice', index: 14 },
-    { id: 'aegis-cave-steel', index: 15 },
-    { id: 'pitfall-valley', index: 16 },
-    { id: 'northern-range', index: 17 },
-    { id: 'stormy-sea', index: 18 },
-    { id: 'magma-cavern', index: 19 },
-    { id: 'sky-tower', index: 20 },
-    { id: 'wish-cave', index: 21 },
-    { id: 'meteor-cave', index: 22 },
-    { id: 'foggy-forest', index: 23 },
-    { id: 'quicksand-cave', index: 24 },
-    { id: 'crystal-crossing', index: 25 },
-    { id: 'temporal-tower', index: 26 },
-    { id: 'spacial-rift', index: 27 },
-    { id: 'magma-cavern-pit', index: 28 },
-    { id: 'concealed-ruins', index: 29 },
-    { id: 'world-abyss', index: 30 },
-    { id: 'the-nightmare', index: 31 },
-    { id: 'miracle-sea', index: 32 },
-    { id: 'waterfall-pond', index: 33 },
-    { id: 'dark-crater', index: 34 },
-    { id: 'sky-peak-summit', index: 35 },
-    { id: 'hidden-land', index: 36 },
-    { id: 'final-maze', index: 37 },
-    { id: 'mt-steel-depths', index: 38 },
-    { id: 'great-canyon', index: 39 },
-    { id: 'lush-prairie', index: 40 },
-    { id: 'sky-peak-pass', index: 41 },
-    { id: 'amp-plains', index: 42 },
-    { id: 'wyvern-hill', index: 43 },
-    { id: 'far-amp-plains', index: 44 },
-    { id: 'northern-desert', index: 45 },
-    { id: 'vast-ice-mountain', index: 46 },
-    { id: 'craggy-coast', index: 47 },
-    { id: 'mystifying-forest', index: 48 },
-    { id: 'darknight-relic', index: 49 },
-    { id: 'treeshroud-forest', index: 50 },
-    { id: 'dark-wasteland', index: 51 },
-    { id: 'southern-cavern', index: 52 },
-    { id: 'crystal-cave', index: 53 },
-    { id: 'deep-sealed-ruin', index: 54 },
-    { id: 'steam-cave', index: 55 },
-    { id: 'electric-maze', index: 56 },
-    { id: 'joyous-tower', index: 57 },
-    { id: 'grass-maze', index: 58 },
-    { id: 'water-maze', index: 59 },
-    { id: 'sky-peak-7th-pass', index: 60 },
-    { id: 'spacial-cliffs', index: 61 },
-    { id: 'solar-cave', index: 62 },
-    { id: 'moonlit-courtyard', index: 63 },
-    { id: 'poison-maze', index: 64 },
-    { id: 'southern-jungle', index: 65 },
-    { id: 'mystery-jungle', index: 66 },
-    { id: 'thunderwave-cave', index: 67 },
-    { id: 'hidden-highland', index: 68 },
-    { id: 'treeshroud-thicket', index: 69 },
-    { id: 'murky-cave', index: 70 },
-    { id: 'dark-hill', index: 71 },
-    { id: 'buried-relic-vault', index: 72 },
-    { id: 'murky-forest', index: 73 },
-    { id: 'chasm-cave', index: 74 },
-    { id: 'chasm-cave-depths', index: 75 },
-    { id: 'rock-maze', index: 76 },
-    { id: 'dark-hill-summit', index: 77 },
-    { id: 'northern-range-peak', index: 78 },
-    { id: 'mt-steel', index: 79 },
-    { id: 'deep-boulder-quarry', index: 80 },
-    { id: 'howling-forest', index: 81 },
-    { id: 'howling-forest-depths', index: 82 },
-    { id: 'barren-valley', index: 83 },
-    { id: 'mt-travail', index: 84 },
-    { id: 'mt-horn', index: 85 },
-    { id: 'mystery-jungle-depths', index: 86 },
-    { id: 'sealed-ruin', index: 87 },
-    { id: 'southern-cavern-pit', index: 88 },
-    { id: 'snow-path', index: 89 },
-    { id: 'dusk-forest', index: 90 },
-    { id: 'apple-woods', index: 91 },
-    { id: 'tiny-meadow', index: 92 },
-    { id: 'deep-dusk-forest', index: 93 },
-    { id: 'ice-maze', index: 94 },
-    { id: 'desert-region', index: 95 },
-    { id: 'golden-chamber', index: 96 },
-    { id: 'deep-limestone-cavern', index: 97 },
-    { id: 'future-temporal-tower', index: 98 },
-    { id: 'rock-path', index: 99 },
-    { id: 'side-path', index: 100 },
-    { id: 'forest-path', index: 101 },
-    { id: 'uproar-forest', index: 102 },
-    { id: 'crystal-cave-depths', index: 103 },
-    { id: 'silent-chasm', index: 104 },
+    { id: 'tiny-woods', index: 1, floors: 3 },
+    { id: 'frosty-forest', index: 2, floors: 4 },
+    { id: 'mt-thunder', index: 3, floors: 5 },
+    { id: 'mt-blaze', index: 4, floors: 5 },
+    { id: 'western-cave', index: 5, floors: 5 },
+    { id: 'buried-relic', index: 6, floors: 6 },
+    { id: 'lightning-field', index: 7, floors: 7 },
+    { id: 'deep-dark-crater', index: 8, floors: 8 },
+    { id: 'northwind-field', index: 9, floors: 9 },
+    { id: 'surrounded-sea', index: 10, floors: 10 },
+    { id: 'mt-faraway', index: 11, floors: 11 },
+    { id: 'purity-forest', index: 12, floors: 12 },
+    { id: 'aegis-cave-rock', index: 13, floors: 8 },
+    { id: 'aegis-cave-ice', index: 14, floors: 9 },
+    { id: 'aegis-cave-steel', index: 15, floors: 10 },
+    { id: 'pitfall-valley', index: 16, floors: 14 },
+    { id: 'northern-range', index: 17, floors: 16 },
+    { id: 'stormy-sea', index: 18, floors: 17 },
+    { id: 'magma-cavern', index: 19, floors: 22 },
+    { id: 'sky-tower', index: 20, floors: 24 },
+    { id: 'wish-cave', index: 21, floors: 15 },
+    { id: 'meteor-cave', index: 22, floors: 19 },
+    { id: 'foggy-forest', index: 23, floors: 13 },
+    { id: 'quicksand-cave', index: 24, floors: 11 },
+    { id: 'crystal-crossing', index: 25, floors: 13 },
+    { id: 'temporal-tower', index: 26, floors: 23 },
+    { id: 'spacial-rift', index: 27, floors: 23 },
+    { id: 'magma-cavern-pit', index: 28, floors: 18 },
+    { id: 'concealed-ruins', index: 29, floors: 22 },
+    { id: 'world-abyss', index: 30, floors: 24 },
+    { id: 'the-nightmare', index: 31, floors: 17 },
+    { id: 'miracle-sea', index: 32, floors: 12 },
+    { id: 'waterfall-pond', index: 33, floors: 12 },
+    { id: 'dark-crater', index: 34, floors: 26 },
+    { id: 'sky-peak-summit', index: 35, floors: 25 },
+    { id: 'hidden-land', index: 36, floors: 23 },
+    { id: 'final-maze', index: 37, floors: 24 },
+    { id: 'mt-steel-depths', index: 38, floors: 18 },
+    { id: 'great-canyon', index: 39, floors: 19 },
+    { id: 'lush-prairie', index: 40, floors: 20 },
+    { id: 'sky-peak-pass', index: 41, floors: 25 },
+    { id: 'amp-plains', index: 42, floors: 22 },
+    { id: 'wyvern-hill', index: 43, floors: 27 },
+    { id: 'far-amp-plains', index: 44, floors: 24 },
+    { id: 'northern-desert', index: 45, floors: 25 },
+    { id: 'vast-ice-mountain', index: 46, floors: 26 },
+    { id: 'craggy-coast', index: 47, floors: 20 },
+    { id: 'mystifying-forest', index: 48, floors: 22 },
+    { id: 'darknight-relic', index: 49, floors: 28 },
+    { id: 'treeshroud-forest', index: 50, floors: 24 },
+    { id: 'dark-wasteland', index: 51, floors: 26 },
+    { id: 'southern-cavern', index: 52, floors: 28 },
+    { id: 'crystal-cave', index: 53, floors: 25 },
+    { id: 'deep-sealed-ruin', index: 54, floors: 27 },
+    { id: 'steam-cave', index: 55, floors: 28 },
+    { id: 'electric-maze', index: 56, floors: 30 },
+    { id: 'joyous-tower', index: 57, floors: 34 },
+    { id: 'grass-maze', index: 58, floors: 30 },
+    { id: 'water-maze', index: 59, floors: 30 },
+    { id: 'sky-peak-7th-pass', index: 60, floors: 34 },
+    { id: 'spacial-cliffs', index: 61, floors: 32 },
+    { id: 'solar-cave', index: 62, floors: 33 },
+    { id: 'moonlit-courtyard', index: 63, floors: 35 },
+    { id: 'poison-maze', index: 64, floors: 30 },
+    { id: 'southern-jungle', index: 65, floors: 31 },
+    { id: 'mystery-jungle', index: 66, floors: 32 },
+    { id: 'thunderwave-cave', index: 67, floors: 36 },
+    { id: 'hidden-highland', index: 68, floors: 38 },
+    { id: 'treeshroud-thicket', index: 69, floors: 38 },
+    { id: 'murky-cave', index: 70, floors: 40 },
+    { id: 'dark-hill', index: 71, floors: 41 },
+    { id: 'buried-relic-vault', index: 72, floors: 42 },
+    { id: 'murky-forest', index: 73, floors: 42 },
+    { id: 'chasm-cave', index: 74, floors: 43 },
+    { id: 'chasm-cave-depths', index: 75, floors: 45 },
+    { id: 'rock-maze', index: 76, floors: 44 },
+    { id: 'dark-hill-summit', index: 77, floors: 46 },
+    { id: 'northern-range-peak', index: 78, floors: 47 },
+    { id: 'mt-steel', index: 79, floors: 46 },
+    { id: 'deep-boulder-quarry', index: 80, floors: 48 },
+    { id: 'howling-forest', index: 81, floors: 48 },
+    { id: 'howling-forest-depths', index: 82, floors: 50 },
+    { id: 'barren-valley', index: 83, floors: 52 },
+    { id: 'mt-travail', index: 84, floors: 40 },
+    { id: 'mt-horn', index: 85, floors: 42 },
+    { id: 'mystery-jungle-depths', index: 86, floors: 52 },
+    { id: 'sealed-ruin', index: 87, floors: 54 },
+    { id: 'southern-cavern-pit', index: 88, floors: 56 },
+    { id: 'snow-path', index: 89, floors: 54 },
+    { id: 'dusk-forest', index: 90, floors: 56 },
+    { id: 'apple-woods', index: 91, floors: 58 },
+    { id: 'tiny-meadow', index: 92, floors: 55 },
+    { id: 'deep-dusk-forest', index: 93, floors: 60 },
+    { id: 'ice-maze', index: 94, floors: 60 },
+    { id: 'desert-region', index: 95, floors: 62 },
+    { id: 'golden-chamber', index: 96, floors: 64 },
+    { id: 'deep-limestone-cavern', index: 97, floors: 68 },
+    { id: 'future-temporal-tower', index: 98, floors: 72 },
+    { id: 'rock-path', index: 99, floors: 74 },
+    { id: 'side-path', index: 100, floors: 76 },
+    { id: 'forest-path', index: 101, floors: 80 },
+    { id: 'uproar-forest', index: 102, floors: 84 },
+    { id: 'crystal-cave-depths', index: 103, floors: 90 },
+    { id: 'silent-chasm', index: 104, floors: 98 },
 ];
 
 export const MissionTypeSchema = z.enum([
@@ -159,9 +168,9 @@ export const TREASURE_HUNT_BOX_ID = 'box_deluxe';
  * 2026-12-15, "even if someone faints on the 23rd floor, the rescue will be
  * at B5 max"; owner 2026-12-16: "90floor rescues are meant to exist"). The
  * registry's deepest dungeon is pmd-online's (`MAX_DUNGEON_FLOORS`, 98
- * regular floors), and its boss floor is 99; pmd-shared carries no registry
- * constant, so this is 99, the same depth as `SEEDED_RUN_MAX_FLOORS`. The
- * daily board still rolls floors 1 to `BOARD_MAX_TARGET_FLOOR` only.
+ * regular floors), and its boss floor is 99, the same depth as
+ * `SEEDED_RUN_MAX_FLOORS`. A daily board notice goes no deeper than its own
+ * dungeon's regular floors (`boardMaxTargetFloor`).
  */
 export const MISSION_MAX_TARGET_FLOOR = 99;
 
@@ -263,6 +272,22 @@ export const BOARD_FLOOR_RULE_FROM_DAY = '2026-12-23';
  * already played.
  */
 export const BOARD_VARIANTS_FROM_DAY = '2026-12-28';
+
+/**
+ * The first game day (`YYYY-MM-DD`) whose board points its notices across
+ * their dungeon's own floors (`rollDeepTargetFloor`) instead of floors 1 to
+ * `BOARD_MAX_TARGET_FLOOR` in every dungeon (owner, 2026-12-19: "there should
+ * be larger floor missions that scale with what you unlock"). Earlier boards
+ * stay exactly as they were served, for the reasons
+ * `BOARD_FLOOR_RULE_FROM_DAY` gives.
+ *
+ * The same day as `BOARD_VARIANTS_FROM_DAY`, so one deploy covers both, but a
+ * constant of its own: neither rule reads the other's day. The same deploy
+ * rule applies: it must not start before a deploy carrying it is live on both
+ * the client and api-time; if that deploy slips past it, move it before
+ * deploying. Never move it to a day already played.
+ */
+export const BOARD_DEEP_FLOORS_FROM_DAY = '2026-12-28';
 
 /**
  * The shallowest floor an escort may lead to, on every board: the same floor
