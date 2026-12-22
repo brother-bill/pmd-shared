@@ -249,6 +249,7 @@ export {
     MissionTypeSchema,
     MissionVariantSchema,
     BOARD_FLOOR_RULE_FROM_DAY,
+    BOARD_VARIANTS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
     MIN_BOARD_TARGET_FLOOR,
     MIN_ESCORT_FLOOR,

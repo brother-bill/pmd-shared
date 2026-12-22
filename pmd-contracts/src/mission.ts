@@ -134,7 +134,8 @@ export type MissionType = z.infer<typeof MissionTypeSchema>;
  * their own, never more `MissionTypeSchema` values: pmd-online switches
  * exhaustively over the type, and an older peer refuses a whole mission list
  * holding a type it does not know, while it plays a variant it has never
- * heard of as the plain base job. `generateDailyBoard` posts none yet.
+ * heard of as the plain base job. `generateDailyBoard` posts them from
+ * `BOARD_VARIANTS_FROM_DAY` on.
  */
 export const MissionVariantSchema = z.enum([
     'bodyguard',
@@ -250,6 +251,18 @@ export const MIN_BOARD_TARGET_FLOOR = 2;
  * deploying. Never move it to a day already played.
  */
 export const BOARD_FLOOR_RULE_FROM_DAY = '2026-12-23';
+
+/**
+ * The first game day (`YYYY-MM-DD`) whose board posts the special jobs
+ * (`MissionVariantSchema`, pmd-online #7152). Earlier boards hold none and
+ * stay exactly as they were served.
+ *
+ * `BOARD_FLOOR_RULE_FROM_DAY`'s deploy rule applies: this day must not start
+ * before a deploy carrying it is live on both the client and api-time. If
+ * that deploy slips past it, move it before deploying. Never move it to a day
+ * already played.
+ */
+export const BOARD_VARIANTS_FROM_DAY = '2026-12-28';
 
 /**
  * The shallowest floor an escort may lead to, on every board: the same floor

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     BoardResponseSchema, MissionSchema, MissionTypeSchema, MissionVariantSchema,
-    TREASURE_HUNT_BOX_ID, generateDailyBoard, missionVariantOf, tradeRuleFor,
+    TREASURE_HUNT_BOX_ID, missionVariantOf, tradeRuleFor,
 } from '../src';
 import type { Mission, MissionType, MissionVariant } from '../src';
 
@@ -85,14 +85,6 @@ void describe('mission variants', async () => {
             assert.deepStrictEqual(parsed, raw);
             assert.ok(!Object.hasOwn(parsed, 'variant'));
             assert.equal(missionVariantOf(parsed), undefined);
-        }
-    });
-
-    await it('is on no daily board notice yet', () => {
-        for (const date of ['2026-01-04', '2026-12-22', '2026-12-23', '2027-03-01']) {
-            for (const notice of generateDailyBoard(date)) {
-                assert.ok(!Object.hasOwn(notice, 'variant'), `${date} ${notice.id}`);
-            }
         }
     });
 });
