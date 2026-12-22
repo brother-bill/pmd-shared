@@ -220,6 +220,8 @@ export const MINECRAFT_TRAVEL_ERRORS = {
     alreadyClaimed: 'minecraft_transfer_claimed',
     /** 409 — another move of the same Pokémon is in flight. */
     inProgress: 'minecraft_travel_in_progress',
+    /** 409 — the account has made the day's sends to Minecraft (`TRAVEL_RULES.sendsPerDay`). */
+    dailySendLimit: 'minecraft_travel_daily_send_limit',
 } as const;
 
 // ── the server-to-api-time API ─────────────────────────────────────────────
@@ -307,8 +309,8 @@ export type MinecraftClaimDeliveriesRequest = z.infer<typeof MinecraftClaimDeliv
 /**
  * What to change on a returning Pokémon's `base`: only the fields the travel
  * core changed while it was away (`travel.ts`, `arrive`), plus `level`,
- * which is always sent (`min(core level, the server's cap)`). An absent field
- * keeps `base`'s value. A `showdownId` is sent only when the species changed
+ * which is always sent (`min(core level, the cap)`, and never lower than
+ * `base`'s own). An absent field keeps `base`'s value. A `showdownId` is sent only when the species changed
  * while away (a forward evolution or forme change of `base`'s), and is always
  * a key of the Cobblemon forms table: the species' nearest form where
  * Cobblemon lacks the exact one (`catalogueToCobblemon`). An unchanged species
