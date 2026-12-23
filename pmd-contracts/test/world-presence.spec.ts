@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    ACCESSORY_FIT_FACINGS,
     ACCESSORY_FIT_RULES,
     ACCESSORY_FIT_SLOTS,
     RANK_TIER_RP,
@@ -88,23 +89,22 @@ async function runTests(): Promise<void> {
                 assert.equal(isWorldPresenceValue('accessories', list), true, list);
         });
 
-        await it('takes a worn id and a maximal fit token for every slot (parent #7316)', () => {
-            const tokens = formatAccessoryFitTokens(
-                Object.fromEntries(
-                    ACCESSORY_FIT_SLOTS.map(slot => [
-                        slot,
-                        {
-                            x: ACCESSORY_FIT_RULES.x.min,
-                            y: ACCESSORY_FIT_RULES.y.min,
-                            rotation: ACCESSORY_FIT_RULES.rotation.min,
-                            layer: 'behind',
-                        },
-                    ]),
-                ),
-            );
-            assert.equal(tokens.length, ACCESSORY_FIT_SLOTS.length);
-            const list = ['chef-toque', 'round-specs', 'gold-pendant', ...tokens].join(',');
-            assert.equal(isWorldPresenceValue('accessories', list), true, list);
+        await it('takes a worn id and a maximal fit token for every slot, plain or packed (parent #7316)', () => {
+            const corner = {
+                x: ACCESSORY_FIT_RULES.x.min,
+                y: ACCESSORY_FIT_RULES.y.min,
+                rotation: ACCESSORY_FIT_RULES.rotation.min,
+                layer: 'behind',
+            } as const;
+            const facings = Object.fromEntries(ACCESSORY_FIT_FACINGS.map(facing => [facing, corner]));
+            for (const slotFit of [corner, { ...corner, facings }]) {
+                const tokens = formatAccessoryFitTokens(
+                    Object.fromEntries(ACCESSORY_FIT_SLOTS.map(slot => [slot, slotFit])),
+                );
+                assert.equal(tokens.length, ACCESSORY_FIT_SLOTS.length);
+                const list = ['chef-toque', 'round-specs', 'gold-pendant', ...tokens].join(',');
+                assert.equal(isWorldPresenceValue('accessories', list), true, list);
+            }
         });
 
         await it('takes every location and every facing', () => {

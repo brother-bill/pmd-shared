@@ -1186,9 +1186,11 @@ export type { MinecraftRaidVector } from './minecraft-raid-vectors';
 // A player's cosmetic nudge (pmd-online parent #7316): the rules and the
 // tokens that ride the look string, in the save and in presence alike.
 export {
+    ACCESSORY_FIT_FACINGS,
     ACCESSORY_FIT_RULES,
     ACCESSORY_FIT_SLOTS,
     DEFAULT_ACCESSORY_SLOT_FIT,
+    accessoryFitForFacing,
     formatAccessoryFitTokens,
     isDefaultAccessorySlotFit,
     normalizeAccessorySlotFit,
@@ -1196,8 +1198,10 @@ export {
 } from './accessory-fit';
 export type {
     AccessoryFit,
+    AccessoryFitFacing,
     AccessoryFitLayer,
     AccessoryFitSlot,
+    AccessoryNudge,
     AccessorySlotFit,
 } from './accessory-fit';
 
