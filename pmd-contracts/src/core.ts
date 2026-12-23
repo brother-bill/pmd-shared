@@ -762,6 +762,7 @@ export {
     MintPartnerRequestSchema,
     MintResponseSchema,
     MintStarterRequestSchema,
+    NATURE_NEWCOMERS,
     NATURE_STARTERS,
     PARTNER_CANDIDATES,
     QUIZ_NATURES,
