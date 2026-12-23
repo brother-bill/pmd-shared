@@ -179,9 +179,11 @@ function clampField(
  *   from before #5690, and every save from a server with no signing key.
  * - `money-gain`, `bank-gain`, `xp-gain`: `checkSavePlausibility`'s
  *   `money-rate`, `bank-rate` and `xp-rate` against the verified base. `warn`.
- * - `roster-gain`, `shiny-gain`, `unlock-gain`: the roster, the shiny count
- *   and `highestUnlockedIndex` grew past `SAVE_SCAN_LIMITS` since the
- *   verified base. `warn`.
+ * - `roster-gain`, `shiny-gain`: the roster and the shiny count grew past
+ *   `SAVE_SCAN_LIMITS` since the verified base. `warn`.
+ * - `unlock-gain`: `highestUnlockedIndex` grew past `SAVE_SCAN_LIMITS` since
+ *   the verified base. `info`: one rank-up opens whole regions at once, so an
+ *   honest save can jump dozens of indices in a minute.
  * - `saved-in-future`: the save is stamped later than the reader's clock
  *   allows (`checkSavePlausibility`'s flag of the same name), which would
  *   stretch every allowance above. `warn`. Only with `context.now`.
@@ -228,7 +230,7 @@ export type SaveScanReason = z.infer<typeof SaveScanReasonSchema>;
 
 /**
  * `scanSave`'s answer. `flagged` when any reason is `warn` or `high`; a save
- * whose only reasons are `info` (an unsigned stamp) is `clean`.
+ * whose only reasons are `info` (an unsigned stamp, an unlock jump) is `clean`.
  */
 export const SaveScanResultSchema = z.object({
     verdict: z.enum(['clean', 'flagged']),
@@ -259,7 +261,9 @@ export type SaveScanResult = z.infer<typeof SaveScanResultSchema>;
  *   the burst is a sealed batch from elsewhere.
  * - `highestUnlockedIndex`: an index moves by clears, a clear every eight
  *   floors (18 an hour at the plausibility pace), and one clear can open
- *   several dungeons of the progression web, so two indices a clear.
+ *   several dungeons of the progression web, so two indices a clear. A
+ *   rank-up opens whole regions past any such pace, which is why
+ *   `unlock-gain` is only `info`.
  *
  * Loose on purpose, like the plausibility rates: they find absurd saves, not
  * fast players. These three are this file's, not the game's, and the owner
@@ -315,6 +319,10 @@ export interface SaveScanPopulation {
  *   (it needs the keyring and is async, so the caller runs it). Absent, the
  *   scan judges only the shape: no stamp is `unsigned`, a stamp that does not
  *   parse is `signature-mismatch`, a well-formed one is not judged.
+ * - `handedOverPoke`: Poké the server knows it handed this save since the
+ *   base (a money gift, a vault withdrawal). `money-gain` and `bank-gain`
+ *   are judged without it (`SavePlausibilityInput.handedOverPoke`), and
+ *   their evidence names it.
  * - `now`: the reader's clock, for `saved-in-future`.
  */
 export interface SaveScanContext {
@@ -322,6 +330,7 @@ export interface SaveScanContext {
     readonly population?: SaveScanPopulation | null;
     readonly clamps?: readonly SaveClamp[];
     readonly stampCheck?: SaveSignatureCheck;
+    readonly handedOverPoke?: number;
     readonly now?: Date;
 }
 
@@ -385,8 +394,9 @@ export function scanSave(save: unknown, context: SaveScanContext = {}): SaveScan
             base: base ? { figures: base.figures, savedAt: base.savedAt, slot: saveSlotOf(file) } : null,
             // Without a reader's clock, the file's own stamp: `saved-in-future` cannot fire against it.
             now: context.now ?? new Date(Date.parse(file.savedAt)),
+            handedOverPoke: context.handedOverPoke,
         });
-        if (base) reasons.push(...plausibilityGains(flags, base, file.savedAt));
+        if (base) reasons.push(...plausibilityGains(flags, base, file.savedAt, wholeOf(context.handedOverPoke)));
         if (context.now) reasons.push(...futureReasons(flags));
     }
     if (base) reasons.push(...figureGains(blob, base));
@@ -409,7 +419,12 @@ function stampBase(stamp: unknown): SaveScanPrevious | null {
     return parsed.success ? { figures: parsed.data.figures, savedAt: parsed.data.savedAt } : null;
 }
 
-function plausibilityGains(flags: SavePlausibilityFlag[], base: SaveScanPrevious, savedAt: string): SaveScanReason[] {
+function plausibilityGains(
+    flags: SavePlausibilityFlag[],
+    base: SaveScanPrevious,
+    savedAt: string,
+    handedOverPoke: number,
+): SaveScanReason[] {
     const hours = hoursBetween(base.savedAt, savedAt);
     const reasons: SaveScanReason[] = [];
     for (const flag of flags) {
@@ -419,7 +434,10 @@ function plausibilityGains(flags: SavePlausibilityFlag[], base: SaveScanPrevious
             code: rule.code,
             severity: 'warn',
             summary: `${rule.what} grew from ${String(flag.base)} to ${String(flag.file)} in ${describeHours(hours)}, past ${String(flag.limit)}`,
-            evidence: { field: flag.field, base: flag.base, file: flag.file, limit: flag.limit ?? null, hours, note: flag.note },
+            evidence: {
+                field: flag.field, base: flag.base, file: flag.file, limit: flag.limit ?? null, hours, note: flag.note,
+                ...(handedOverPoke > 0 && flag.code !== 'xp-rate' ? { handedOverPoke } : {}),
+            },
         });
     }
     return reasons;
@@ -436,11 +454,11 @@ function futureReasons(flags: SavePlausibilityFlag[]): SaveScanReason[] {
         }));
 }
 
-/** The figures this file judges itself, and how each reads. */
+/** The figures this file judges itself, how each reads, and how much a gain past its limit says. */
 const FIGURE_RULES = [
-    { code: 'roster-gain', figure: 'rosterSize', what: 'The roster' },
-    { code: 'shiny-gain', figure: 'shinyCount', what: 'The shiny count' },
-    { code: 'unlock-gain', figure: 'highestUnlockedIndex', what: 'The highest unlocked dungeon index' },
+    { code: 'roster-gain', figure: 'rosterSize', severity: 'warn', what: 'The roster' },
+    { code: 'shiny-gain', figure: 'shinyCount', severity: 'warn', what: 'The shiny count' },
+    { code: 'unlock-gain', figure: 'highestUnlockedIndex', severity: 'info', what: 'The highest unlocked dungeon index' },
 ] as const;
 
 function figureGains(blob: unknown, base: SaveScanPrevious): SaveScanReason[] {
@@ -456,7 +474,7 @@ function figureGains(blob: unknown, base: SaveScanPrevious): SaveScanReason[] {
             const limit = Math.floor(was + allowed);
             reasons.push({
                 code: rule.code,
-                severity: 'warn',
+                severity: rule.severity,
                 summary: `${rule.what} grew from ${was} to ${is} in ${describeHours(hours)}, past ${limit}`,
                 evidence: { figure: rule.figure, base: was, file: is, limit, hours },
             });

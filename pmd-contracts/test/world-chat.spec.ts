@@ -62,9 +62,15 @@ async function runTests(): Promise<void> {
             assert.deepEqual(frame, { t: 'report', peer: 'abc_123', line: 'hi' });
         });
 
-        await it('refuses a report with no peer, a bad peer id, or a line empty or past the chat cap', () => {
+        await it('parses a report of a friend’s direct message, by their account id', () => {
+            const frame = parseWorldClientFrame(JSON.stringify({ t: 'report', from: '8', line: 'hi' }));
+            assert.deepEqual(frame, { t: 'report', from: '8', line: 'hi' });
+        });
+
+        await it('refuses a report naming no sender or both, a bad peer id, or a line empty or past the chat cap', () => {
             for (const frame of [
                 { t: 'report', line: 'hi' },
+                { t: 'report', peer: 'abc', from: '8', line: 'hi' },
                 { t: 'report', peer: 'not a peer id!', line: 'hi' },
                 { t: 'report', peer: 'abc', line: '' },
                 { t: 'report', peer: 'abc', line: 'x'.repeat(WORLD_CHAT_TEXT_MAX_CHARS + 1) },

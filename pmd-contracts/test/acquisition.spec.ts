@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    ACQUISITION_CATALOG_PREVIOUS,
+    ACQUISITION_CATALOG_PREVIOUS_VERSION,
+} from '../src/acquisition-catalog-previous.generated';
+import {
     ACQUISITION_CATALOG,
     ACQUISITION_CATALOG_VERSION,
     ACQUISITION_CONFIG,
@@ -19,7 +23,16 @@ import {
     RedeemAcquisitionResponseSchema,
     RegisterOriginSchema,
     ReserveAcquisitionSlotRequestSchema,
+    AcquisitionCatalogMismatchRefusalSchema,
+    CURRENT_ACQUISITION_CATALOG,
+    acquisitionDungeonIn,
     acquisitionEligibility,
+    acquisitionEligibilityIn,
+    acquisitionSpeciesIn,
+    isAcquisitionPoolMemberIn,
+    namedAcquisitionCatalog,
+    type AcquisitionCatalog,
+    type NamedAcquisitionCatalog,
 } from '../src';
 
 const runKey = '0b7c2f8e-4a51-4d0e-9c3a-6f1e2d4b8a90';
@@ -302,6 +315,142 @@ void describe('acquisitionEligibility', () => {
                     }, `${dungeonId} ${floor} ${entry.species}`);
                 }
             }
+        }
+    });
+});
+
+void describe('acquisitionEligibilityIn: the current and the previous catalog (owner 2026-12-20, #7062)', () => {
+    // A previous catalog unlike the current one: another version, a dungeon the
+    // current catalog dropped, Tiny Woods shallower and with another pool.
+    const oldCatalog: AcquisitionCatalog = {
+        rareCoatChance: 1 / 128,
+        dungeons: {
+            'old-grove': { floors: 4, pool: [{ species: 'Pidgey', floors: null }] },
+            'tiny-woods': { floors: 2, pool: [{ species: 'Caterpie', floors: [2, 2] }] },
+        },
+        species: {
+            Pidgey: { dexNo: 16, gender: { male: 0.5 } },
+            Caterpie: { dexNo: 10, gender: { male: 0.5 } },
+        },
+    };
+    const previous: NamedAcquisitionCatalog = { version: 'a'.repeat(64), catalog: oldCatalog };
+    const accepted = [CURRENT_ACQUISITION_CATALOG, previous];
+    const current = { catalogVersion: ACQUISITION_CATALOG_VERSION, dungeonId: 'tiny-woods', floor: 3, species: 'Whismur' };
+    const old = { catalogVersion: previous.version, dungeonId: 'old-grove', floor: 4, species: 'Pidgey' };
+
+    void it('names the current catalog by its version', () => {
+        assert.equal(CURRENT_ACQUISITION_CATALOG.version, ACQUISITION_CATALOG_VERSION);
+        assert.equal(CURRENT_ACQUISITION_CATALOG.catalog, ACQUISITION_CATALOG);
+        assert.ok(Object.isFrozen(CURRENT_ACQUISITION_CATALOG));
+        assert.equal(namedAcquisitionCatalog(accepted, previous.version), previous);
+        assert.equal(namedAcquisitionCatalog(accepted, otherCatalog), undefined);
+    });
+
+    void it('admits a recruit under the current catalog, as acquisitionEligibility does', () => {
+        assert.deepEqual(acquisitionEligibilityIn(accepted, current), acquisitionEligibility(current));
+        assert.deepEqual(acquisitionEligibilityIn(accepted, current), { eligible: true, dexNo: 293, gender: { male: 0.5 } });
+    });
+
+    void it('admits a recruit under the previous catalog, reading only that catalog', () => {
+        assert.deepEqual(acquisitionEligibilityIn(accepted, old), { eligible: true, dexNo: 16, gender: { male: 0.5 } });
+        // The client's own check still knows only its catalog.
+        assert.deepEqual(acquisitionEligibility(old), { eligible: false, code: ACQUISITION_ERRORS.catalogMismatch });
+        // A dungeon only the current catalog has is unknown under the previous one...
+        assert.deepEqual(acquisitionEligibilityIn(accepted, { ...old, dungeonId: 'amp-plains' }), {
+            eligible: false, code: ACQUISITION_ERRORS.dungeonUnknown,
+        });
+        // ...and one only the previous catalog has is unknown under the current one.
+        assert.deepEqual(acquisitionEligibilityIn(accepted, { ...current, dungeonId: 'old-grove' }), {
+            eligible: false, code: ACQUISITION_ERRORS.dungeonUnknown,
+        });
+        // The same dungeon keeps each catalog's own depth, pool and band.
+        const woods = { ...old, dungeonId: 'tiny-woods' };
+        assert.deepEqual(acquisitionEligibilityIn(accepted, { ...woods, floor: 3, species: 'Caterpie' }), {
+            eligible: false, code: ACQUISITION_ERRORS.floorOutOfRange,
+        });
+        assert.deepEqual(acquisitionEligibilityIn(accepted, { ...woods, floor: 2, species: 'Whismur' }), {
+            eligible: false, code: ACQUISITION_ERRORS.speciesNotInPool,
+        });
+        assert.deepEqual(acquisitionEligibilityIn(accepted, { ...woods, floor: 1, species: 'Caterpie' }), {
+            eligible: false, code: ACQUISITION_ERRORS.speciesNotInPool,
+        });
+        assert.deepEqual(acquisitionEligibilityIn(accepted, { ...woods, floor: 2, species: 'Caterpie' }), {
+            eligible: true, dexNo: 10, gender: { male: 0.5 },
+        });
+    });
+
+    void it('refuses a third version before reading anything else', () => {
+        for (const catalogVersion of [otherCatalog, '', previous.version.toUpperCase()]) {
+            assert.deepEqual(acquisitionEligibilityIn(accepted, { ...old, catalogVersion, dungeonId: 'nowhere' }), {
+                eligible: false, code: ACQUISITION_ERRORS.catalogMismatch,
+            }, catalogVersion);
+        }
+        assert.deepEqual(acquisitionEligibilityIn([], current), { eligible: false, code: ACQUISITION_ERRORS.catalogMismatch });
+    });
+
+    void it('looks up own keys only in any catalog', () => {
+        for (const key of prototypeKeys) {
+            assert.equal(acquisitionDungeonIn(oldCatalog, key), undefined, key);
+            assert.equal(acquisitionSpeciesIn(oldCatalog, key), undefined, key);
+            assert.equal(isAcquisitionPoolMemberIn(oldCatalog, key, 1, 'Pidgey'), false, key);
+            assert.equal(isAcquisitionPoolMemberIn(oldCatalog, 'old-grove', 1, key), false, key);
+            assert.deepEqual(acquisitionEligibilityIn(accepted, { ...old, dungeonId: key }), {
+                eligible: false, code: ACQUISITION_ERRORS.dungeonUnknown,
+            }, key);
+            assert.deepEqual(acquisitionEligibilityIn(accepted, { ...old, species: key }), {
+                eligible: false, code: ACQUISITION_ERRORS.speciesNotInPool,
+            }, key);
+        }
+        assert.equal(acquisitionDungeonIn(oldCatalog, 'old-grove'), oldCatalog.dungeons['old-grove']);
+        assert.equal(acquisitionSpeciesIn(oldCatalog, 'Caterpie'), oldCatalog.species.Caterpie);
+    });
+
+    void it('ships a previous catalog that eligibility reads, deeply frozen', () => {
+        assert.match(ACQUISITION_CATALOG_PREVIOUS_VERSION, /^[a-f0-9]{64}$/);
+        assert.ok(Object.isFrozen(ACQUISITION_CATALOG_PREVIOUS));
+        assert.ok(Object.isFrozen(ACQUISITION_CATALOG_PREVIOUS.dungeons));
+        assert.ok(Object.isFrozen(ACQUISITION_CATALOG_PREVIOUS.species));
+        const [dungeonId, dungeon] = Object.entries(ACQUISITION_CATALOG_PREVIOUS.dungeons)[0];
+        assert.ok(Object.isFrozen(dungeon.pool[0]));
+        const shipped = { version: ACQUISITION_CATALOG_PREVIOUS_VERSION, catalog: ACQUISITION_CATALOG_PREVIOUS };
+        const entry = dungeon.pool[0];
+        const floor = entry.floors ? entry.floors[0] : 1;
+        assert.deepEqual(
+            acquisitionEligibilityIn([shipped], {
+                catalogVersion: ACQUISITION_CATALOG_PREVIOUS_VERSION, dungeonId, floor, species: entry.species,
+            }),
+            {
+                eligible: true,
+                dexNo: ACQUISITION_CATALOG_PREVIOUS.species[entry.species].dexNo,
+                gender: ACQUISITION_CATALOG_PREVIOUS.species[entry.species].gender,
+            },
+        );
+    });
+});
+
+void describe('AcquisitionCatalogMismatchRefusalSchema', () => {
+    const refusal = {
+        statusCode: 400,
+        code: 'acquisition.catalog-mismatch',
+        message: 'acquisition.catalog-mismatch',
+        catalogVersion: ACQUISITION_CATALOG_VERSION,
+    };
+
+    void it("parses the 400 body, carrying the server's current catalog version", () => {
+        assert.deepEqual(AcquisitionCatalogMismatchRefusalSchema.parse(refusal), refusal);
+        // Nest's `error` status text rides along and is stripped, never refused.
+        assert.deepEqual(AcquisitionCatalogMismatchRefusalSchema.parse({ ...refusal, error: 'Bad Request' }), refusal);
+    });
+
+    void it('refuses another refusal, status or malformed version', () => {
+        for (const bad of [
+            { ...refusal, code: ACQUISITION_ERRORS.dungeonUnknown },
+            { ...refusal, message: ACQUISITION_ERRORS.dungeonUnknown },
+            { ...refusal, statusCode: 409 },
+            { ...refusal, catalogVersion: 'abc' },
+            { ...refusal, catalogVersion: undefined },
+        ]) {
+            assert.equal(AcquisitionCatalogMismatchRefusalSchema.safeParse(bad).success, false, JSON.stringify(bad));
         }
     });
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MISSION_MAX_TARGET_FLOOR, PostCreditSchema } from './mission';
 
 /** Recommended maximum Poké thank-you; shared by client and API. */
 export const RESCUE_LIMITS = Object.freeze({ thanksPokeCap: 1_000 });
@@ -60,19 +61,27 @@ export const RescueJobSchema = z.object({
      */
     friendsOnly: z.boolean().optional(),
     /**
-     * Shared SOS: a first rescue has already taken the stranded player's
-     * offered reward, so a later completion wins none. Filled on the board
-     * (GET /pmd/rescues) and on the caller's rows in GET /pmd/rescues/mine.
-     * Absent from older servers, meaning false.
+     * Shared SOS: a completion that was paid has taken the stranded player's
+     * offered reward, so a rescuer who sets out now wins none. A completion
+     * past a cap takes it from nobody, so a rescued SOS can still read false.
+     * It also reads false to a rescuer still on their way who set out before
+     * the first rescue landed: their own completion can still win it. Filled
+     * on every answer that carries a job. Absent from older servers, meaning
+     * false.
      */
     rewardClaimed: z.boolean().optional(),
     /**
-     * Shared SOS: whether this completion won the reward. True for exactly one
-     * completion of an SOS (decided in one transaction); a losing completion
-     * still succeeds, with false and a null `rewardItemId`. Filled on the
-     * POST /pmd/rescues/:id/complete answer and on a rescuer's own rows in
-     * GET /pmd/rescues/mine. Absent means won: an older server lets only one
-     * rescuer complete.
+     * Shared SOS: whether this completion won the reward. It can be true for
+     * several completions of one SOS: the first rescue and everyone who set
+     * out before it landed, each within their own caps (the pair's, see
+     * `rpWon`, and the rescuer's daily rescue credits). A completion past a
+     * cap answers false and leaves the reward on offer. A rescuer who set out
+     * after the first rescue wins it only while it is still on offer
+     * (`rewardClaimed` false), and answers false once it is taken. A false
+     * completion still succeeds, with a null `rewardItemId`. Filled on the
+     * POST /pmd/rescues/:id/complete answer and on a rescuer's completed rows
+     * in GET /pmd/rescues/mine. Absent there means won: an older server lets
+     * only one rescuer complete.
      */
     rewardWon: z.boolean().optional(),
     /**
@@ -86,6 +95,13 @@ export const RescueJobSchema = z.object({
      * server caps nothing.
      */
     rpWon: z.boolean().optional(),
+    /**
+     * What this completion paid into the rescuer's Post Vault, or why it paid
+     * nothing. Filled on the POST /pmd/rescues/:id/complete answer only;
+     * absent from older servers, where `rewardWon` and `rpWon` are all a
+     * client can say.
+     */
+    postCredit: PostCreditSchema.optional(),
     /**
      * Shared SOS: when the first rescue happened; null or absent until then.
      * Filled on board rows, on the caller's rows in GET /pmd/rescues/mine and
@@ -116,7 +132,8 @@ export type RescueJob = z.infer<typeof RescueJobSchema>;
 export const PostRescueRequestSchema = z.object({
     dungeonId: z.string().max(64),
     dungeonIndex: z.number().int().min(1).max(104),
-    floor: z.number().int().min(1).max(6),
+    /** The floor the team fell on, as deep as a mission can target (#7017; it stopped at 6 when dungeons had five floors). */
+    floor: z.number().int().min(1).max(MISSION_MAX_TARGET_FLOOR),
     seed: z.string().max(64),
     teamName: z.string().max(80),
     leaderSpecies: z.string().max(40),

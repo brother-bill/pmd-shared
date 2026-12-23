@@ -4,6 +4,7 @@ import {
     EndSeededAttemptRequestSchema,
     SEEDED_INPUT_LOG_LIMITS,
     SEEDED_LOG_ACTION_OPS,
+    SEEDED_LOG_BAZAAR_STALLS,
     SEEDED_LOG_CHECKOUT_ANSWERS,
     SEEDED_LOG_DIRECTIONS,
     SEEDED_LOG_YES_NO_OPS,
@@ -56,6 +57,11 @@ const EVERY_ENTRY: readonly SeededLogEntry[] = [
     { kind: 'choice', prompt: 'full-bag', drop: 7 },
     { kind: 'choice', prompt: 'full-bag', drop: null },
     ...SEEDED_LOG_CHECKOUT_ANSWERS.map(answer => ({ kind: 'choice', prompt: 'checkout', answer }) as const),
+    ...SEEDED_LOG_BAZAAR_STALLS.flatMap(stall =>
+        [`${stall}:offer`, 'buy:oran_berry', null].map(offer => ({ kind: 'choice', prompt: 'bazaar', stall, offer }) as const),
+    ),
+    { kind: 'choice', prompt: 'trawl', keep: 'reviver_seed' },
+    { kind: 'choice', prompt: 'trawl', keep: null },
     { kind: 'floor', floor: 2 },
     { kind: 'resumed' },
     { kind: 'gap' },
@@ -89,6 +95,46 @@ void describe('seeded input log: round trip', () => {
         const log = written(entries);
         assert.equal(log.stream, '#3s2*12a2.0*2S1');
         assert.deepEqual(log.names, ['Ember']);
+        assert.deepEqual(readBack(log), entries);
+    });
+
+    void it('says a bazaar answer as its stall digit and the offer\'s name, and folds a repeat', () => {
+        const buy = { kind: 'choice', prompt: 'bazaar', stall: 'wares', offer: 'buy:oran_berry' } as const;
+        const entries: SeededLogEntry[] = [
+            { kind: 'choice', prompt: 'bazaar', stall: 'heal', offer: null },
+            buy,
+            buy,
+            buy,
+            { kind: 'choice', prompt: 'bazaar', stall: 'escape', offer: 'escape' },
+            { kind: 'choice', prompt: 'bazaar', stall: 'escape', offer: null },
+        ];
+        const log = written(entries);
+        assert.equal(log.stream, 'Z0-Z2.0*3Z4.1Z4-');
+        assert.deepEqual(log.names, ['buy:oran_berry', 'escape']);
+        assert.deepEqual(readBack(log), entries);
+    });
+
+    void it('keeps no bazaar answer for an unknown stall or an offer the log cannot name', () => {
+        const writer = new SeededInputLogWriter();
+        assert.equal(writer.append({ kind: 'choice', prompt: 'bazaar', stall: 'casino' as 'heal', offer: null }), false);
+        assert.equal(writer.append({ kind: 'choice', prompt: 'bazaar', stall: 'wares', offer: 'say "hi"' }), false);
+        assert.equal(writer.append({ kind: 'choice', prompt: 'bazaar', stall: 'wares', offer: '' }), false);
+        assert.equal(writer.append({ kind: 'choice', prompt: 'bazaar', stall: 'wares', offer: 'x'.repeat(L.maxNameChars + 1) }), false);
+        assert.equal(writer.truncated, false);
+        assert.deepEqual(writer.toLog(), { v: 1, names: [], stream: '', truncated: false });
+    });
+
+    void it('says a Trawl pick as the kept item\'s name, sharing it with the item\'s later use', () => {
+        const entries: SeededLogEntry[] = [
+            { kind: 'floor', floor: 1 },
+            { kind: 'choice', prompt: 'trawl', keep: 'oran_berry' },
+            { kind: 'action', type: 'useItem', name: 'oran_berry' },
+            { kind: 'floor', floor: 2 },
+            { kind: 'choice', prompt: 'trawl', keep: null },
+        ];
+        const log = written(entries);
+        assert.equal(log.stream, '#1T.0u.0#2T-');
+        assert.deepEqual(log.names, ['oran_berry']);
         assert.deepEqual(readBack(log), entries);
     });
 
@@ -209,6 +255,16 @@ void describe('seeded input log: what does not read', () => {
         ['a floor past the run', { stream: `#${SEEDED_RUN_MAX_FLOORS + 1}` }],
         ['a stream that starts mid-token', { stream: '3s2' }],
         ['a checkout answer past the list', { stream: 'P3' }],
+        ['a bazaar stall past the list', { stream: `Z${SEEDED_LOG_BAZAAR_STALLS.length}-` }],
+        ['a bazaar stall past the list, with an offer', { names: ['buy:oran_berry'], stream: 'Z9.0' }],
+        ['a bazaar offer naming a name the table lacks', { names: ['buy:oran_berry'], stream: 'Z2.1' }],
+        ['a bazaar answer with no stall', { stream: 'Z-' }],
+        ['a bazaar answer with neither offer nor none', { stream: 'Z2' }],
+        ['a bazaar answer with a bare offer mark', { stream: 'Z2.' }],
+        ['a bazaar answer folded once', { stream: 'Z2-*1' }],
+        ['a trawl pick naming a name the table lacks', { names: ['oran_berry'], stream: 'T.1' }],
+        ['a trawl pick with neither item nor none', { stream: 'T' }],
+        ['a trawl pick answered like a yes/no prompt', { stream: 'T1' }],
         ['a name listed twice', { names: ['Ember', 'Ember'] }],
         ['a name with a quote', { names: ['say "hi"'] }],
         ['a name with a control character', { names: ['tab\there'] }],
@@ -224,6 +280,15 @@ void describe('seeded input log: what does not read', () => {
             assert.equal(EndSeededAttemptRequestSchema.safeParse({ floor: 1, turns: 0, outcome: 'fainted', log }).success, false);
         });
     }
+
+    void it('says why a bazaar answer does not read: an unknown stall, or a bad name', () => {
+        const errorOf = (log: SeededInputLog): string => {
+            const read = readSeededInputLog(log);
+            return read.ok ? '' : read.error;
+        };
+        assert.match(errorOf({ v: 1, names: [], stream: 'Z5-', truncated: false }), /unknown stall/);
+        assert.match(errorOf({ v: 1, names: ['heal'], stream: 'Z0.3', truncated: false }), /no such name/);
+    });
 
     void it('reads an empty log', () => {
         assert.deepEqual(readBack({ v: 1, names: [], stream: '', truncated: false }), []);

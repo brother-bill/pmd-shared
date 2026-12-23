@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { attestationBytes, toBase64, utf8, verifyAttestation } from '../src';
+import { AttestationHolderSchema, PMD_REGISTRY_PUBLIC_KEY, attestationBytes, toBase64, utf8, verifyAttestation } from '../src';
 import type { AttestationPayload, AttestationResponse } from '../src';
 
 const NOW = new Date('2026-09-10T12:00:00.000Z');
@@ -37,6 +37,30 @@ function signer() {
 }
 
 async function runTests(): Promise<void> {
+    await describe('the published registry key', async () => {
+        await it('is base64 of exactly 32 raw bytes, the shape an Ed25519 raw import takes', async () => {
+            // Empty was the old "not published yet", which fails every seal
+            // check with no-key; a key of any other length fails them all as
+            // bad-signature. Either one breaks every Spar at once.
+            assert.match(PMD_REGISTRY_PUBLIC_KEY, /^[A-Za-z0-9+/]{43}=$/);
+            assert.equal(AttestationHolderSchema.shape.key.safeParse(PMD_REGISTRY_PUBLIC_KEY).success, true);
+            const raw = Buffer.from(PMD_REGISTRY_PUBLIC_KEY, 'base64');
+            assert.equal(raw.length, 32);
+            // Round-trips, so no stray character was dropped by the decoder.
+            assert.equal(raw.toString('base64'), PMD_REGISTRY_PUBLIC_KEY);
+            const key = await globalThis.crypto.subtle.importKey('raw', raw, { name: 'Ed25519' }, false, ['verify']);
+            assert.equal(key.type, 'public');
+        });
+
+        await it('is what verifyAttestation checks against when no key is passed', async () => {
+            // An ephemeral signer is never the register's key, so the default
+            // must refuse its attestation as bad-signature, not no-key.
+            const key = signer();
+            assert.notEqual(key.publicKey, PMD_REGISTRY_PUBLIC_KEY);
+            assert.deepEqual(await verifyAttestation(key.payload(makePayload())), { ok: false, reason: 'bad-signature' });
+        });
+    });
+
     await describe('attestation verification', async () => {
         await it('returns the genuinely signed payload, including its Pokémon', async () => {
             const key = signer();

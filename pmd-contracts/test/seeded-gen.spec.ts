@@ -8,6 +8,7 @@ import {
     SEEDED_RUN_FLOORS_BY_MODE,
     SEEDED_RUN_MAX_FLOORS,
     SEEDED_SEGMENT_FLOORS,
+    SEEDED_WEEKLY_MODIFIERS,
     SEEDED_WEEKLY_SCHEDULE,
     SPECIES_CATALOG,
     TRADE_RULES,
@@ -17,6 +18,7 @@ import {
     parseDayKey,
     raidWeekMonday,
     seededGeneratorVersionFor,
+    seededModifierForWeekKey,
     seededPresetForWeekKey,
     seededRunFor,
     seededSegmentAt,
@@ -296,17 +298,34 @@ void describe('the generator pin (doc 87 §4.3)', () => {
         assert.equal(seededGeneratorVersionFor('2026-12-20'), 19);
     });
 
-    void it('plays generator 20 (buried items only in walls something can open, fewer Monster Houses on the later dungeons) from 2026-12-23', () => {
-        // Owner, 2026-12-19: moved from 2026-12-21 so it cannot start before a deploy carrying it.
-        assert.deepEqual(SEEDED_GENERATOR_PINS[4], { fromDay: '2026-12-23', version: 20 });
-        assert.equal(seededGeneratorVersionFor('2026-12-22'), 19);
-        assert.equal(seededRunFor('2026-12-22')?.generatorVersion, 19);
-        assert.equal(seededGeneratorVersionFor('2026-12-23'), 20);
-        assert.equal(seededRunFor('2026-12-23')?.generatorVersion, 20);
-        assert.equal(seededGeneratorVersionFor('2027-03-14'), 20);
-        // One row for both changes: the Monster House rates joined 20 rather than taking a 21.
-        assert.equal(SEEDED_GENERATOR_PINS.filter(pin => pin.version === 20).length, 1);
-        assert.equal(SEEDED_GENERATOR_PINS.at(-1)?.version, 20);
+    void it('never plays generator 20, which shipped but whose day was never reached (#7345)', () => {
+        // Its row (2026-12-23) was dropped before that day: a client plays only
+        // its own GENERATOR_VERSION, so the generator-21 build would refuse it.
+        assert.ok(!SEEDED_GENERATOR_PINS.some(pin => pin.version === 20));
+        for (const day of ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']) {
+            assert.notEqual(seededGeneratorVersionFor(day), 20, day);
+        }
+    });
+
+    void it('plays generator 21 (at most two traps in a Monster House, one trap a floor on DL 9-11, Ghosts over chasms) from 2026-12-22', () => {
+        // Operator, 2026-12-20 (#7345): the game day after the owner's deploy
+        // on the evening of 2026-12-21. Never a day already served on 19.
+        const v21 = SEEDED_GENERATOR_PINS.at(-1);
+        assert.ok(v21);
+        assert.equal(v21.version, 21);
+        assert.equal(v21.fromDay, '2026-12-22');
+        assert.equal(SEEDED_GENERATOR_PINS.length, 5);
+        const dayBefore = '2026-12-21';
+        assert.equal(seededGeneratorVersionFor(dayBefore), 19);
+        assert.equal(seededRunFor(dayBefore)?.generatorVersion, 19);
+        assert.equal(seededGeneratorVersionFor('2026-12-20'), 19);
+        assert.equal(seededGeneratorVersionFor(v21.fromDay), 21);
+        assert.equal(seededRunFor(v21.fromDay)?.generatorVersion, 21);
+        assert.equal(seededGeneratorVersionFor('2027-03-14'), 21);
+        // A week plays its Monday's pin: 2026-W52 (Monday 2026-12-21) is 19,
+        // 2026-W53 is 21.
+        assert.equal(seededWeekFor('2026-W52')?.generatorVersion, 19);
+        assert.equal(seededWeekFor('2026-W53')?.generatorVersion, 21);
     });
 
     void it('is carried by every run, the weekly pinned to its Monday', () => {
@@ -425,6 +444,93 @@ void describe('seededWeekFor and the weekly schedule (doc 87 Q5)', () => {
             }
             // A one-way descent: an Escape Orb would only end the attempt.
             assert.ok(!bagIds.includes('escape_orb'), preset.id);
+        }
+    });
+});
+
+void describe('the week\'s omen (pmd-online doc 95 §1.3, ticket RM-1)', () => {
+    /**
+     * The golden vectors: the week before `fromWeek` has none, `fromWeek` is
+     * Trawl (owner, 2026-12-21: Trawl first), the week after Hallucination,
+     * then the two alternate, across 2027 into 2028 and over a 53-week year.
+     */
+    const GOLDEN_OMENS: Readonly<Record<string, string | null>> = {
+        '2026-W50': null,
+        '2026-W52': null,
+        '2026-W53': null,
+        '2027-W01': null,
+        '2027-W02': 'trawl',
+        '2027-W03': 'hallucination',
+        '2027-W04': 'trawl',
+        '2027-W05': 'hallucination',
+        '2027-W51': 'hallucination',
+        '2027-W52': 'trawl',
+        '2028-W01': 'hallucination',
+        '2028-W02': 'trawl',
+        // 2032 has 53 ISO weeks: W53 and 2033-W01 still alternate.
+        '2032-W52': 'trawl',
+        '2032-W53': 'hallucination',
+        '2033-W01': 'trawl',
+    };
+
+    void it('deals the golden vectors, on seededWeekFor and on its own', () => {
+        for (const [week, omen] of Object.entries(GOLDEN_OMENS)) {
+            assert.equal(seededModifierForWeekKey(week), omen, week);
+            assert.equal(seededWeekFor(week)?.modifier, omen, week);
+        }
+    });
+
+    void it('keeps its rotation: Trawl first, then Hallucination (append only)', () => {
+        assert.deepEqual(SEEDED_WEEKLY_MODIFIERS.ids.slice(0, 2), ['trawl', 'hallucination']);
+        assert.equal(new Set(SEEDED_WEEKLY_MODIFIERS.ids).size, SEEDED_WEEKLY_MODIFIERS.ids.length);
+        assert.ok(Object.isFrozen(SEEDED_WEEKLY_MODIFIERS));
+        assert.ok(Object.isFrozen(SEEDED_WEEKLY_MODIFIERS.ids));
+    });
+
+    void it('starts in a week after the one it shipped in, so no week in progress gains one', () => {
+        const { fromWeek } = SEEDED_WEEKLY_MODIFIERS;
+        assert.equal(fromWeek, '2027-W02');
+        assert.ok(raidWeekMonday(fromWeek), 'fromWeek is a real game week');
+        // Written in 2026-W52; it may move later before its Monday, never earlier.
+        const firstMonday = raidWeekMonday(fromWeek);
+        assert.ok(firstMonday !== null && firstMonday > '2026-12-27', firstMonday ?? 'null');
+        const before = addRaidWeeks(fromWeek, -1);
+        assert.ok(before);
+        assert.equal(seededModifierForWeekKey(before), null);
+        assert.equal(seededModifierForWeekKey(fromWeek), SEEDED_WEEKLY_MODIFIERS.ids[0]);
+    });
+
+    void it('moves one id a week, every week, for three years from fromWeek', () => {
+        const { ids, fromWeek } = SEEDED_WEEKLY_MODIFIERS;
+        let week: string = fromWeek;
+        for (let i = 0; i < 3 * 53; i++) {
+            assert.equal(seededModifierForWeekKey(week), ids[i % ids.length], week);
+            const next = addRaidWeeks(week, 1);
+            assert.ok(next);
+            week = next;
+        }
+    });
+
+    void it('is null for a malformed week or one its year lacks', () => {
+        for (const key of ['', '2027-W00', '2027-W54', '2025-W53', '2027-01-11', '2027W02']) {
+            assert.equal(seededModifierForWeekKey(key), null, key);
+        }
+    });
+
+    void it('never rides on the Daily Descent', () => {
+        for (const day of [...GOLDEN_DAYS, '2027-01-11', '2027-01-18', '2028-01-03']) {
+            const run = seededRunFor(day);
+            assert.ok(run, day);
+            assert.ok(!('modifier' in run), day);
+        }
+    });
+
+    void it('is the same omen for every key of the week the client can reach', () => {
+        // Noon New York on each day of 2027-W02 is inside that game week.
+        for (let day = 11; day <= 17; day++) {
+            const key = gameWeekKey(new Date(`2027-01-${day}T17:00:00.000Z`));
+            assert.equal(key, '2027-W02');
+            assert.equal(seededWeekFor(key)?.modifier, 'trawl');
         }
     });
 });

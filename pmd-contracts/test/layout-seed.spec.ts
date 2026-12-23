@@ -150,10 +150,30 @@ void describe('oldestLiveGeneratorVersion', () => {
         assert.equal(oldestLiveGeneratorVersion('2026-12-18'), 19);
     });
 
-    void it('keeps generator 19 answered on 2026-12-23, the day 20 starts playing', () => {
-        assert.equal(seededGeneratorVersionFor('2026-12-23'), 20);
-        assert.equal(oldestLiveGeneratorVersion('2026-12-23'), 19);
-        assert.equal(oldestLiveGeneratorVersion('2026-12-24'), 20);
+    void it('keeps a generator-20 client that has not reloaded answered through the day 21 starts (#7345)', () => {
+        // 20 shipped (build 2026.12.19+579d11c) but has no row. The route
+        // refuses only a version BELOW oldestLiveGeneratorVersion, which is
+        // the previous day's pin (19) up to and including 21's first day,
+        // so an open tab on 20 keeps its layout seeds until the day after.
+        const v21 = SEEDED_GENERATOR_PINS.at(-1);
+        assert.ok(v21);
+        assert.equal(v21.version, 21);
+        const answers = (day: string, generator: number): boolean => {
+            const oldest = oldestLiveGeneratorVersion(day);
+            assert.ok(oldest !== null, day);
+            return generator >= oldest;
+        };
+        for (const day of ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23']) {
+            if (day > v21.fromDay) continue;
+            assert.equal(oldestLiveGeneratorVersion(day), 19, day);
+            assert.ok(answers(day, 20), `generator 20 on ${day}`);
+            assert.ok(answers(day, 19), `generator 19 on ${day}`);
+            assert.ok(answers(day, 21), `generator 21 on ${day}`);
+        }
+        const dayAfter = '2026-12-23';
+        assert.equal(oldestLiveGeneratorVersion(dayAfter), 21);
+        assert.ok(!answers(dayAfter, 20), `generator 20 retired on ${dayAfter}`);
+        assert.ok(answers(dayAfter, 21));
     });
 
     void it('steps back across a month, a year and a leap day', () => {

@@ -156,6 +156,40 @@ async function runTests(): Promise<void> {
             assert.equal(parseWorldClientFrame(JSON.stringify({ t: 'cafe', op: 'unknown' })), null);
         });
     });
+
+    await describe('the Friends chat frames (doc 84)', async () => {
+        const friends = { t: 'friends', token: 'a.b.c', open: 1 };
+        const dm = { t: 'dm', to: '8', d: { k: 'q', q: 'hello' } };
+        const server = [
+            { t: 'dm', from: '7', d: { k: 't', t: 'hi' } },
+            { t: 'dmRe', to: '8', r: 'unreachable' },
+            { t: 'friendsOnline', ids: ['8'] },
+        ];
+
+        await it('are members of both unions', () => {
+            for (const frame of [friends, dm]) {
+                assert.equal(WorldClientFrameSchema.safeParse(frame).success, true, frame.t);
+                assert.deepEqual(parseWorldClientFrame(JSON.stringify(frame)), frame);
+            }
+            for (const frame of server) {
+                assert.equal(WorldServerFrameSchema.safeParse(frame).success, true, frame.t);
+                assert.deepEqual(parseWorldServerFrame(JSON.stringify(frame)), frame);
+            }
+        });
+
+        await it('strip a key a newer side adds, as every envelope does', () => {
+            assert.deepEqual(parseWorldClientFrame(JSON.stringify({ ...friends, later: 1 })), friends);
+            for (const frame of server) assert.deepEqual(parseWorldServerFrame(JSON.stringify({ ...frame, later: 1 })), frame);
+        });
+
+        await it('are not frames the other way: a client never sends dmRe or friendsOnline, nor the relay friends', () => {
+            assert.equal(parseWorldClientFrame(JSON.stringify({ t: 'dmRe', to: '8', r: 'unreachable' })), null);
+            assert.equal(parseWorldClientFrame(JSON.stringify({ t: 'friendsOnline', ids: [] })), null);
+            assert.equal(parseWorldServerFrame(JSON.stringify(friends)), null);
+            // A client's dm names a recipient; the relay's names a sender.
+            assert.equal(parseWorldServerFrame(JSON.stringify(dm)), null);
+        });
+    });
 }
 
 runTests().catch((error: unknown) => {

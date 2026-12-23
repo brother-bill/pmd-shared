@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    ACCESSORY_FIT_RULES,
+    ACCESSORY_FIT_SLOTS,
     FLOWER_BOOST_MAX_MS,
     FLOWER_PLANTED_AT_MAX_MS,
     HOME_LAYOUT_RULES_MAX,
@@ -12,9 +14,14 @@ import {
     SAVE_ERRORS,
     SAVE_LIMITS,
     SAVE_SCHEMA_VERSION,
+    WORLD_PRESENCE_LIMITS,
+    attestationBytes,
+    formatAccessoryFitTokens,
     isSaveSizeRefusal,
     serializedSaveBytes,
+    toBase64,
 } from '../src';
+import type { AttestationPayload, AttestationResponse } from '../src';
 
 /**
  * Audit LIB-33: the save route's body ceiling is MEASURED here, from the
@@ -113,6 +120,31 @@ function rosterEntry(n: number) {
     };
 }
 
+/**
+ * The longest look a Pokémon wears (pmd-online `accessories:<rosterId>`): a
+ * catalog-style id as long as the relay takes in every slot, and a maximal
+ * fit token for every slot (parent #7316).
+ */
+function worstLook(): string {
+    const ids = ACCESSORY_FIT_SLOTS.map(
+        slot => `${slot}-${'x'.repeat(WORLD_PRESENCE_LIMITS.accessoryIdMaxChars - slot.length - 1)}`,
+    );
+    const tokens = formatAccessoryFitTokens(
+        Object.fromEntries(
+            ACCESSORY_FIT_SLOTS.map(slot => [
+                slot,
+                {
+                    x: ACCESSORY_FIT_RULES.x.min,
+                    y: ACCESSORY_FIT_RULES.y.min,
+                    rotation: ACCESSORY_FIT_RULES.rotation.min,
+                    layer: 'behind',
+                },
+            ]),
+        ),
+    );
+    return [...ids, ...tokens].join(',');
+}
+
 function record<V>(count: number, key: (i: number) => string, value: V): Record<string, V> {
     return Object.fromEntries(Array.from({ length: count }, (_, i) => [key(i), value]));
 }
@@ -171,6 +203,10 @@ function fullHome() {
  * Town records (pmd-online's `pmdTownRecords`, one `main` doc): tickets, muted
  * peers and a standings map per facility. Sixteen facilities of 64 entries
  * each is several times what the town has.
+ *
+ * No `attestation`: the client keeps its cached guild attestation on the
+ * device and leaves it out of the save (pmd-online doc 93 §6 A0), because a
+ * full one alone outgrows `townRecordsBytes` (`fullAttestation`, below).
  */
 function fullTownRecords() {
     return [
@@ -192,6 +228,35 @@ function fullTownRecords() {
             updatedAt: stamp,
         },
     ];
+}
+
+/**
+ * The signed guild attestation at its largest (doc 28 §5, doc 62 §3): one
+ * row per sealed Pokémon, every Pokémon on a full roster sealed, every
+ * string at its longest, and the holder key the POST signs in. The payload
+ * travels as base64 of its canonical bytes, the signature as base64 of 64
+ * Ed25519 bytes (a stand-in here: nothing verifies it). About 315 bytes a
+ * row once stored (pmd-online doc 93 §3.1).
+ */
+function fullAttestation(sealed: number = REGISTER_CONFIG.rosterCap): AttestationResponse {
+    const payload: AttestationPayload = {
+        user: 2_147_483_647,
+        teamName: 'T'.repeat(SAVE_LIMITS.teamNameMax),
+        rankTier: 99,
+        issuedAt: stamp,
+        expiresAt: stamp,
+        pokemon: Array.from({ length: sealed }, (_, i) => ({
+            id: uuid(i),
+            species,
+            dexNo: 1025,
+            shiny: true,
+            mirrorHash: 'f'.repeat(64),
+            level: 100,
+            moves,
+        })),
+        holder: { alg: 'Ed25519', key: `${'A'.repeat(43)}=` },
+    };
+    return { payload: toBase64(attestationBytes(payload)), sig: toBase64(new Uint8Array(64)) };
 }
 
 /**
@@ -309,13 +374,10 @@ function worstCaseBlob() {
             },
             heroRosterId: uuid(0),
             partnerRosterId: uuid(1),
-            // One accessory setting per Pokémon (`accessorySettingsKey`), plus the ordinary ones.
+            // One accessory setting per Pokémon (`accessorySettingsKey`), each the
+            // longest look, plus the ordinary ones.
             settings: {
-                ...record(
-                    REGISTER_CONFIG.rosterCap,
-                    i => `accessory.${uuid(i)}`,
-                    'accessory_long_id',
-                ),
+                ...record(REGISTER_CONFIG.rosterCap, i => `accessories:${uuid(i)}`, worstLook()),
                 ...record(64, i => `setting.${i}`, 'x'.repeat(32)),
             },
             moveRanks: record(DAMAGING_MOVES_GEN9, moveRankId, SAVE_LIMITS.moveRankPointsMax),
@@ -381,9 +443,38 @@ void describe('save size (audit LIB-33)', () => {
         );
     });
 
+    void it('builds the longest look from three ids and three maximal fit tokens', () => {
+        const entries = worstLook().split(',');
+        assert.equal(entries.length, ACCESSORY_FIT_SLOTS.length * 2);
+        assert.ok(entries.length <= WORLD_PRESENCE_LIMITS.accessoriesMax);
+        for (const entry of entries.slice(0, ACCESSORY_FIT_SLOTS.length))
+            assert.equal(entry.length, WORLD_PRESENCE_LIMITS.accessoryIdMaxChars, entry);
+        assert.ok(worstLook().length <= SAVE_LIMITS.settingValueMax);
+    });
+
     void it('fits a full home and full town records under their own caps with headroom', () => {
         assert.ok(serializedSaveBytes(fullHome()) * 2 <= SAVE_LIMITS.homeBytes);
         assert.ok(serializedSaveBytes(fullTownRecords()) * 2 <= SAVE_LIMITS.townRecordsBytes);
+    });
+
+    void it('keeps the cached attestation out of the town records: a full one alone outgrows their cap', () => {
+        // pmd-online doc 93 §3.1: from about 830 sealed Pokémon the cached
+        // attestation alone passed `townRecordsBytes`, and the contract
+        // refused the whole save. The client leaves it out of `townRecords`
+        // (§6 A0), so the worst town records above carry none and still
+        // have their 2x headroom; this pins why it has to stay out.
+        const attestation = fullAttestation();
+        const bytes = serializedSaveBytes(attestation);
+        console.info(
+            `[save-size] a ${REGISTER_CONFIG.rosterCap}-row attestation: ${bytes} bytes (town records cap ${SAVE_LIMITS.townRecordsBytes})`,
+        );
+        assert.ok(bytes > 300 * REGISTER_CONFIG.rosterCap, `${bytes} bytes`);
+        assert.ok(bytes > SAVE_LIMITS.townRecordsBytes, `${bytes} bytes`);
+
+        const blob = worstCaseBlob();
+        const withIt = [{ ...blob.townRecords[0], attestation }];
+        assert.equal(PmdSaveBlobSchema.safeParse({ ...blob, townRecords: withIt }).success, false);
+        assert.equal(PmdSaveBlobSchema.safeParse(blob).success, true);
     });
 
     void it('fits the parked runs under their cap many times over, and a full cap under the body ceiling', () => {

@@ -21,13 +21,15 @@ import { canonicalJson, fromBase64, utf8 } from './canonical-json';
 /**
  * Ed25519 public key that signs attestations — base64 of the raw 32 bytes.
  *
- * EMPTY UNTIL AN OPERATOR FILLS IT IN, on purpose. A key committed here by
- * whoever wrote the feature is a key whose private half was generated on a
- * developer's laptop, and one that *looks* real is worse than one that
- * obviously is not. `verifyAttestation` refuses rather than guesses while
- * this is blank.
+ * The production register's key, published 2026-12-19: the owner derived it
+ * from the private half held as `PMD_REGISTRY_PRIVATE_KEY` in the production
+ * vault. It was empty until then, so every Spar seal check failed with
+ * `no-key`; `verifyAttestation` still refuses rather than guesses when a
+ * caller hands it an empty key.
  *
- * The generation flow, run once per deployment:
+ * Rotation is the same flow, run by an operator, never by whoever is writing
+ * a feature (a private half generated on a developer's laptop is not the
+ * register's key):
  *
  * ```sh
  * # private half → the PMD_REGISTRY_PRIVATE_KEY env var (PKCS#8 PEM)
@@ -38,11 +40,16 @@ import { canonicalJson, fromBase64, utf8 } from './canonical-json';
  * ```
  *
  * api-time refuses to boot in production without the private half, and
- * refuses to boot at all if the private half does not match a non-empty value
- * here — a server signing with a key nobody can verify is a battle surface
+ * refuses to boot with a CONFIGURED private half that does not match this
+ * value: a server signing with a key nobody can verify is a battle surface
  * that fails for every player at once, and it should fail at deploy instead.
+ * Outside production, a server with no private half signs with an ephemeral
+ * key and only warns, so its attestations never verify against this one; a
+ * client that verifies a local server's attestations takes that server's
+ * public half from its own configuration (pmd-online: the registry service's
+ * public-key token), never from here.
  */
-export const PMD_REGISTRY_PUBLIC_KEY = '';
+export const PMD_REGISTRY_PUBLIC_KEY = '9u8sXFx0I4rAeAF8Ene6q+s+sZvtiSoRO3idvzy8dmw=';
 
 /** How long an attestation is good for (owner's brief: +24h). */
 export const ATTESTATION_TTL_MS = 24 * 60 * 60 * 1000;

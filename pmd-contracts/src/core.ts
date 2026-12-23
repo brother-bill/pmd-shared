@@ -247,15 +247,27 @@ export {
     CompleteBoardMissionResponseSchema,
     MissionSchema,
     MissionTypeSchema,
+    MissionVariantSchema,
+    PostCreditSchema,
+    BOARD_FLOOR_RULE_FROM_DAY,
+    BOARD_VARIANTS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
+    MIN_BOARD_TARGET_FLOOR,
     MIN_ESCORT_FLOOR,
     MISSION_MAX_TARGET_FLOOR,
+    POST_CREDIT_REASONS,
+    TREASURE_HUNT_BOX_ID,
+    isPostCreditReason,
     isUnfinishableEscort,
+    missionVariantOf,
 } from './mission';
 export type {
     Mission,
     MissionType,
+    MissionVariant,
     BoardDungeon,
+    PostCredit,
+    PostCreditReason,
 } from './mission';
 
 // Player rescues: the SOS board's HTTP shapes.
@@ -291,7 +303,13 @@ export type {
     SendRescueThanksRequest,
 } from './rescue';
 
-export { BOARD_MAX_TARGET_FLOOR, DAILY_BOARD_MAX_MISSIONS, generateDailyBoard, rollTargetFloor } from './board-gen';
+export {
+    BOARD_MAX_TARGET_FLOOR,
+    DAILY_BOARD_MAX_MISSIONS,
+    generateDailyBoard,
+    minTargetFloorFor,
+    rollTargetFloor,
+} from './board-gen';
 
 // What a notice pays. Exported so the client can explain the curve (and a
 // spec can assert it) without re-deriving the numbers api-time validates against.
@@ -397,6 +415,7 @@ export {
     importBidFor,
     importStockForDayKey,
     listingFeeFor,
+    parcelPokeFeeFor,
     pokeConservationHolds,
     priceBoundsFor,
     saleTaxFor,
@@ -476,15 +495,18 @@ export {
 export type { RaidWeek, RaidResponse, RaidOverrideWeek } from './raid-gen';
 
 // Seeded runs, phase 1 (pmd-online doc 87 §4.1 and §4.2): the Daily
-// Descent's and the Weekly Trial's seed, segments, generator pin and the
-// weekly preset table. Pure, keyed by the game day and week.
+// Descent's and the Weekly Trial's seed, segments, generator pin, the
+// weekly preset table and the week's omen (doc 95 §1.3). Pure, keyed by the
+// game day and week.
 export {
     SEEDED_GENERATOR_PINS,
     SEEDED_RUN_FLOORS_BY_MODE,
     SEEDED_RUN_MAX_FLOORS,
     SEEDED_SEGMENT_FLOORS,
+    SEEDED_WEEKLY_MODIFIERS,
     SEEDED_WEEKLY_SCHEDULE,
     seededGeneratorVersionFor,
+    seededModifierForWeekKey,
     seededPresetForWeekKey,
     seededRunFor,
     seededSegmentAt,
@@ -495,6 +517,8 @@ export type {
     SeededContents,
     SeededGeneratorPin,
     SeededKitItem,
+    SeededModifierId,
+    SeededModifierRotation,
     SeededPresetMember,
     SeededRun,
     SeededRunMode,
@@ -584,6 +608,7 @@ export {
     SEEDED_INPUT_LOG_LIMITS,
     SEEDED_INPUT_LOG_VERSION,
     SEEDED_LOG_ACTION_OPS,
+    SEEDED_LOG_BAZAAR_STALLS,
     SEEDED_LOG_CHECKOUT_ANSWERS,
     SEEDED_LOG_DIRECTIONS,
     SEEDED_LOG_YES_NO_OPS,
@@ -596,12 +621,40 @@ export type {
     SeededInputLogRead,
     SeededLogAction,
     SeededLogActionType,
+    SeededLogBazaarStall,
     SeededLogCheckoutAnswer,
     SeededLogChoice,
     SeededLogDirection,
     SeededLogEntry,
     SeededLogYesNoPrompt,
 } from './seeded-input-log';
+
+// Seeded runs, phase 3 (pmd-online doc 87 §5.3, SR-7): the public weekly
+// board, its review hold and Report, and the input log summarized for the
+// admin review view.
+export {
+    SEEDED_PUBLIC_BOARD_LIMITS,
+    SEEDED_PUBLIC_BOARD_MODES,
+    SEEDED_REPORT_ERRORS,
+    SEEDED_REPORT_LIMITS,
+    SEEDED_REVIEW_STATES,
+    SeededBoardReportRequestSchema,
+    SeededPublicBoardQuerySchema,
+    SeededPublicBoardResponseSchema,
+    SeededPublicBoardRowSchema,
+    summarizeSeededInputLog,
+} from './seeded-public-board';
+export type {
+    SeededBoardReportRequest,
+    SeededLogFloorSummary,
+    SeededLogSummary,
+    SeededPublicBoardMode,
+    SeededPublicBoardQuery,
+    SeededPublicBoardResponse,
+    SeededPublicBoardRow,
+    SeededReportErrorCode,
+    SeededReviewState,
+} from './seeded-public-board';
 
 // The lantern wall (pmd-online doc 92): the closed vocabulary, the wall's
 // numbers and refusals, `GET /pmd/lanterns` and `PUT /pmd/lanterns/mine`'s
@@ -656,6 +709,7 @@ export {
     PARTNER_CANDIDATES,
     QUIZ_NATURES,
     RANK_TIER_RP,
+    RAID_ERRORS,
     REGISTER_CONFIG,
     REGISTER_FORM_SWAPS,
     REGISTER_SPECIES_DEX,
@@ -679,6 +733,7 @@ export {
 export type {
     ArrivedAs,
     MintResponse,
+    RaidErrorCode,
     RegisterHolder,
     RegisterMirror,
     RegisterMirrorSource,
@@ -938,6 +993,7 @@ export {
     arrive,
     brobotReturnRequest,
     depart,
+    departFromPmd,
     minecraftDisplayedAs,
     newTravelRecord,
     seededMinecraftIvs,
@@ -960,6 +1016,17 @@ export type {
     TravelRefusalCode,
     TravelResult,
 } from './travel';
+
+// What a Pokémon passes when it leaves PMD (pmd-online doc 100 §4.5): the
+// moves and the level that travel, and the day's sends.
+export {
+    TRAVEL_RULES,
+    brobotTravelLevel,
+    minecraftTravelLevel,
+    travelLearnableMoves,
+    travelMoves,
+} from './travel-rules';
+export type { BrobotStay } from './travel-rules';
 
 // Minecraft (Cobblemon) travel: the player-facing routes and the signed
 // server-to-api-time wire (`minecraft-travel-v1`).
@@ -1061,6 +1128,24 @@ export type {
 export { minecraftRaidVectors } from './minecraft-raid-vectors';
 export type { MinecraftRaidVector } from './minecraft-raid-vectors';
 
+// A player's cosmetic nudge (pmd-online parent #7316): the rules and the
+// tokens that ride the look string, in the save and in presence alike.
+export {
+    ACCESSORY_FIT_RULES,
+    ACCESSORY_FIT_SLOTS,
+    DEFAULT_ACCESSORY_SLOT_FIT,
+    formatAccessoryFitTokens,
+    isDefaultAccessorySlotFit,
+    normalizeAccessorySlotFit,
+    parseAccessoryFitTokens,
+} from './accessory-fit';
+export type {
+    AccessoryFit,
+    AccessoryFitLayer,
+    AccessoryFitSlot,
+    AccessorySlotFit,
+} from './accessory-fit';
+
 // The Zosma world wire (pmd-online doc 50 §13): the one contract between
 // `apps/pmd-world` and the client's `WorldRoom`. Envelopes and bounds, plus a
 // per-key shape bound on presence values (audit WORLD-04); payload content
@@ -1096,6 +1181,12 @@ export {
     WORLD_CHAT_KINDS_DEFAULT,
     WORLD_CHAT_TEXT_MAX_CHARS,
     WORLD_CLOSE_CODES,
+    WORLD_DM_KINDS,
+    WORLD_DM_REFUSALS,
+    WORLD_FRIENDS_FRAME_MAX_BYTES,
+    WORLD_FRIENDS_TOKEN_AUDIENCE,
+    WORLD_FRIENDS_TOKEN_MAX_CHARS,
+    WORLD_FRIENDS_TOKEN_TTL_S,
     WORLD_HELLO_TIMEOUT_MS,
     WORLD_MAX_FRAME_BYTES,
     WORLD_NAMES_DEFAULT,
@@ -1124,6 +1215,7 @@ export {
     WORLD_UNKNOWN_BYE_REASON,
     WORLD_UNKNOWN_REFUSE_REASON,
     SUPPORTED_WORLD_PROTOCOL_VERSIONS,
+    WorldAccountIdSchema,
     WorldActionNameSchema,
     WorldAwaySchema,
     WorldByeFrameSchema,
@@ -1139,6 +1231,15 @@ export {
     WorldClientMsgFrameSchema,
     WorldDirectoryEntrySchema,
     WorldDirectorySchema,
+    WorldDmClientFrameSchema,
+    WorldDmPayloadSchema,
+    WorldDmRefusalSchema,
+    WorldDmReplyFrameSchema,
+    WorldDmServerFrameSchema,
+    WorldFriendsClientFrameSchema,
+    WorldFriendsOnlineFrameSchema,
+    WorldFriendsTokenClaimsSchema,
+    WorldFriendsTokenSchema,
     WorldHelloFrameSchema,
     WorldIdSchema,
     WorldNoticeFrameSchema,
@@ -1183,6 +1284,13 @@ export type {
     WorldClientFrame,
     WorldDirectory,
     WorldDirectoryEntry,
+    WorldDmClientFrame,
+    WorldDmRefusal,
+    WorldDmReplyFrame,
+    WorldDmServerFrame,
+    WorldFriendsClientFrame,
+    WorldFriendsOnlineFrame,
+    WorldFriendsTokenClaims,
     WorldNoticeFrame,
     WorldPayload,
     WorldPhase,
@@ -1192,6 +1300,7 @@ export type {
     WorldRecentLine,
     WorldRefuseReason,
     WorldRelayKind,
+    WorldReportFrame,
     WorldRegionId,
     WorldRegionRoom,
     WorldRoomKey,
@@ -1220,8 +1329,9 @@ export type { WorldHealth, WorldVersion } from './world-http';
 export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-filter';
 
 // The world ticket api-time issues; its claims are WorldTicketClaimsSchema above.
-export { WorldTicketRequestSchema, WorldTicketResponseSchema } from './world-ticket';
-export type { WorldTicketRequest } from './world-ticket';
+// The friends token likewise (Friends chat, doc 84): WorldFriendsTokenClaimsSchema.
+export { WorldFriendsTokenResponseSchema, WorldTicketRequestSchema, WorldTicketResponseSchema } from './world-ticket';
+export type { WorldFriendsTokenResponse, WorldTicketRequest } from './world-ticket';
 
 // The player's online standing (anti-cheat): consent to the online-play
 // notice, admin notices, bans, and the refusals the world ticket answers.
@@ -1414,8 +1524,12 @@ export type { TurnCredentials } from './turn';
 export { DevToolsAccessSchema } from './dev-tools';
 export type { DevToolsAccess } from './dev-tools';
 
-// Account friends and friend-plot deeds (doc 19 §4 / doc 22 §6.4).
+// Account friends and friend-plot deeds (doc 19 §4 / doc 22 §6.4), and blocks (doc 84).
 export {
+    BLOCK_LIMITS,
+    BlockWorldPlayerSchema,
+    BlockedPlayerSchema,
+    BlocksResponseSchema,
     FRIEND_LIMITS,
     FRIEND_ERROR_CODES,
     FriendSchema,
@@ -1426,6 +1540,9 @@ export {
     SendWorldFriendRequestSchema,
 } from './friends';
 export type {
+    BlockWorldPlayer,
+    BlockedPlayer,
+    BlocksResponse,
     Friend,
     FriendRequest,
     FriendsResponse,
@@ -1547,7 +1664,14 @@ export {
     AcquisitionSlotGrantSchema,
     RedeemAcquisitionRequestSchema,
     RedeemAcquisitionResponseSchema,
+    AcquisitionCatalogMismatchRefusalSchema,
+    CURRENT_ACQUISITION_CATALOG,
+    namedAcquisitionCatalog,
+    acquisitionDungeonIn,
+    acquisitionSpeciesIn,
+    isAcquisitionPoolMemberIn,
     acquisitionEligibility,
+    acquisitionEligibilityIn,
 } from './acquisition';
 export type {
     AcquisitionErrorCode,
@@ -1559,6 +1683,8 @@ export type {
     RedeemAcquisitionRequest,
     AcquisitionEligibilityQuery,
     AcquisitionEligibility,
+    AcquisitionCatalogMismatchRefusal,
+    NamedAcquisitionCatalog,
 } from './acquisition';
 
 // Per-locale translation staleness: the manifest pmd-online's i18n
