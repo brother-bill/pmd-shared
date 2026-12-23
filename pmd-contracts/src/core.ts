@@ -863,6 +863,7 @@ export {
     HOME_LIMITS,
     HomeDirectoryEntrySchema,
     HomeDirectoryPageSchema,
+    HomePackSchema,
     HomePlacementSchema,
     HomeRoomSchema,
     HomeSurfaceSchema,
@@ -880,6 +881,7 @@ export {
 } from './home';
 export type {
     HomeDirectoryEntry,
+    HomePack,
     HomeVisibility,
     MyHomeResponse,
     MyPlayerCard,

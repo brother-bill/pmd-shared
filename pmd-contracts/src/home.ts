@@ -70,6 +70,16 @@ export const HOME_LIMITS = {
      * for the deploy order it needs.
      */
     maxRoomSide: 24,
+    /** Rooms, changed stretches of wall and pieces of the home built of the furniture packs (`HomePackSchema`). */
+    packRooms: 8,
+    packWays: 64,
+    packPieces: 500,
+    /**
+     * The whole pack home as UTF-8 JSON, for the stored upload and for the
+     * copy a live host sends alike. A home of `packPieces` real pieces takes
+     * about 30 kB; the server reads 100 kB of a body, which the old rooms share.
+     */
+    packBytes: 48 * 1024,
 } as const;
 
 /**
@@ -347,6 +357,91 @@ const VisitorTentRoomSchema = z.object({
     placed: z.array(HomePlacementSchema).max(0),
 });
 const VisitorRoomSchema = z.discriminatedUnion('id', [VisitorSavedRoomSchema, VisitorTentRoomSchema]);
+/** How far from the middle anything of a pack home reaches, in meters: past the ground a home covers (24 x 18). */
+const PACK_REACH = 64;
+const packMeters = z.number().min(-PACK_REACH).max(PACK_REACH);
+const packWhole = z.number().int().min(0).max(9999);
+
+/**
+ * The home built of the furniture packs, as a visitor is given it: its rooms
+ * and what stands in them. Never what the owner has, wants or designed.
+ *
+ * It says what is drawn and where, by the packs' own names, so it is bounded
+ * and not checked against a list: which pieces exist is the client's to know,
+ * and a name it does not have draws nothing. The client also re-checks that
+ * the rooms fit together, which a schema cannot say.
+ *
+ * `f` is a room file's own number in its pack, not a place in a list, and
+ * saves and homes keep it: a number once given to a file is never given to
+ * another, and a file taken away leaves its number unused. A client that has
+ * no such file, or no such name in it, leaves that piece out and shows the
+ * rest; it never turns the home away for it.
+ *
+ * A piece has short keys and leaves out what is usual, because there may be
+ * `HOME_LIMITS.packPieces` of them in a body a visitor waits for. A client
+ * sends whole centimeters and whole degrees, finer than a visitor can see.
+ *
+ * ⚠️ **api-time ships this before pmd-online sends it.** The visitor home
+ * drops keys it does not know, so nothing is refused in the other order, but
+ * every visitor would be shown the old rooms with no error anywhere.
+ */
+export const HomePackSchema = z.strictObject({
+    rooms: z.array(z.strictObject({
+        id: packWhole,
+        x: packMeters,
+        z: packMeters,
+        w: z.number().positive().max(PACK_REACH),
+        d: z.number().positive().max(PACK_REACH),
+        /** What it is furnished as, a word of the client's. */
+        kind: z.string().min(1).max(24),
+        floor: packWhole,
+        /** Its walls as seen from inside. */
+        looks: z.strictObject({ left: packWhole, back: packWhole, right: packWhole, front: packWhole }),
+    })).min(1).max(HOME_LIMITS.packRooms),
+    /** The stretches of wall that are not as they come: a door, an arch, a window. */
+    ways: z.record(z.string().min(1).max(24), z.strictObject({
+        kind: z.string().min(1).max(8),
+        at: packMeters,
+        window: z.string().max(16),
+    })).refine(ways => Object.keys(ways).length <= HOME_LIMITS.packWays, 'Too many stretches of wall'),
+    pieces: z.array(z.strictObject({
+        /** The pack's room file it is from, and its name there. */
+        f: packWhole,
+        n: z.string().min(1).max(48),
+        /** Which one of its name it is; absent for the first. */
+        c: packWhole.optional(),
+        /** The middle of its underside; `y` is absent on the floor. */
+        x: packMeters,
+        y: packMeters.optional(),
+        z: packMeters,
+        /** Degrees; absent as the pack stood it. */
+        t: z.number().min(0).lt(360).optional(),
+        /** Which piece of this list it stands on. */
+        o: packWhole.optional(),
+    })).max(HOME_LIMITS.packPieces),
+}).superRefine((home, ctx) => {
+    const { pieces } = home;
+    /** The pieces known to stand on the floor in the end. */
+    const held = new Set<number>();
+    pieces.forEach((_, index) => {
+        const way: number[] = [];
+        const met = new Set<number>();
+        let at: number | undefined = index;
+        while (at !== undefined && at < pieces.length && !held.has(at) && !met.has(at)) {
+            way.push(at);
+            met.add(at);
+            at = pieces[at].o;
+        }
+        if (at !== undefined && !held.has(at)) {
+            ctx.addIssue({ code: 'custom', path: ['pieces', index, 'o'], message: 'A piece stands on another of the list, and the last of them on the floor' });
+        } else for (const each of way) held.add(each);
+    });
+    if (new TextEncoder().encode(JSON.stringify(home)).length > HOME_LIMITS.packBytes) {
+        ctx.addIssue({ code: 'custom', message: 'The home is too large to send' });
+    }
+});
+export type HomePack = z.infer<typeof HomePackSchema>;
+
 const VisitorPmdHomeSchema = z.object({
     /** 0 is the free campsite: its one room is the tent (see superRefine). */
     tier: z.number().int().min(0).max(HOME_LIMITS.maxTier),
@@ -368,6 +463,8 @@ const VisitorPmdHomeSchema = z.object({
     badge: z.string().max(16),
     rankTier: z.number().int().min(0).max(10),
     updatedAt: z.string().max(32),
+    /** The home of the furniture packs, when there is one: shown in place of `rooms` by a client that can. */
+    pack: HomePackSchema.optional(),
 }).superRefine((home, ctx) => {
     const ids = home.rooms.map(room => room.id);
     if (home.tier === 0) {
@@ -403,6 +500,7 @@ const HomeWireOutputSchema = z.object({
     badge: VisitorPmdHomeSchema.shape.badge.optional(),
     rankTier: VisitorPmdHomeSchema.shape.rankTier.optional(),
     updatedAt: LegacyPmdHomeSchema.shape.updatedAt,
+    pack: VisitorPmdHomeSchema.shape.pack,
 });
 export const PmdHomeSchema = z.union([VisitorPmdHomeSchema, LegacyPmdHomeSchema])
     // Zod's pipe type requires the fieldwise object input. This exact identity
