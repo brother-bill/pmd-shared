@@ -45,6 +45,8 @@ const inputs: Record<string, string> = {
         export const ITEM_REGISTRY = Object.fromEntries([
             ...ids.map(id => [id, { id, name: id, category: 'food' }]),
             ...Object.entries(special).map(([id, category]) => [id, { id, name: id, category }]),
+            ['old_bed', { id: 'old_bed', name: 'old_bed', category: 'furniture', retired: true }],
+            ['old_chair', { id: 'old_chair', name: 'old_chair', category: 'furniture', replaced: true }],
         ]);`,
     [balancePath]: `export const BALANCE = { fillerItems: 200 };`,
 };
@@ -251,7 +253,7 @@ void it('emits sorted keys and lists', async () => {
     );
 });
 
-void it('emits plain items: the items minus key items, deeds, story items and held ribbons', async () => {
+void it('emits plain items: the items minus key items, deeds, story items, held ribbons and withdrawn items', async () => {
     const output = await generate();
     const block = (open: string): string[] => {
         const start = output.indexOf(`\n    ${open}\n`);
@@ -266,7 +268,16 @@ void it('emits plain items: the items minus key items, deeds, story items and he
     const plain = block('plainItems: [');
     assert.deepEqual(
         items.filter(item => !plain.includes(item)),
-        ['home_deed', 'joy_ribbon', 'key', 'link_box', 'story_letter', 'sun_ribbon'],
+        [
+            'home_deed',
+            'joy_ribbon',
+            'key',
+            'link_box',
+            'old_bed',
+            'old_chair',
+            'story_letter',
+            'sun_ribbon',
+        ],
     );
     assert.ok(plain.every(item => items.includes(item)));
     // A furniture piece named for a ribbon is not a ribbon; a deposit box is loot.
