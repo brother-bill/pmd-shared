@@ -1091,12 +1091,10 @@ export type {
 // moves and the level that travel, and the day's sends.
 export {
     TRAVEL_RULES,
-    brobotTravelLevel,
     minecraftTravelLevel,
     travelLearnableMoves,
     travelMoves,
 } from './travel-rules';
-export type { BrobotStay } from './travel-rules';
 
 // Minecraft (Cobblemon) travel: the player-facing routes and the signed
 // server-to-api-time wire (`minecraft-travel-v1`).

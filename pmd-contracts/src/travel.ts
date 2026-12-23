@@ -21,7 +21,7 @@ import {
     type BrobotPokemon,
     type BrobotReturnRequest,
 } from './transfer';
-import { brobotTravelLevel, minecraftTravelLevel, travelMoves, type BrobotStay } from './travel-rules';
+import { minecraftTravelLevel, travelMoves } from './travel-rules';
 import {
     EvSpreadSchema,
     IvSpreadSchema,
@@ -97,8 +97,8 @@ import {
  * |                   | yet, so its row keeps its own.                              |
  *
  * What PMD may hand to the other games is narrower (`travel-rules.ts`): the
- * moves are `departFromPmd`'s to hold back, and the levels `arrive`'s, given
- * `minecraftLevelCap` and `brobotStay`.
+ * moves are `departFromPmd`'s to hold back, and Minecraft's level `arrive`'s,
+ * given `minecraftLevelCap`.
  *
  * First visit to Minecraft (no leg): IVs seeded from the register id so a
  * re-send builds the same ones, EVs zero, a Poké Ball, nature and ability
@@ -611,8 +611,6 @@ export interface ArriveOptions {
      * before is never sent lower than it left (`minecraftTravelLevel`).
      */
     minecraftLevelCap?: number;
-    /** Its stay in PMD, which bounds the level it takes to brobot (`brobotTravelLevel`). */
-    brobotStay?: BrobotStay;
 }
 
 /** Whether `field` changed in the core since `leg` left (always, with no leg). */
@@ -652,14 +650,11 @@ function arrivePmd(record: TravelRecord): PmdTravelState {
     };
 }
 
-function arriveBrobot(record: TravelRecord, options: ArriveOptions): TravelResult<BrobotArrival> {
+function arriveBrobot(record: TravelRecord): TravelResult<BrobotArrival> {
     const { core } = record;
     const leg = record.legs.brobot;
     if (!leg) return refuse('no-brobot-row', 'brobot', record.origin.key);
-    const stay = options.brobotStay;
-    const arrival: BrobotArrival = {
-        level: stay ? Math.max(leg.native.level, brobotTravelLevel(core.level, stay)) : core.level,
-    };
+    const arrival: BrobotArrival = { level: core.level };
     if (!sameSpecies(core.species, leg.coreAtDeparture.species)) {
         const entry = findSpecies(core.species);
         if (!entry) return refuse('unknown-species', 'brobot', core.species);
@@ -763,7 +758,7 @@ export function arrive<G extends TravelGame>(
         case 'pmd':
             return ok(arrivePmd(record)) as TravelResult<TravelArrivals[G]>;
         case 'brobot':
-            return arriveBrobot(record, options) as TravelResult<TravelArrivals[G]>;
+            return arriveBrobot(record) as TravelResult<TravelArrivals[G]>;
         default:
             return arriveMinecraft(record, options) as TravelResult<TravelArrivals[G]>;
     }
