@@ -39,6 +39,7 @@ export {
 } from './minecraft-account-link/schemas';
 
 export * as minecraftAccountLink from './minecraft-account-link/routes';
+export * as pmdCafe from './pmd-cafe/routes';
 export * as pmdDaily from './pmd-daily/routes';
 export * as pmdDevTools from './pmd-dev-tools/routes';
 export * as pmdFriends from './pmd-friends/routes';

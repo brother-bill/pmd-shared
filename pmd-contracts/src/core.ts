@@ -703,6 +703,29 @@ export type {
     SeededReviewState,
 } from './seeded-public-board';
 
+// The café's Weekly Shift (pmd-online doc 45 §20, #6476): a finished shift's
+// result, the week's best the server keeps and the friends board. The wire
+// shapes and bounds; api-time holds the rows.
+export {
+    CAFE_WEEKLY_ERRORS,
+    CAFE_WEEKLY_ERROR_CODES,
+    CAFE_WEEKLY_ERROR_STATUS,
+    CAFE_WEEKLY_LIMITS,
+    CafeWeeklyBestSchema,
+    CafeWeeklyBoardQuerySchema,
+    CafeWeeklyBoardResponseSchema,
+    CafeWeeklyBoardRowSchema,
+    CafeWeeklyResultRequestSchema,
+} from './cafe-weekly';
+export type {
+    CafeWeeklyBest,
+    CafeWeeklyBoardQuery,
+    CafeWeeklyBoardResponse,
+    CafeWeeklyBoardRow,
+    CafeWeeklyErrorCode,
+    CafeWeeklyResultRequest,
+} from './cafe-weekly';
+
 // The lantern wall (pmd-online doc 92): the closed vocabulary, the wall's
 // numbers and refusals, `GET /pmd/lanterns` and `PUT /pmd/lanterns/mine`'s
 // shapes, and the save's own lantern. api-time holds the rows.

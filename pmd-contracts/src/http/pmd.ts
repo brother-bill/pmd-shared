@@ -29,6 +29,7 @@ import { pmdRosterRoutes } from './pmd-roster/routes';
 import { pmdDailyRoutes } from './pmd-daily/routes';
 import { pmdSeedsRoutes } from './pmd-seeds/routes';
 import { pmdSeededRoutes } from './pmd-seeded/routes';
+import { pmdCafeRoutes } from './pmd-cafe/routes';
 import { pmdRescueRoutes } from './pmd-rescue/routes';
 import { pmdRegisterOwnSchemas, type PmdRegisterOwnSchemas } from './pmd-register/schemas';
 import { pmdRegisterRoutes } from './pmd-register/routes';
@@ -128,6 +129,7 @@ export const pmdRoutes: readonly RouteDefinition[] = [
     ...pmdDailyRoutes,
     ...pmdSeedsRoutes,
     ...pmdSeededRoutes,
+    ...pmdCafeRoutes,
     ...pmdRescueRoutes,
     ...pmdRegisterRoutes,
     ...pmdFriendsRoutes,

@@ -22,6 +22,7 @@ const PUBLIC_READS: Readonly<Record<string, string>> = {
 
 /** Every module namespace the root exports (`pmdSave` is `src/http/pmd-save/routes.ts`). */
 const NAMESPACES = {
+    pmdCafe: pmd.pmdCafe,
     pmdDaily: pmd.pmdDaily,
     pmdDevTools: pmd.pmdDevTools,
     pmdFriends: pmd.pmdFriends,
@@ -488,6 +489,45 @@ async function runTests(): Promise<void> {
             assert.deepEqual(board.rows, [row], 'a row strips anything it does not name');
             assert.deepEqual(Object.keys(pmd.SeededBoardRowSchema.shape).sort(), ['alias', 'aliasAvatar', 'floor', 'outcome', 'rank', 'timeMs', 'userId', 'you']);
             assert.equal(pmd.SEEDED_BOARD_LIMITS.maxRows, pmd.FRIEND_LIMITS.maxFriends + 1);
+        });
+    });
+
+    await describe('the café Weekly Shift, /pmd/cafe/weekly/*', async () => {
+        const { pmdCafeRoutes, pmdGetCafeWeeklyBoard, pmdRecordCafeWeeklyResult } = pmd.pmdCafe;
+        const { weekClosed } = pmd.CAFE_WEEKLY_ERRORS;
+        const statusesOf = (route: { responses: object }) => Object.keys(route.responses).sort();
+
+        await it('are two signed-in PMD routes under the PmdCafe tag', () => {
+            assert.deepEqual(pmdCafeRoutes, [pmdRecordCafeWeeklyResult, pmdGetCafeWeeklyBoard]);
+            assert.deepEqual(pmdCafeRoutes.map(route => `${route.method} ${route.path}`), ['post /pmd/cafe/weekly/results', 'get /pmd/cafe/weekly/board']);
+            for (const route of pmdCafeRoutes) {
+                assert.ok(pmdRoutes.includes(route), route.operationId);
+                assert.deepEqual(route.tags, ['PmdCafe'], route.operationId);
+                assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
+                assert.match(route.description, /client's\s+word/, route.operationId);
+            }
+        });
+
+        await it('records a result with no Idempotency-Key, answers the best, and refuses a closed week 409', () => {
+            assert.equal(pmdRecordCafeWeeklyResult.body, pmd.CafeWeeklyResultRequestSchema);
+            assert.equal(pmdRecordCafeWeeklyResult.responses[201].body, pmd.CafeWeeklyBestSchema);
+            assert.equal((pmdRecordCafeWeeklyResult as { headers?: unknown }).headers, undefined);
+            assert.deepEqual(statusesOf(pmdRecordCafeWeeklyResult), ['201', '400', '401', '409', '429']);
+            assert.ok(pmdRecordCafeWeeklyResult.responses[pmd.CAFE_WEEKLY_ERROR_STATUS[weekClosed]].description.includes(weekClosed));
+            assert.ok(pmdRecordCafeWeeklyResult.description.includes(weekClosed));
+            assert.ok(pmdRecordCafeWeeklyResult.responses[429].description.includes('`cafe-weekly-result`'));
+        });
+
+        await it('reads the board by week key alone', () => {
+            assert.equal(pmdGetCafeWeeklyBoard.responses[200].body, pmd.CafeWeeklyBoardResponseSchema);
+            assert.deepEqual(statusesOf(pmdGetCafeWeeklyBoard), ['200', '400', '401', '429']);
+            assert.ok(pmdGetCafeWeeklyBoard.responses[429].description.includes('`cafe-weekly-board`'));
+            assert.notEqual(pmdGetCafeWeeklyBoard.query, pmd.CafeWeeklyBoardQuerySchema);
+            assert.deepEqual(pmdGetCafeWeeklyBoard.query.shape, pmd.CafeWeeklyBoardQuerySchema.shape);
+            assert.deepEqual(pmdGetCafeWeeklyBoard.query.parse({ key: '2026-W52' }), { key: '2026-W52' });
+            for (const query of [{}, { key: '2026-12-23' }, { key: '2026-W5' }]) {
+                assert.equal(pmdGetCafeWeeklyBoard.query.safeParse(query).success, false, JSON.stringify(query));
+            }
         });
     });
 
