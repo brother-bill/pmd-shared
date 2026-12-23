@@ -52,9 +52,12 @@ export const pmdCheckWaresPurchase = defineRoute({
     security: [],
     summary: 'Check a Wares purchase against the live game day\'s stock',
     description: doc`
-        Whether a purchase matches the live game day's stock
-        (\`waresPurchaseVerdict\`): the day, then the item, then the list
-        price (before any Haggler discount), then the quantity. Writes and
+        Whether a purchase matches what is for sale on the live game day:
+        the counter's stock (\`GET /pmd/wares\`, \`waresPurchaseVerdict\`), or
+        a piece, wall or floor of the walk-in shop's furnished rooms, which
+        the client works out from the same table as the server. Checked in
+        this order: the day, the item, the list price (before any Haggler
+        discount), the quantity. Writes and
         counts nothing, so it takes no \`Idempotency-Key\` and a replay is
         harmless. A refusal is a plain one whose \`message\` is the code
         (\`WARES_ERROR_CODES\`). Public: guests play. Under the
@@ -64,7 +67,8 @@ export const pmdCheckWaresPurchase = defineRoute({
     responses: {
         200: { description: 'The purchase is in the day\'s stock at that price and quantity', body: WaresPurchaseCheckResponseSchema },
         400: { description: doc`
-            \`not-in-stock\`: the item is not in the day's stock;
+            \`not-in-stock\`: the item is not for sale that day, at the
+            counter or in a room of the shop;
             \`over-stock\`: \`qty\` is above the row's quantity; or the body is
             not a valid check
         `, body: PmdErrorResponse },
