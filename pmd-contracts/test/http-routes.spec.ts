@@ -24,6 +24,7 @@ const PUBLIC_READS: Readonly<Record<string, string>> = {
 const NAMESPACES = {
     pmdDaily: pmd.pmdDaily,
     pmdDevTools: pmd.pmdDevTools,
+    pmdFriendBoards: pmd.pmdFriendBoards,
     pmdFriends: pmd.pmdFriends,
     pmdGifts: pmd.pmdGifts,
     pmdGuilds: pmd.pmdGuilds,
@@ -499,6 +500,59 @@ async function runTests(): Promise<void> {
             assert.ok(pmdGetSeededWeeklyReward.responses[429].description.includes('seeded-weekly-reward'));
             assert.equal((pmdGetSeededWeeklyReward as { headers?: unknown }).headers, undefined);
             assert.equal((pmdGetSeededWeeklyReward as { query?: unknown }).query, undefined);
+        });
+    });
+
+    await describe('the friend boards, /pmd/friend-boards/*', async () => {
+        const { pmdGetFriendBoard, pmdPutFriendBoardResult, pmdFriendBoardsRoutes } = pmd.pmdFriendBoards;
+        const statusesOf = (route: { responses: object }) => Object.keys(route.responses).sort();
+
+        await it('are two PMD routes for a session only, under the PmdFriendBoards tag, after the seeded runs\'', () => {
+            assert.deepEqual(pmdFriendBoardsRoutes, [pmdPutFriendBoardResult, pmdGetFriendBoard]);
+            assert.deepEqual(pmdFriendBoardsRoutes.map(route => `${route.method} ${route.path}`), [
+                'put /pmd/friend-boards/{board}/{key}',
+                'get /pmd/friend-boards/{board}',
+            ]);
+            for (const route of pmdFriendBoardsRoutes) {
+                assert.ok(pmdRoutes.includes(route), route.operationId);
+                assert.deepEqual(route.tags, ['PmdFriendBoards'], route.operationId);
+                assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
+            }
+            const seeded = pmd.pmdSeeded.pmdSeededRoutes;
+            assert.equal(pmdRoutes.indexOf(pmdPutFriendBoardResult), pmdRoutes.indexOf(seeded[seeded.length - 1]!) + 1);
+        });
+
+        await it('sends a result with no Idempotency-Key, answering the stored one, each refusal at the status its code names', () => {
+            const { responses, description } = pmdPutFriendBoardResult;
+            assert.equal(pmdPutFriendBoardResult.body, pmd.ColosseumDailyResultSchema);
+            assert.equal(responses[200].body, pmd.FriendBoardResultResponseSchema);
+            assert.equal((pmdPutFriendBoardResult as { headers?: unknown }).headers, undefined);
+            assert.deepEqual(statusesOf(pmdPutFriendBoardResult), ['200', '400', '401', '403', '409', '429']);
+            for (const code of pmd.FRIEND_BOARD_ERROR_CODES) {
+                assert.ok(responses[pmd.FRIEND_BOARD_ERROR_STATUS[code]].description.includes(code), code);
+                assert.ok(description.includes(code), code);
+            }
+            for (const code of [pmd.ONLINE_STANDING_ERRORS.banned, 'frozen']) {
+                assert.ok(responses[403].description.includes(`\`${code}\``), code);
+                assert.ok(description.includes(`\`${code}\``), code);
+            }
+            assert.ok(responses[429].description.includes('friend-board-write'));
+        });
+
+        await it('names the board and the game day in the path of a send, and the day in the query of a read', () => {
+            const params = { board: 'colosseum-daily', key: '2026-12-22' };
+            assert.deepEqual(pmdPutFriendBoardResult.params.parse(params), params);
+            assert.equal(pmdPutFriendBoardResult.params.safeParse({ ...params, board: 'cafe-weekly' }).success, false, 'no board but the Daily Card');
+            assert.equal(pmdPutFriendBoardResult.params.safeParse({ ...params, key: '2026-W51' }).success, false);
+            assert.deepEqual(pmdGetFriendBoard.params.parse({ board: params.board }), { board: params.board });
+            assert.deepEqual(pmdGetFriendBoard.query.parse({ key: params.key }), { key: params.key });
+            assert.equal(pmdGetFriendBoard.query.safeParse({}).success, false, 'key is required');
+        });
+
+        await it('reads the board to a held account too: no 403, under friend-board-read', () => {
+            assert.equal(pmdGetFriendBoard.responses[200].body, pmd.FriendBoardResponseSchema);
+            assert.deepEqual(statusesOf(pmdGetFriendBoard), ['200', '400', '401', '429']);
+            assert.ok(pmdGetFriendBoard.responses[429].description.includes('friend-board-read'));
         });
     });
 

@@ -753,6 +753,41 @@ export type {
     SeededReviewState,
 } from './seeded-public-board';
 
+// The friend boards (pmd-online doc 64 §16.6): the board list, and the
+// Colosseum's Daily Card result with the bound that refuses an impossible one.
+export {
+    COLOSSEUM_DAILY_ENDS,
+    COLOSSEUM_DAILY_OUTCOMES,
+    COLOSSEUM_DAILY_RULES,
+    ColosseumDailyResultSchema,
+    FRIEND_BOARDS,
+    FRIEND_BOARD_ERRORS,
+    FRIEND_BOARD_ERROR_CODES,
+    FRIEND_BOARD_ERROR_STATUS,
+    FRIEND_BOARD_IDS,
+    FRIEND_BOARD_LIMITS,
+    FriendBoardQuerySchema,
+    FriendBoardResponseSchema,
+    FriendBoardResultResponseSchema,
+    FriendBoardRowSchema,
+    colosseumDailyResultFits,
+    colosseumDailyScore,
+    friendBoardKeysOpen,
+} from './friend-board';
+export type {
+    ColosseumDailyEnd,
+    ColosseumDailyOutcome,
+    ColosseumDailyResult,
+    FriendBoardErrorCode,
+    FriendBoardId,
+    FriendBoardQuery,
+    FriendBoardResponse,
+    FriendBoardResultResponse,
+    FriendBoardRow,
+    FriendBoardRule,
+    FriendBoardScore,
+} from './friend-board';
+
 // The lantern wall (pmd-online doc 92): the closed vocabulary, the wall's
 // numbers and refusals, `GET /pmd/lanterns` and `PUT /pmd/lanterns/mine`'s
 // shapes, and the save's own lantern. api-time holds the rows.

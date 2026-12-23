@@ -6,11 +6,11 @@
 // ACQUISITION_CATALOG_VERSION, and keeps it when the outgoing one was never deployed:
 // it holds the version production runs. Nothing under the package root imports it:
 // it is the package's ./acquisition-catalog-previous subpath, kept out of client bundles.
-// Outgoing catalog read at PMD origin/main commit: 7502bb9ab0c787598b0773225dfc0d50c110a696
+// Outgoing catalog read at PMD origin/main commit: 0a84c4d8e506951811d30ccbe39a9b6ef5458489
 
 import type { AcquisitionCatalog } from './acquisition-catalog.generated';
 
-export const ACQUISITION_CATALOG_PREVIOUS_VERSION = '69daa4c0fc7a1d82cbda5c478cdfc2a649b38b9305cb8909cf72e3f43b85e2f1';
+export const ACQUISITION_CATALOG_PREVIOUS_VERSION = 'ca9350f8eed1284b2d645574bfc6f83afe0e72853cbcc4d87396290a1587052e';
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -21,7 +21,7 @@ function freeze<T>(value: T): T {
 }
 
 export const ACQUISITION_CATALOG_PREVIOUS: AcquisitionCatalog = freeze({
-    rareCoatChance: 0.00390625,
+    rareCoatChance: 0.0009765625,
     dungeons: {
         "aegis-cave-ice": { floors: 9, pool: [
             { species: "Amaura", floors: null },
