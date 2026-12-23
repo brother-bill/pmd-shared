@@ -296,6 +296,7 @@ export {
     MissionTypeSchema,
     MissionVariantSchema,
     PostCreditSchema,
+    BOARD_DEEP_FLOORS_FROM_DAY,
     BOARD_FLOOR_RULE_FROM_DAY,
     BOARD_VARIANTS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
@@ -351,10 +352,14 @@ export type {
 } from './rescue';
 
 export {
+    BOARD_DEEP_HALF_SHARE,
     BOARD_MAX_TARGET_FLOOR,
     DAILY_BOARD_MAX_MISSIONS,
+    boardDifficultyFor,
+    boardMaxTargetFloor,
     generateDailyBoard,
     minTargetFloorFor,
+    rollDeepTargetFloor,
     rollTargetFloor,
 } from './board-gen';
 
@@ -620,15 +625,18 @@ export {
     SEEDED_ATTEMPT_MODES,
     SEEDED_ATTEMPT_OUTCOMES,
     SEEDED_BOARD_LIMITS,
+    SEEDED_TEAM_VERDICTS,
     SeededAttemptKeySchema,
     SeededAttemptResultSchema,
     SeededAttemptTicketSchema,
     SeededBoardQuerySchema,
     SeededBoardResponseSchema,
     SeededBoardRowSchema,
+    SeededBroughtSaveSchema,
     SeededCheckpointReceiptSchema,
     SeededCheckpointRequestSchema,
     SeededReleaseSchema,
+    SeededTeamVerdictSchema,
     SeededTodayResponseSchema,
 } from './seeded-attempt';
 export type {
@@ -642,9 +650,11 @@ export type {
     SeededBoardQuery,
     SeededBoardResponse,
     SeededBoardRow,
+    SeededBroughtSave,
     SeededCheckpointReceipt,
     SeededCheckpointRequest,
     SeededRelease,
+    SeededTeamVerdict,
     SeededTodayResponse,
 } from './seeded-attempt';
 

@@ -2,8 +2,9 @@
  * Seeded runs, phase 2 (pmd-online doc 87 §5.2, SR-4): the server-held seed
  * (`GET /pmd/seeded/today`), recorded attempts (`/pmd/seeded/attempts*`) and
  * the friends board that reads them (`GET /pmd/seeded/board`, SR-5's), and
- * phase 3's public weekly board and its Report button
- * (`/pmd/seeded/board/public`, `/pmd/seeded/board/reports`, SR-7's), all of
+ * phase 3's public board and its Report button
+ * (`/pmd/seeded/board/public`, `/pmd/seeded/board/reports`: SR-7's weekly,
+ * and SR-8's daily of held teams), all of
  * api-time's `PmdSeededController`. The rules and shapes are
  * `../../seeded-attempt.ts`; the key and the rows are api-time's.
  */
@@ -102,12 +103,28 @@ export const pmdOpenSeededAttempt = defineRoute({
         same account and game day (\`SEEDED_ATTEMPT_CONFIG.dailyAttemptsPerDay\`).
         The weekly's attempts are unlimited. 503
         \`${LAYOUT_SEED_ERRORS.saltUnconfigured}\` with no salt secret.
+
+        **The daily's team** (doc 87 §5.3.1, SR-8). A daily open names the
+        save it brought its team from, as a world ticket does (\`save\`:
+        the slot, the \`revision\` of the client's last answer about it, and
+        \`saveBlobHash\` of the save as the client holds it). The server
+        judges it once, here, and records the verdict on the attempt
+        (\`team\`, \`SEEDED_TEAM_VERDICTS\`): \`held\` when that is the
+        stored save, its revision was scanned, its lineage is signed and no
+        flag on the team stands; otherwise \`unnamed\` (no \`save\`),
+        \`out-of-sync\` (not the stored save at that revision and hash),
+        \`unscanned\`, \`lineage\` or \`team-flag\`. No verdict refuses the
+        open: every attempt records for the player and the friends board,
+        and only a \`held\` one may go on the public daily board. A weekly
+        ignores \`save\` (its team is the server's table) and has a null
+        \`team\`. The same \`Idempotency-Key\` with another \`save\` is a
+        different request (422).
     `,
     headers: idempotencyKeyHeader(),
     body: OpenSeededAttemptRequestSchema,
     responses: {
         201: { description: 'The attempt (or, on a retry, the one already opened under the key)', body: SeededAttemptTicketSchema },
-        400: { description: 'Not a valid body; no `Idempotency-Key` uuid (`idempotency-required`)', body: PmdErrorResponse },
+        400: { description: 'Not a valid body (`save.slot` not a save slot, `save.revision` not a revision, `save.blobHash` not 64 lowercase hex); no `Idempotency-Key` uuid (`idempotency-required`)', body: PmdErrorResponse },
         ...signedIn,
         409: { description: `\`${E.generatorMismatch}\`, or \`${E.dailySpent}\`: today's daily attempt is already open`, body: PmdErrorResponse },
         422: { description: '`idempotency-mismatch`: the key was used for a different request', body: PmdErrorResponse },
@@ -256,16 +273,23 @@ export const pmdGetSeededPublicBoard = defineRoute({
     path: '/pmd/seeded/board/public',
     tags: ['PmdSeeded'],
     security: optionalSession,
-    summary: 'The public board: every account\'s best ended attempt at one Weekly Trial',
+    summary: 'The public board: every account\'s best ended attempt at one Weekly Trial or Daily Descent',
     description: doc`
-        Every account's best ended attempt at one Weekly Trial (\`mode=weekly\`,
-        a game week \`key\`), ranked as the friends board ranks: the deepest
-        floor, then the shortest server time to it (\`timeMs\`); rows tied
-        on both share a rank. At most
+        Every account's best ended attempt at one Weekly Trial
+        (\`mode=weekly\`, a game week \`key\`) or its one ended attempt at
+        one Daily Descent (\`mode=daily\`, a game day \`key\`), ranked as
+        the friends board ranks: the deepest floor, then the shortest server
+        time to it (\`timeMs\`); rows tied on both share a rank. At most
         ${SEEDED_PUBLIC_BOARD_LIMITS.maxRows} rows, and for a signed-in
-        caller ranked further down, their own row as \`own\`. The weekly is
-        public first because its team and bag are the server's table
-        (doc 87 §5.3); the daily is not public yet.
+        caller ranked further down, their own row as \`own\`. The weekly's
+        team and bag are the server's table (doc 87 §5.3).
+
+        **The daily shows held teams only** (doc 87 §5.3.1, SR-8): an
+        attempt whose open recorded \`team: held\`, judged again at this
+        read from the scans of the save the open named. A row whose team is
+        no longer held (an operator confirmed a flag, or a later scan of
+        that revision raised one) is left out and the rows below move up.
+        Every other attempt is on the friends board only.
 
         **The review hold.** A row ranked within \`heldRows\`
         (${SEEDED_PUBLIC_BOARD_LIMITS.heldRows}) has \`review: pending\`
@@ -283,7 +307,7 @@ export const pmdGetSeededPublicBoard = defineRoute({
     query: z.object(SeededPublicBoardQuerySchema.shape),
     responses: {
         200: { description: 'The board, best first', body: SeededPublicBoardResponseSchema },
-        400: { description: '`mode` is not `weekly`, or `key` is not a game week key its year has', body: PmdErrorResponse },
+        400: { description: '`mode` is not `weekly` or `daily`, or `key` is not a game week key its year has (`weekly`) or a real game day key (`daily`)', body: PmdErrorResponse },
         ...throttled('seeded-board'),
     },
 });
@@ -305,7 +329,8 @@ export const pmdReportSeededBoardEntry = defineRoute({
 
         Refused, in this order, with the keyed code as the \`message\`
         (\`SEEDED_REPORT_ERRORS\`): 404 \`${R.entryUnknown}\` (no public
-        board shows the entry); 400 \`${R.selfReport}\` (your own
+        board shows the entry: not ended, removed by an admin, or a daily
+        whose team is not held); 400 \`${R.selfReport}\` (your own
         attempt); 409 \`${R.alreadyReported}\` (you reported this entry
         before); 429 \`${R.reportLimit}\`
         (${SEEDED_REPORT_LIMITS.perReporterPerDay} board reports in any
