@@ -30,7 +30,10 @@ import {
  * read from committed PMD inputs.
  *
  * Plain items (doc 81 §5) are the items an admin may gift into the bag, not
- * onto a Pokémon: every registry item but the exclusions below.
+ * onto a Pokémon: every registry item but the exclusions below, and but a
+ * `retired` one (found and sold nowhere any more) or a `replaced` one (old
+ * furniture that never changes hands). Both stay in `items`, which also says
+ * what a save may still hold.
  *
  * Learnsets (parent #2742) go to a module of their own: per species, the
  * catalogue moves `@pkmn` lists it, or a pre-evolution, as learning, by
@@ -294,7 +297,12 @@ export async function evaluateCatalog(
     // Items: everything the bag holds is holdable, except the currency pseudo-item.
     // Plain items: the same, minus the excluded categories and id words.
     for (const [id, value] of Object.entries(registry as Record<string, unknown>)) {
-        const item = value as { id?: unknown; category?: unknown } | null;
+        const item = value as {
+            id?: unknown;
+            category?: unknown;
+            retired?: unknown;
+            replaced?: unknown;
+        } | null;
         if (
             !/^[a-z0-9_]+$/.test(id) ||
             id.length > 64 ||
@@ -315,7 +323,8 @@ export async function evaluateCatalog(
                 : undefined;
             return where === 'all' || (where !== undefined && where.includes(category));
         });
-        if (PLAIN_ITEM_CATEGORIES[category] && !excluded) {
+        const withdrawn = item.retired === true || item.replaced === true;
+        if (PLAIN_ITEM_CATEGORIES[category] && !excluded && !withdrawn) {
             catalog.plainItems.push(id);
         }
     }

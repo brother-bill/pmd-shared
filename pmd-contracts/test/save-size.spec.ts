@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    ACCESSORY_FIT_FACINGS,
     ACCESSORY_FIT_RULES,
     ACCESSORY_FIT_SLOTS,
     FLOWER_BOOST_MAX_MS,
@@ -123,24 +124,21 @@ function rosterEntry(n: number) {
 /**
  * The longest look a Pokémon wears (pmd-online `accessories:<rosterId>`): a
  * catalog-style id as long as the relay takes in every slot, and a maximal
- * fit token for every slot (parent #7316).
+ * fit token for every slot (parent #7316), every facing holding its own.
  */
 function worstLook(): string {
     const ids = ACCESSORY_FIT_SLOTS.map(
         slot => `${slot}-${'x'.repeat(WORLD_PRESENCE_LIMITS.accessoryIdMaxChars - slot.length - 1)}`,
     );
+    const corner = {
+        x: ACCESSORY_FIT_RULES.x.min,
+        y: ACCESSORY_FIT_RULES.y.min,
+        rotation: ACCESSORY_FIT_RULES.rotation.min,
+        layer: 'behind',
+    } as const;
+    const facings = Object.fromEntries(ACCESSORY_FIT_FACINGS.map(facing => [facing, corner]));
     const tokens = formatAccessoryFitTokens(
-        Object.fromEntries(
-            ACCESSORY_FIT_SLOTS.map(slot => [
-                slot,
-                {
-                    x: ACCESSORY_FIT_RULES.x.min,
-                    y: ACCESSORY_FIT_RULES.y.min,
-                    rotation: ACCESSORY_FIT_RULES.rotation.min,
-                    layer: 'behind',
-                },
-            ]),
-        ),
+        Object.fromEntries(ACCESSORY_FIT_SLOTS.map(slot => [slot, { ...corner, facings }])),
     );
     return [...ids, ...tokens].join(',');
 }
@@ -466,6 +464,8 @@ void describe('save size (audit LIB-33)', () => {
         assert.ok(entries.length <= WORLD_PRESENCE_LIMITS.accessoriesMax);
         for (const entry of entries.slice(0, ACCESSORY_FIT_SLOTS.length))
             assert.equal(entry.length, WORLD_PRESENCE_LIMITS.accessoryIdMaxChars, entry);
+        // 31 for a hat's packed token, 32 for a face's and a neck's.
+        assert.deepEqual(entries.slice(ACCESSORY_FIT_SLOTS.length).map(entry => entry.length), [31, 32, 32]);
         assert.ok(worstLook().length <= SAVE_LIMITS.settingValueMax);
     });
 

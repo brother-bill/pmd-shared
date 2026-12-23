@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-    NATURE_STARTERS, PARTNER_CANDIDATES, REGISTER_FORM_SWAPS, REGISTER_SPECIES_DEX, RegisteredPokemonSchema,
+    NATURE_NEWCOMERS, NATURE_STARTERS, PARTNER_CANDIDATES, QUIZ_NATURES, REGISTER_FORM_SWAPS,
+    REGISTER_SPECIES_DEX, RegisteredPokemonSchema,
     isPartnerCandidate, isStarterForNature, registerDexNo, registerEvolution, registerFormChange,
     registerSpeciesChange,
 } from '../src';
@@ -22,6 +23,61 @@ async function runTests(): Promise<void> {
             assert.equal(isStarterForNature('Invented', 'Torchic'), false);
             for (const species of PARTNER_CANDIDATES) assert.equal(isPartnerCandidate(species), true);
             assert.equal(isPartnerCandidate('Rayquaza'), false);
+        });
+
+        await it('pins the sixteen newcomers, each accepted for its own natures only', () => {
+            assert.deepEqual(NATURE_NEWCOMERS, {
+                Hardy: { species: 'Popplio', gender: 'M' },
+                Docile: { species: 'Quaxly', gender: 'F' },
+                Brave: { species: 'Oshawott', gender: 'M' },
+                Jolly: { species: 'Grookey', gender: 'M' },
+                Impish: { species: 'Tepig', gender: 'M' },
+                Naive: { species: 'Grookey', gender: 'F' },
+                Timid: { species: 'Sobble', gender: 'M' },
+                Hasty: { species: 'Scorbunny', gender: 'F' },
+                Sassy: { species: 'Snivy', gender: 'F' },
+                Calm: { species: 'Rowlet', gender: 'M' },
+                Relaxed: { species: 'Fuecoco', gender: 'F' },
+                Lonely: { species: 'Litten', gender: 'F' },
+                Quirky: { species: 'Sprigatito', gender: 'M' },
+                Quiet: { species: 'Froakie', gender: 'F' },
+                Rash: { species: 'Fennekin', gender: 'F' },
+                Bold: { species: 'Chespin', gender: 'M' },
+            });
+            assert.deepEqual(Object.keys(NATURE_NEWCOMERS), QUIZ_NATURES);
+            for (const { species } of Object.values(NATURE_NEWCOMERS)) {
+                for (const nature of QUIZ_NATURES) {
+                    assert.equal(
+                        isStarterForNature(nature, species), NATURE_NEWCOMERS[nature].species === species,
+                        `${nature} ${species}`,
+                    );
+                }
+            }
+            assert.equal(isStarterForNature('Hardy', 'Chespin'), false);
+            assert.equal(isStarterForNature('Invented', 'Popplio'), false);
+        });
+
+        await it('pins the dex numbers of the fifteen newcomers', () => {
+            const newcomerDex: Record<string, number> = {
+                Snivy: 495, Tepig: 498, Oshawott: 501,
+                Chespin: 650, Fennekin: 653, Froakie: 656,
+                Rowlet: 722, Litten: 725, Popplio: 728,
+                Grookey: 810, Scorbunny: 813, Sobble: 816,
+                Sprigatito: 906, Fuecoco: 909, Quaxly: 912,
+            };
+            assert.deepEqual(
+                [...new Set(Object.values(NATURE_NEWCOMERS).map(({ species }) => species))].sort(),
+                Object.keys(newcomerDex).sort(),
+            );
+            for (const [species, dexNo] of Object.entries(newcomerDex)) assert.equal(registerDexNo(species), dexNo, species);
+        });
+
+        await it('takes Chespin as a partner, before Fennekin, and no starter of generations 7 to 9', () => {
+            assert.equal(isPartnerCandidate('Chespin'), true);
+            assert.equal(PARTNER_CANDIDATES.indexOf('Chespin') + 1, PARTNER_CANDIDATES.indexOf('Fennekin'));
+            for (const species of [
+                'Rowlet', 'Litten', 'Popplio', 'Grookey', 'Scorbunny', 'Sobble', 'Sprigatito', 'Fuecoco', 'Quaxly',
+            ]) assert.equal(isPartnerCandidate(species), false, species);
         });
 
         await it('adopts authoritative dex numbers for direct and transitive forward evolution', () => {

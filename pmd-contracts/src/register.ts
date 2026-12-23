@@ -79,9 +79,10 @@ export const REGISTER_CONFIG = {
  *
  * Verbatim from the client's `QUIZ_CONFIG.nature_to_pokemon`. The quiz scores
  * a nature offline (it must — doc 21 §6: no unlock reads the network), then
- * asks the server to mint whichever of the two the player picked. The server
- * cannot re-run the quiz, so this table is the whole of what it can check:
- * the nature must exist and the species must be one of that nature's two.
+ * asks the server to mint the one the player picked. The server cannot re-run
+ * the quiz, so this table and `NATURE_NEWCOMERS` are the whole of what it can
+ * check: the nature must exist and the species must be one of that nature's
+ * two or its newcomer.
  */
 export const NATURE_STARTERS: Readonly<Record<string, readonly [string, string]>> = {
     Hardy: ['Torchic', 'Treecko'],
@@ -100,6 +101,35 @@ export const NATURE_STARTERS: Readonly<Record<string, readonly [string, string]>
     Quiet: ['Treecko', 'Chikorita'],
     Rash: ['Mudkip', 'Torchic'],
     Bold: ['Turtwig', 'Squirtle'],
+};
+
+/**
+ * Personality-quiz outcome → the newcomer offered beside that nature's pair: a
+ * first partner of generations 5 to 9, and the gender it comes with (owner
+ * 2026-12-22, pmd-online `docs/implementation/personality-quiz-length.md`,
+ * "Generation 5 to 9 starters").
+ *
+ * Kept out of `NATURE_STARTERS` so those pairs stay Explorers of Sky's.
+ * Fifteen species over sixteen natures: Grookey has two rows, one of each
+ * gender.
+ */
+export const NATURE_NEWCOMERS: Readonly<Record<string, { readonly species: string; readonly gender: 'M' | 'F' }>> = {
+    Hardy: { species: 'Popplio', gender: 'M' },
+    Docile: { species: 'Quaxly', gender: 'F' },
+    Brave: { species: 'Oshawott', gender: 'M' },
+    Jolly: { species: 'Grookey', gender: 'M' },
+    Impish: { species: 'Tepig', gender: 'M' },
+    Naive: { species: 'Grookey', gender: 'F' },
+    Timid: { species: 'Sobble', gender: 'M' },
+    Hasty: { species: 'Scorbunny', gender: 'F' },
+    Sassy: { species: 'Snivy', gender: 'F' },
+    Calm: { species: 'Rowlet', gender: 'M' },
+    Relaxed: { species: 'Fuecoco', gender: 'F' },
+    Lonely: { species: 'Litten', gender: 'F' },
+    Quirky: { species: 'Sprigatito', gender: 'M' },
+    Quiet: { species: 'Froakie', gender: 'F' },
+    Rash: { species: 'Fennekin', gender: 'F' },
+    Bold: { species: 'Chespin', gender: 'M' },
 };
 
 /** The 16 quiz natures, in table order. */
@@ -147,6 +177,7 @@ export const PARTNER_CANDIDATES: readonly string[] = [
     'Oshawott',
     'Axew',
     // Kalos (Super Mystery Dungeon)
+    'Chespin',
     'Fennekin',
     'Froakie',
 ];
@@ -157,7 +188,7 @@ export const PARTNER_CANDIDATES: readonly string[] = [
  * The client resolves dex numbers through `@pkmn/data`, which this lib
  * deliberately does not depend on (see board-gen: the contracts stay
  * dex-free so both halves can load them cheaply). Only the mintable species
- * need numbers here, and they are a closed set of thirty — so they are
+ * need numbers here, and they are a closed set of forty — so they are
  * written down rather than computed.
  *
  * Raid bosses are NOT in this map: their dex numbers already ride the
@@ -192,15 +223,25 @@ export const REGISTER_SPECIES_DEX: Readonly<Record<string, number>> = {
     Tepig: 498,
     Oshawott: 501,
     Axew: 610,
+    Chespin: 650,
     Fennekin: 653,
     Froakie: 656,
+    Rowlet: 722,
+    Litten: 725,
+    Popplio: 728,
+    Grookey: 810,
+    Scorbunny: 813,
+    Sobble: 816,
+    Sprigatito: 906,
+    Fuecoco: 909,
+    Quaxly: 912,
 };
 
 /**
  * Dex number for a mintable species, or null when it is not one.
  *
  * `Object.prototype.hasOwnProperty.call` works with ES2020 libraries and
- * guards this and the starter table below: these read strings straight off
+ * guards this and the starter tables below: these read strings straight off
  * a request body, and every
  * JavaScript object answers to `constructor`, `toString` and `__proto__` with
  * something truthy. A lookup that trusted `?? null` would let
@@ -211,10 +252,10 @@ export function registerDexNo(species: string): number | null {
     return Object.prototype.hasOwnProperty.call(REGISTER_SPECIES_DEX, species) ? REGISTER_SPECIES_DEX[species] : null;
 }
 
-/** True when `species` is one of the two `nature` may claim from the quiz. */
+/** True when `species` is one of the pair `nature` may claim from the quiz, or its newcomer. */
 export function isStarterForNature(nature: string, species: string): boolean {
     if (!Object.prototype.hasOwnProperty.call(NATURE_STARTERS, nature)) return false;
-    return NATURE_STARTERS[nature].includes(species);
+    return NATURE_STARTERS[nature].includes(species) || NATURE_NEWCOMERS[nature].species === species;
 }
 
 /** True when `species` is on the one-time partner shortlist. */
@@ -514,7 +555,7 @@ export const RegisteredPokemonSchema = z.object({
 });
 export type RegisteredPokemon = z.infer<typeof RegisteredPokemonSchema>;
 
-/** POST /pmd/registry/starter — the quiz result, plus which of the two. */
+/** POST /pmd/registry/starter — the quiz result, plus which of the nature's three. */
 export const MintStarterRequestSchema = z.object({
     nature: z.string().max(32),
     species: z.string().max(40),

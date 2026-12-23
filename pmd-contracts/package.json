@@ -13,6 +13,10 @@
         "./acquisition-catalog-previous": {
             "types": "./dist/acquisition-catalog-previous.generated.d.ts",
             "default": "./dist/acquisition-catalog-previous.generated.js"
+        },
+        "./ware-rooms": {
+            "types": "./dist/ware-rooms.generated.d.ts",
+            "default": "./dist/ware-rooms.generated.js"
         }
     },
     "sideEffects": [

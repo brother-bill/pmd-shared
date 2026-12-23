@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-    BOARD_MAX_TARGET_FLOOR, MISSION_MAX_TARGET_FLOOR, MissionSchema, generateDailyBoard, rollBoardReward,
+    BOARD_DEEP_FLOORS_FROM_DAY, BOARD_MAX_TARGET_FLOOR, MISSION_MAX_TARGET_FLOOR, MissionSchema, generateDailyBoard, rollBoardReward,
 } from '../src';
 import type { Mission } from '../src';
 
@@ -9,8 +9,8 @@ import type { Mission } from '../src';
  * A mission's target floor may be as deep as a dungeon goes (player report
  * 2026-12-15: every rescue was held to B5, however deep the team fell; owner
  * 2026-12-16: "90floor rescues are meant to exist, with rewards that scale
- * with it"). The daily board keeps rolling 1 to `BOARD_MAX_TARGET_FLOOR`:
- * board-gen.spec.ts and its golden pin that, untouched by this change.
+ * with it"). The daily board rolled 1 to `BOARD_MAX_TARGET_FLOOR` until
+ * `BOARD_DEEP_FLOORS_FROM_DAY`; board-deep-floors.spec.ts has it from then on.
  */
 const rescue = (targetFloor: number): Mission => ({
     id: 'rescue-1',
@@ -48,18 +48,19 @@ async function runTests(): Promise<void> {
     });
 
     await describe('the daily board keeps its own floor range', async () => {
-        await it('rolls 1 to BOARD_MAX_TARGET_FLOOR (5) over a year of boards', () => {
+        await it('rolls 1 to BOARD_MAX_TARGET_FLOOR (5) on every 2026 board before the deep floors', () => {
             assert.equal(BOARD_MAX_TARGET_FLOOR, 5);
             const start = Date.UTC(2026, 0, 1);
+            const days = Math.round((Date.parse(`${BOARD_DEEP_FLOORS_FROM_DAY}T00:00:00Z`) - start) / 86_400_000);
             const floors = new Set(
-                Array.from({ length: 365 }, (_, i) =>
+                Array.from({ length: days }, (_, i) =>
                     generateDailyBoard(new Date(start + i * 86_400_000).toISOString().slice(0, 10)),
                 ).flat().map(m => m.targetFloor),
             );
             assert.deepEqual([...floors].sort((a, b) => a - b), [1, 2, 3, 4, 5]);
         });
 
-        await it('keeps the depth bonus scaling past the board\'s last floor (rollBoardReward has no floor cap)', () => {
+        await it('keeps the depth bonus scaling past floor 5 (rollBoardReward has no floor cap)', () => {
             const middle = (): number => 0.5;
             const b5 = rollBoardReward(middle, 5, BOARD_MAX_TARGET_FLOOR);
             const b90 = rollBoardReward(middle, 5, 90);

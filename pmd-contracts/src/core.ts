@@ -296,6 +296,7 @@ export {
     MissionTypeSchema,
     MissionVariantSchema,
     PostCreditSchema,
+    BOARD_DEEP_FLOORS_FROM_DAY,
     BOARD_FLOOR_RULE_FROM_DAY,
     BOARD_VARIANTS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
@@ -351,10 +352,14 @@ export type {
 } from './rescue';
 
 export {
+    BOARD_DEEP_HALF_SHARE,
     BOARD_MAX_TARGET_FLOOR,
     DAILY_BOARD_MAX_MISSIONS,
+    boardDifficultyFor,
+    boardMaxTargetFloor,
     generateDailyBoard,
     minTargetFloorFor,
+    rollDeepTargetFloor,
     rollTargetFloor,
 } from './board-gen';
 
@@ -524,6 +529,19 @@ export type {
     WaresWeekday,
 } from './wares';
 
+// Sudowoodo's walk-in shop: the day's furnished rooms and the check of a
+// purchase there. The table it takes is '@singularity/pmd-contracts/ware-rooms'.
+export {
+    WARE_BANDS,
+    WARE_PRICES,
+    WARE_SHOWROOMS,
+    daysUntilWareRoom,
+    warePriceOf,
+    wareRoomVerdict,
+    wareRoomsForDayKey,
+} from './ware-rooms';
+export type { WareBand, WareRoom, WareRoomRow, WareRoomTable, WareRoomVerdict } from './ware-rooms';
+
 export {
     RAID_FLOORS,
     RAID_SCHEDULE,
@@ -620,15 +638,18 @@ export {
     SEEDED_ATTEMPT_MODES,
     SEEDED_ATTEMPT_OUTCOMES,
     SEEDED_BOARD_LIMITS,
+    SEEDED_TEAM_VERDICTS,
     SeededAttemptKeySchema,
     SeededAttemptResultSchema,
     SeededAttemptTicketSchema,
     SeededBoardQuerySchema,
     SeededBoardResponseSchema,
     SeededBoardRowSchema,
+    SeededBroughtSaveSchema,
     SeededCheckpointReceiptSchema,
     SeededCheckpointRequestSchema,
     SeededReleaseSchema,
+    SeededTeamVerdictSchema,
     SeededTodayResponseSchema,
 } from './seeded-attempt';
 export type {
@@ -642,9 +663,11 @@ export type {
     SeededBoardQuery,
     SeededBoardResponse,
     SeededBoardRow,
+    SeededBroughtSave,
     SeededCheckpointReceipt,
     SeededCheckpointRequest,
     SeededRelease,
+    SeededTeamVerdict,
     SeededTodayResponse,
 } from './seeded-attempt';
 
@@ -702,6 +725,41 @@ export type {
     SeededReportErrorCode,
     SeededReviewState,
 } from './seeded-public-board';
+
+// The friend boards (pmd-online doc 64 §16.6): the board list, and the
+// Colosseum's Daily Card result with the bound that refuses an impossible one.
+export {
+    COLOSSEUM_DAILY_ENDS,
+    COLOSSEUM_DAILY_OUTCOMES,
+    COLOSSEUM_DAILY_RULES,
+    ColosseumDailyResultSchema,
+    FRIEND_BOARDS,
+    FRIEND_BOARD_ERRORS,
+    FRIEND_BOARD_ERROR_CODES,
+    FRIEND_BOARD_ERROR_STATUS,
+    FRIEND_BOARD_IDS,
+    FRIEND_BOARD_LIMITS,
+    FriendBoardQuerySchema,
+    FriendBoardResponseSchema,
+    FriendBoardResultResponseSchema,
+    FriendBoardRowSchema,
+    colosseumDailyResultFits,
+    colosseumDailyScore,
+    friendBoardKeysOpen,
+} from './friend-board';
+export type {
+    ColosseumDailyEnd,
+    ColosseumDailyOutcome,
+    ColosseumDailyResult,
+    FriendBoardErrorCode,
+    FriendBoardId,
+    FriendBoardQuery,
+    FriendBoardResponse,
+    FriendBoardResultResponse,
+    FriendBoardRow,
+    FriendBoardRule,
+    FriendBoardScore,
+} from './friend-board';
 
 // The café's Weekly Shift (pmd-online doc 45 §20, #6476): a finished shift's
 // result, the week's best the server keeps and the friends board. The wire
@@ -775,6 +833,7 @@ export {
     MintPartnerRequestSchema,
     MintResponseSchema,
     MintStarterRequestSchema,
+    NATURE_NEWCOMERS,
     NATURE_STARTERS,
     PARTNER_CANDIDATES,
     QUIZ_NATURES,
@@ -862,6 +921,7 @@ export {
     HOME_LIMITS,
     HomeDirectoryEntrySchema,
     HomeDirectoryPageSchema,
+    HomePackSchema,
     HomePlacementSchema,
     HomeRoomSchema,
     HomeSurfaceSchema,
@@ -879,6 +939,7 @@ export {
 } from './home';
 export type {
     HomeDirectoryEntry,
+    HomePack,
     HomeVisibility,
     MyHomeResponse,
     MyPlayerCard,
@@ -1199,9 +1260,11 @@ export type { MinecraftRaidVector } from './minecraft-raid-vectors';
 // A player's cosmetic nudge (pmd-online parent #7316): the rules and the
 // tokens that ride the look string, in the save and in presence alike.
 export {
+    ACCESSORY_FIT_FACINGS,
     ACCESSORY_FIT_RULES,
     ACCESSORY_FIT_SLOTS,
     DEFAULT_ACCESSORY_SLOT_FIT,
+    accessoryFitForFacing,
     formatAccessoryFitTokens,
     isDefaultAccessorySlotFit,
     normalizeAccessorySlotFit,
@@ -1209,8 +1272,10 @@ export {
 } from './accessory-fit';
 export type {
     AccessoryFit,
+    AccessoryFitFacing,
     AccessoryFitLayer,
     AccessoryFitSlot,
+    AccessoryNudge,
     AccessorySlotFit,
 } from './accessory-fit';
 
