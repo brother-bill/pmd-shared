@@ -121,13 +121,14 @@ export const pmdMintStarter = defineRoute({
         (\`origin\` \`starter\`, never shiny). The quiz runs offline, so the
         server checks only that the answer is possible: \`nature\` is one of
         the sixteen quiz natures and \`species\` one of that nature's two
-        (\`NATURE_STARTERS\`); anything else is a 400.
+        (\`NATURE_STARTERS\`) or its newcomer (\`NATURE_NEWCOMERS\`);
+        anything else is a 400.
 
         One row per nature per save slot (\`slot\` absent is 1, and another
         slot mints its own row), so sixteen per slot at most. Idempotent: a
         second call for a nature and slot already minted answers with that
-        row and \`alreadyMinted: true\`, whichever of the pair it names, and
-        so does the loser of two racing calls.
+        row and \`alreadyMinted: true\`, whichever of the three it names,
+        and so does the loser of two racing calls.
     `,
     body: MintStarterRequestSchema,
     responses: {
