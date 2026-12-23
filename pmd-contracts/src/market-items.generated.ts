@@ -167,7 +167,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "dawn_stone": { id: "dawn_stone", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
     "deepseascale": { id: "deepseascale", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
     "deepseatooth": { id: "deepseatooth", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
-    "defense_scarf": { id: "defense_scarf", category: "held", refBuy: 800, refSell: 250, vaultEligible: true, band: "rare" },
+    "defense_scarf": { id: "defense_scarf", category: "held", refBuy: 1900, refSell: 250, vaultEligible: true, band: "rare" },
     "desk_study": { id: "desk_study", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
     "diancite": { id: "diancite", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
     "diary_green": { id: "diary_green", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
@@ -422,7 +422,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "pokeball_stool": { id: "pokeball_stool", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
     "pool_table": { id: "pool_table", category: "furniture", refBuy: 2400, refSell: 600, vaultEligible: true, band: "unique" },
     "pot": { id: "pot", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
-    "power_band": { id: "power_band", category: "held", refBuy: 800, refSell: 250, vaultEligible: true, band: "rare" },
+    "power_band": { id: "power_band", category: "held", refBuy: 1900, refSell: 250, vaultEligible: true, band: "rare" },
     "power_drink": { id: "power_drink", category: "drink", refBuy: 120, refSell: 35, vaultEligible: true, band: "uncommon" },
     "protector": { id: "protector", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
     "protein": { id: "protein", category: "drink", refBuy: 1500, refSell: 400, vaultEligible: true, band: "rare" },
@@ -455,7 +455,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "slumber_orb": { id: "slumber_orb", category: "orb", refBuy: 260, refSell: 80, vaultEligible: true, band: "uncommon" },
     "snorlax_beanbag": { id: "snorlax_beanbag", category: "furniture", refBuy: 2400, refSell: 600, vaultEligible: true, band: "unique" },
     "sofa_cozy": { id: "sofa_cozy", category: "furniture", refBuy: 2400, refSell: 600, vaultEligible: true, band: "unique" },
-    "special_band": { id: "special_band", category: "held", refBuy: 800, refSell: 250, vaultEligible: true, band: "rare" },
+    "special_band": { id: "special_band", category: "held", refBuy: 1900, refSell: 250, vaultEligible: true, band: "rare" },
     "spooky_candelabra": { id: "spooky_candelabra", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
     "spooky_cauldron": { id: "spooky_cauldron", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
     "spooky_crystal_ball": { id: "spooky_crystal_ball", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
@@ -1024,7 +1024,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "wonder_orb": { id: "wonder_orb", category: "orb", refBuy: 250, refSell: 75, vaultEligible: true, band: "uncommon" },
     "xray_specs": { id: "xray_specs", category: "held", refBuy: 2400, refSell: 700, vaultEligible: true, band: "unique" },
     "zinc": { id: "zinc", category: "drink", refBuy: 1500, refSell: 400, vaultEligible: true, band: "rare" },
-    "zinc_band": { id: "zinc_band", category: "held", refBuy: 800, refSell: 250, vaultEligible: true, band: "rare" },
+    "zinc_band": { id: "zinc_band", category: "held", refBuy: 1900, refSell: 250, vaultEligible: true, band: "rare" },
 });
 
 /** Every id the server will trade, sorted — the Import stall draws from this. */
