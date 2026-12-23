@@ -8,13 +8,13 @@ import type { SpeciesCatalogEntry } from './species-catalog.generated';
 
 /**
  * The rules a Pokémon passes when it leaves PMD for another game (pmd-online
- * doc 100 §4.5): which of its moves travel, the level each game gets, and how
- * many may be sent in a day. The travel model (`travel.ts`) says how a
- * Pokémon's fields move between games; this file says what PMD may hand over.
+ * doc 100 §4.5): which of its moves travel, the level Minecraft gets, and how
+ * many may be sent in a day. A send back to brobot has no level limit (owner,
+ * 2026-12-22). The travel model (`travel.ts`) says how a Pokémon's fields move
+ * between games; this file says what PMD may hand over.
  *
  * What does not travel stays in PMD: nothing here changes the Pokémon's own
- * PMD level or moves. Pure: no clock and no IO, so the caller gives the time
- * a visit lasted.
+ * PMD level or moves. Pure: no clock and no IO.
  */
 
 /** Every number the rules use. A setting is changed here and nowhere else. */
@@ -24,8 +24,6 @@ export const TRAVEL_RULES = {
      * there before and left at a higher level goes back at that one.
      */
     minecraftLevelMax: 50,
-    /** Levels a brobot Pokémon may gain for each day it stays in PMD. */
-    brobotLevelsPerDay: 10,
     /** Sends an account may make in a game day (`gameDayKey`), to each game. */
     sendsPerDay: 10,
 } as const;
@@ -144,28 +142,4 @@ export function minecraftTravelLevel(
     max: number = TRAVEL_RULES.minecraftLevelMax,
 ): number {
     return Math.max(leftAt ?? 1, Math.min(level, max));
-}
-
-const MS_PER_DAY = 86_400_000;
-
-/** A brobot Pokémon's stay in PMD, as `brobotTravelLevel` counts it. */
-export interface BrobotStay {
-    /** Its brobot level when the stay began. */
-    readonly level: number;
-    /**
-     * How long ago that was. Visits within one day are one stay: count from
-     * the start of the first.
-     */
-    readonly stayedMs: number;
-}
-
-/**
- * The level a brobot Pokémon goes home at: `level`, at most
- * `TRAVEL_RULES.brobotLevelsPerDay` above the level it came with for each day
- * of its stay. A day that has begun counts, so a short visit counts as one.
- * Never lower than it came with.
- */
-export function brobotTravelLevel(level: number, stay: BrobotStay): number {
-    const days = Math.max(1, Math.ceil(stay.stayedMs / MS_PER_DAY));
-    return Math.max(stay.level, Math.min(level, stay.level + days * TRAVEL_RULES.brobotLevelsPerDay));
 }

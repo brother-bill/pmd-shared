@@ -96,19 +96,9 @@ export function clampImpossibleSave(raw: unknown): SaveClampResult {
 
     if (Array.isArray(blob['roster'])) {
         blob['roster'] = (blob['roster'] as unknown[]).map((value, index) => {
-            if (!isRecord(value)) return value;
-            const entry = { ...value };
-            const at = `roster.${index}`;
-            clampField(entry, 'dexNo', `${at}.dexNo`, CLAMP_RANGE.dexNo.min, CLAMP_RANGE.dexNo.max, clamps);
-            clampField(entry, 'level', `${at}.level`, CLAMP_RANGE.level.min, CLAMP_RANGE.level.max, clamps);
-            for (const key of ['moves', 'pp'] as const) {
-                const list = entry[key];
-                if (Array.isArray(list) && list.length > CLAMP_RANGE.movesMax) {
-                    entry[key] = list.slice(0, CLAMP_RANGE.movesMax);
-                    clamps.push({ path: `${at}.${key}.length`, before: list.length, after: CLAMP_RANGE.movesMax });
-                }
-            }
-            return entry;
+            const clamped = clampRosterEntry(value, `roster.${index}`);
+            clamps.push(...clamped.clamps);
+            return clamped.entry;
         });
     }
 
@@ -143,6 +133,39 @@ export function clampImpossibleSave(raw: unknown): SaveClampResult {
     }
 
     return { blob, clamps };
+}
+
+/** `clampRosterEntry`'s answer: the entry clamped (still raw JSON) and what was clamped. */
+export interface RosterEntryClampResult {
+    readonly entry: unknown;
+    readonly clamps: SaveClamp[];
+}
+
+/**
+ * The roster-entry part of `clampImpossibleSave`, alone, so a whole save
+ * (`PUT /pmd/save`) and one changed entry (`POST /pmd/roster/changes`,
+ * `roster-rows.ts`) run one rule: `level` to 1–100, `dexNo` to 0–1025,
+ * `moves` and `pp` to their first four. Each clamp's path is `at` and the
+ * field (`roster.3.level` for a save's fourth entry); `at` empty, the field
+ * alone. As `clampImpossibleSave`: a new object, the input untouched; only
+ * numbers and over-long lists are clamped; anything not an object comes back
+ * as it is, with no clamps.
+ */
+export function clampRosterEntry(raw: unknown, at = ''): RosterEntryClampResult {
+    const clamps: SaveClamp[] = [];
+    if (!isRecord(raw)) return { entry: raw, clamps };
+    const entry: Record<string, unknown> = { ...raw };
+    const path = (field: string) => (at === '' ? field : `${at}.${field}`);
+    clampField(entry, 'dexNo', path('dexNo'), CLAMP_RANGE.dexNo.min, CLAMP_RANGE.dexNo.max, clamps);
+    clampField(entry, 'level', path('level'), CLAMP_RANGE.level.min, CLAMP_RANGE.level.max, clamps);
+    for (const key of ['moves', 'pp'] as const) {
+        const list = entry[key];
+        if (Array.isArray(list) && list.length > CLAMP_RANGE.movesMax) {
+            entry[key] = list.slice(0, CLAMP_RANGE.movesMax);
+            clamps.push({ path: path(`${key}.length`), before: list.length, after: CLAMP_RANGE.movesMax });
+        }
+    }
+    return { entry, clamps };
 }
 
 /**

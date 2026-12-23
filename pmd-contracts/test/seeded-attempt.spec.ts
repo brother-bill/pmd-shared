@@ -12,6 +12,7 @@ import {
     SEEDED_ATTEMPT_OUTCOMES,
     SEEDED_RUN_FLOORS_BY_MODE,
     SEEDED_RUN_MAX_FLOORS,
+    SEEDED_TEAM_VERDICTS,
     SeededAttemptResultSchema,
     SeededAttemptTicketSchema,
     SeededCheckpointRequestSchema,
@@ -73,6 +74,28 @@ void describe('seeded attempts: the wire', () => {
         }
     });
 
+    void it('name the save a daily brought as a world ticket does, or none (SR-8)', () => {
+        const save = { slot: 2, revision: 14, blobHash: 'a'.repeat(64) };
+        assert.deepEqual(OpenSeededAttemptRequestSchema.parse({ mode: 'daily', generator: 17, save }), { mode: 'daily', generator: 17, save });
+        for (const bad of [
+            { ...save, slot: 3 },
+            { ...save, revision: -1 },
+            { ...save, blobHash: 'A'.repeat(64) },
+            { ...save, blobHash: 'a'.repeat(63) },
+            { slot: 1, revision: 1 },
+        ]) {
+            assert.equal(OpenSeededAttemptRequestSchema.safeParse({ mode: 'daily', generator: 17, save: bad }).success, false, JSON.stringify(bad));
+        }
+    });
+
+    void it('answer a team verdict on a daily, null on a weekly, one of the named ones (SR-8)', () => {
+        assert.deepEqual([...SEEDED_TEAM_VERDICTS], ['held', 'unnamed', 'out-of-sync', 'unscanned', 'lineage', 'team-flag']);
+        const ticket = { attemptKey: KEY, mode: 'daily', key: '2026-12-15', generatorVersion: 17, seed: 5, startedAt: AT, closesAt: AT };
+        for (const team of [...SEEDED_TEAM_VERDICTS, null]) assert.ok(SeededAttemptTicketSchema.safeParse({ ...ticket, team }).success, String(team));
+        assert.equal(SeededAttemptTicketSchema.safeParse({ ...ticket, team: 'clean' }).success, false);
+        assert.equal(SeededAttemptTicketSchema.safeParse(ticket).success, false, 'team is always answered');
+    });
+
     void it('take a checkpoint on floors 1 to 99 only, and no time', () => {
         assert.deepEqual(SeededCheckpointRequestSchema.parse({ floor: 1, receivedAt: AT }), { floor: 1 });
         // A checkpoint carries no mode, so the wire stays at the weekly's 99;
@@ -106,7 +129,7 @@ void describe('seeded attempts: the wire', () => {
             release,
         );
         assert.equal(SeededTodayResponseSchema.safeParse({ daily: { ...release, seed: -1 }, weekly: release, nextDayAt: AT }).success, false);
-        const ticket = { attemptKey: KEY, mode: 'daily', key: '2026-12-15', generatorVersion: 17, seed: 5, startedAt: AT, closesAt: AT };
+        const ticket = { attemptKey: KEY, mode: 'daily', key: '2026-12-15', generatorVersion: 17, seed: 5, startedAt: AT, closesAt: AT, team: 'held' };
         assert.deepEqual(SeededAttemptTicketSchema.parse(ticket), ticket);
         const result = { ...ticket, floor: 99, turns: 0, outcome: 'cleared', floorAt: AT, endedAt: AT };
         delete (result as Partial<typeof result>).seed;

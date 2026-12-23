@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ACQUISITION_CATALOG } from './acquisition-catalog.generated';
+import { boardMaxTargetFloor } from './board-gen';
 import { BOARD_REWARD_TUNING } from './board-rewards';
 import { isGiftItem } from './gift-catalog.generated';
 import {
@@ -273,8 +274,8 @@ const FLOORS_PER_HOUR = GAME_COPY.documentedFloorsPerHour * PACE_MULTIPLE;
 function maxNoticeMoney(): number {
     const tuning = BOARD_REWARD_TUNING;
     const topJitter = Math.max(...tuning.jitterSteps);
-    // `rollBoardReward`'s depth: 1 + (floor − 1) × bonus, at the board's deepest floor (5, board-gen.ts).
-    const depth = 1 + (5 - 1) * tuning.floorDepthBonus;
+    // `rollBoardReward`'s depth: 1 + (floor − 1) × bonus, at the deepest floor a 5★ notice reaches.
+    const depth = 1 + (boardMaxTargetFloor(5) - 1) * tuning.floorDepthBonus;
     const raw = tuning.base[5].money * depth * (1 + topJitter);
     return Math.ceil(raw / tuning.moneyRoundTo) * tuning.moneyRoundTo;
 }
