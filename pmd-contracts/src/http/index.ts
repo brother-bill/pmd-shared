@@ -41,6 +41,7 @@ export {
 export * as minecraftAccountLink from './minecraft-account-link/routes';
 export * as pmdDaily from './pmd-daily/routes';
 export * as pmdDevTools from './pmd-dev-tools/routes';
+export * as pmdFriendBoards from './pmd-friend-boards/routes';
 export * as pmdFriends from './pmd-friends/routes';
 export * as pmdGifts from './pmd-gifts/routes';
 export * as pmdGuilds from './pmd-guilds/routes';
