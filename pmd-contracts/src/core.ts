@@ -529,6 +529,19 @@ export type {
     WaresWeekday,
 } from './wares';
 
+// Sudowoodo's walk-in shop: the day's furnished rooms and the check of a
+// purchase there. The table it takes is '@singularity/pmd-contracts/ware-rooms'.
+export {
+    WARE_BANDS,
+    WARE_PRICES,
+    WARE_SHOWROOMS,
+    daysUntilWareRoom,
+    warePriceOf,
+    wareRoomVerdict,
+    wareRoomsForDayKey,
+} from './ware-rooms';
+export type { WareBand, WareRoom, WareRoomRow, WareRoomTable, WareRoomVerdict } from './ware-rooms';
+
 export {
     RAID_FLOORS,
     RAID_SCHEDULE,
@@ -762,6 +775,7 @@ export {
     MintPartnerRequestSchema,
     MintResponseSchema,
     MintStarterRequestSchema,
+    NATURE_NEWCOMERS,
     NATURE_STARTERS,
     PARTNER_CANDIDATES,
     QUIZ_NATURES,
