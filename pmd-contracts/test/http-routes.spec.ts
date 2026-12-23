@@ -373,6 +373,53 @@ async function runTests(): Promise<void> {
         });
     });
 
+    await describe('the wiki\'s Discuss redirect, GET /pmd/wiki/discuss/{kind}/{id}', async () => {
+        const { pmdOpenWikiDiscussion, pmdWikiRoutes } = pmd.pmdWiki;
+        const { notFound, unavailable } = pmd.DISCUSSION_TOPIC_ERRORS;
+
+        await it('is a public PMD route, tagged PmdWiki, among the wiki routes', () => {
+            assert.ok((pmdWikiRoutes as readonly unknown[]).includes(pmdOpenWikiDiscussion));
+            assert.ok(pmdRoutes.includes(pmdOpenWikiDiscussion));
+            assert.equal(`${pmdOpenWikiDiscussion.method} ${pmdOpenWikiDiscussion.path}`, 'get /pmd/wiki/discuss/{kind}/{id}');
+            assert.deepEqual(pmdOpenWikiDiscussion.tags, ['PmdWiki']);
+            // Public, and no session read: not optionalSession's `[{}, { cookieAuth }]`.
+            assert.deepEqual(pmdOpenWikiDiscussion.security, []);
+            assert.equal('body' in pmdOpenWikiDiscussion, false);
+            assert.equal('query' in pmdOpenWikiDiscussion, false);
+        });
+
+        await it('takes a kind of move or ability and a bounded id', () => {
+            const { params } = pmdOpenWikiDiscussion;
+            assert.deepEqual(params.parse({ kind: 'move', id: 'thunderpunch' }), { kind: 'move', id: 'thunderpunch' });
+            assert.deepEqual(params.parse({ kind: 'ability', id: 'static' }), { kind: 'ability', id: 'static' });
+            assert.equal(params.safeParse({ kind: 'item', id: 'leftovers' }).success, false);
+            assert.equal(params.safeParse({ kind: 'move', id: '' }).success, false);
+            assert.equal(params.safeParse({ kind: 'move', id: 'a'.repeat(pmd.DISCUSSION_TOPIC_KEY_MAX + 1) }).success, false);
+        });
+
+        await it('redirects 302 to the post\'s Location, and refuses 400, 404 topic_not_found, 429 and 503 discussion_unavailable', () => {
+            const { responses } = pmdOpenWikiDiscussion;
+            assert.deepEqual(Object.keys(responses).sort(), ['302', '400', '404', '429', '503']);
+            assert.equal('body' in responses[302], false, 'a redirect has no body');
+            assert.deepEqual(Object.keys(responses[302].headers.shape), ['Location']);
+            const location = responses[302].headers.shape.Location;
+            assert.equal(location.safeParse('https://discord.com/channels/1/2').success, true);
+            assert.equal(location.safeParse('not a url').success, false);
+            for (const status of [400, 404, 429, 503] as const) assert.equal(responses[status].body, PmdErrorResponse, String(status));
+            assert.ok(responses[404].description.includes(notFound));
+            assert.ok(responses[503].description.includes(unavailable));
+            assert.ok(responses[429].description.includes('wiki-discuss'));
+            for (const code of [notFound, unavailable]) assert.ok(pmdOpenWikiDiscussion.description.includes(code), code);
+        });
+
+        await it('says a press creates the post at most once and then always redirects to the same one', () => {
+            const { description } = pmdOpenWikiDiscussion;
+            assert.match(description, /creates the post at most once/);
+            assert.match(description, /redirects to\s+that same post/);
+            assert.match(description, /active-thread\s+limit/);
+        });
+    });
+
     await describe('seeded attempts, /pmd/seeded/*', async () => {
         const {
             pmdGetSeededToday,
