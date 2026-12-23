@@ -544,9 +544,18 @@ export const PutHomeRequestSchema = PmdHomeSchema;
  * - `rescue-regular`: 25 rescues, of 15 different players.
  * - `board-regular`: a board notice turned in on 30 different game days.
  * - `raid-veteran`: the raid cleared in ten different raid weeks.
+ * - `trial-explorer`, `trial-expert`, `trial-master`: a rewarded Weekly
+ *   Trial attempt reached seal II (B25F), seal III (B50F) or seal V (a
+ *   clear) (pmd-online doc 87 §10.2, `SEEDED_WEEKLY_REWARD`). api-time puts
+ *   only the deepest held on a card.
+ * - `trial-veteran`: ten different game weeks whose rewarded attempt reached
+ *   seal II (`SEEDED_WEEKLY_REWARD.veteranWeeks`).
  *
- * The last three are service badges (pmd-online doc 100 §6): the server counts
- * them from its own rows, and a save cannot claim one.
+ * The three before the trial badges are service badges (pmd-online doc 100
+ * §6). The server counts those and the trial badges from its own rows, and a
+ * save cannot claim one.
+ *
+ * Append only: a client's list and its views are matched by id.
  *
  * The wire is wider than this list on purpose: `PlayerCardSchema.badges`
  * accepts any well-formed id, so a badge added later (achievement badges, say)
@@ -560,6 +569,10 @@ export const PLAYER_BADGES = [
     'rescue-regular',
     'board-regular',
     'raid-veteran',
+    'trial-explorer',
+    'trial-expert',
+    'trial-master',
+    'trial-veteran',
 ] as const;
 export type PlayerBadge = (typeof PLAYER_BADGES)[number];
 
