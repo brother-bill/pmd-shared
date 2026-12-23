@@ -429,13 +429,14 @@ async function runTests(): Promise<void> {
             pmdGetSeededBoard,
             pmdGetSeededPublicBoard,
             pmdReportSeededBoardEntry,
+            pmdGetSeededWeeklyReward,
             pmdSeededRoutes,
         } = pmd.pmdSeeded;
         const E = pmd.SEEDED_ATTEMPT_ERRORS;
         const status = pmd.SEEDED_ATTEMPT_ERROR_STATUS;
         const statusesOf = (route: { responses: object }) => Object.keys(route.responses).sort();
 
-        await it('are seven PMD routes under the PmdSeeded tag, in the document beside the layout seed', () => {
+        await it('are eight PMD routes under the PmdSeeded tag, in the document beside the layout seed', () => {
             assert.deepEqual(pmdSeededRoutes, [
                 pmdGetSeededToday,
                 pmdOpenSeededAttempt,
@@ -444,6 +445,7 @@ async function runTests(): Promise<void> {
                 pmdGetSeededBoard,
                 pmdGetSeededPublicBoard,
                 pmdReportSeededBoardEntry,
+                pmdGetSeededWeeklyReward,
             ]);
             for (const route of pmdSeededRoutes) {
                 assert.ok(pmdRoutes.includes(route), route.operationId);
@@ -460,6 +462,7 @@ async function runTests(): Promise<void> {
                     'get /pmd/seeded/board',
                     'get /pmd/seeded/board/public',
                     'post /pmd/seeded/board/reports',
+                    'get /pmd/seeded/weekly-reward',
                 ],
             );
         });
@@ -477,18 +480,18 @@ async function runTests(): Promise<void> {
             assert.deepEqual(pmdGetSeededToday.security, []);
             assert.equal(pmdGetSeededToday.responses[200].body, pmd.SeededTodayResponseSchema);
             assert.deepEqual(statusesOf(pmdGetSeededToday), ['200', '429', '503']);
-            for (const route of [pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard]) {
+            for (const route of [pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard, pmdGetSeededWeeklyReward]) {
                 assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
                 assert.ok('401' in route.responses, route.operationId);
             }
         });
 
-        await it('opens an attempt under an Idempotency-Key, refusing a second daily and a stale generator with 409', () => {
+        await it('opens an attempt under an Idempotency-Key, refusing a second daily, a second rewarded weekly and a stale generator with 409', () => {
             assert.equal(pmdOpenSeededAttempt.body, pmd.OpenSeededAttemptRequestSchema);
             assert.equal(pmdOpenSeededAttempt.responses[201].body, pmd.SeededAttemptTicketSchema);
             assert.ok('Idempotency-Key' in pmdOpenSeededAttempt.headers.shape);
             assert.deepEqual(statusesOf(pmdOpenSeededAttempt), ['201', '400', '401', '409', '422', '429', '503']);
-            for (const code of [E.dailySpent, E.generatorMismatch]) {
+            for (const code of [E.dailySpent, E.generatorMismatch, E.rewardSpent]) {
                 assert.equal(status[code], 409, code);
                 assert.ok(pmdOpenSeededAttempt.responses[409].description.includes(code), code);
                 assert.ok(pmdOpenSeededAttempt.description.includes(code), code);
@@ -534,8 +537,16 @@ async function runTests(): Promise<void> {
             }
             const board = pmd.SeededBoardResponseSchema.parse({ mode: 'daily', key: '2026-12-15', rows: [{ ...row, attemptKey: '123e4567-e89b-42d3-a456-426614174000', seed: 42, turns: 900 }] }); // gitleaks:allow
             assert.deepEqual(board.rows, [row], 'a row strips anything it does not name');
-            assert.deepEqual(Object.keys(pmd.SeededBoardRowSchema.shape).sort(), ['alias', 'aliasAvatar', 'floor', 'outcome', 'rank', 'timeMs', 'userId', 'you']);
+            assert.deepEqual(Object.keys(pmd.SeededBoardRowSchema.shape).sort(), ['alias', 'aliasAvatar', 'floor', 'outcome', 'rank', 'seal', 'timeMs', 'userId', 'you']);
             assert.equal(pmd.SEEDED_BOARD_LIMITS.maxRows, pmd.FRIEND_LIMITS.maxFriends + 1);
+        });
+
+        await it('reads this week\'s rewarded attempt for a session only, under its own throttle', () => {
+            assert.equal(pmdGetSeededWeeklyReward.responses[200].body, pmd.SeededWeeklyRewardResponseSchema);
+            assert.deepEqual(statusesOf(pmdGetSeededWeeklyReward), ['200', '401', '429']);
+            assert.ok(pmdGetSeededWeeklyReward.responses[429].description.includes('seeded-weekly-reward'));
+            assert.equal((pmdGetSeededWeeklyReward as { headers?: unknown }).headers, undefined);
+            assert.equal((pmdGetSeededWeeklyReward as { query?: unknown }).query, undefined);
         });
     });
 

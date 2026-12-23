@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SEEDED_RUN_MAX_FLOORS } from './seeded-gen';
 import { SEEDED_ATTEMPT_OUTCOMES } from './seeded-attempt';
+import { SeededSealSchema } from './seeded-reward';
 import { readSeededInputLog, type SeededInputLog, type SeededLogActionType } from './seeded-input-log';
 
 /**
@@ -8,9 +9,10 @@ import { readSeededInputLog, type SeededInputLog, type SeededLogActionType } fro
  * its review hold, and Report.
  *
  * - `GET /pmd/seeded/board/public` is the board anyone may read: every
- *   account's best ended attempt at one Weekly Trial or one Daily Descent,
- *   ranked as the friends board ranks (the deepest floor, then the server's
- *   time). **The weekly went public first** because its team and bag come
+ *   account's rewarded attempt at one Weekly Trial (doc 87 §10.5; its best
+ *   attempt in a week from before the weekly reward) or its one attempt at
+ *   one Daily Descent, ended, ranked as the friends board ranks (the deepest
+ *   floor, then the server's time). **The weekly went public first** because its team and bag come
  *   from the server's table (`SEEDED_WEEKLY_SCHEDULE`), so an edited save
  *   has no way into the run. **The daily joined with SR-8** (doc 87
  *   §5.3.1): it shows only attempts whose team the server holds, judged at
@@ -21,8 +23,9 @@ import { readSeededInputLog, type SeededInputLog, type SeededLogActionType } fro
  * - **The review hold.** The top `heldRows` rows show their result marked
  *   `pending` until an admin has looked at the attempt (its checkpoints
  *   against the pace rule, the save's signals and the input log) and
- *   cleared it. An attempt the admin removed is not on the board at all;
- *   the account's next best attempt, if any, stands in its place.
+ *   cleared it. An attempt the admin removed is not on the board at all, and
+ *   no practice attempt stands in its place (in a week from before the
+ *   weekly reward, the account's next best does).
  * - `POST /pmd/seeded/board/reports` is the Report button on a row: a
  *   signed-in player says a result looks wrong. It is a record for an admin
  *   (the attempt joins the review queue, and its account raises the
@@ -96,6 +99,13 @@ export const SeededPublicBoardRowSchema = z.object({
     timeMs: z.int().min(0),
     /** `pending` in the hold until cleared, `cleared` once an admin let it stand, else null. */
     review: z.enum(SEEDED_REVIEW_STATES).nullable(),
+    /**
+     * The weekly only: the seal the row's rewarded attempt reached, 0 (none)
+     * to 5 (doc 87 §10.5), as on the friends board. Absent on the daily's
+     * rows, on a week from before the weekly reward, and from an api-time
+     * older than it.
+     */
+    seal: SeededSealSchema.optional(),
 });
 export type SeededPublicBoardRow = z.infer<typeof SeededPublicBoardRowSchema>;
 
