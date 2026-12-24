@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { BugReportKindSchema } from './bug-report';
+import { PlayerReportReasonSchema } from './player-report';
 import { RegisteredPokemonSchema } from './register';
 
 /**
@@ -50,6 +52,14 @@ export const GIFT_LIMITS = {
     itemKindsMax: 5,
     /** Quantity of one item row: the bag's stack size. */
     itemQtyMax: 99,
+    /**
+     * The player's own words quoted back on an answer (`GiftAnswersSchema`),
+     * in UTF-16 code units. A report may be longer
+     * (`BUG_REPORT_LIMITS.textMaxChars`), so api-time cuts it to this. A
+     * reader enforces it: raising it makes every build that knows the old
+     * number refuse a mailbox holding a longer quote.
+     */
+    answerQuoteMax: 500,
 } as const;
 
 /**
@@ -125,6 +135,41 @@ export const GiftItemSchema = z.object({
 });
 export type GiftItem = z.infer<typeof GiftItemSchema>;
 
+/**
+ * The report a gift answers (parent #7515): an admin's reply to a report
+ * reaches the player as a message-only gift, and this says which report it is
+ * about, so the mailbox can show it beside the reply.
+ *
+ *  - `ticket`        — a bug report, idea or question (`bug-report.ts`), by
+ *                      the fleet ticket it was filed as. `quote` is what the
+ *                      player wrote, null when the report had no text.
+ *  - `player-report` — a report of another player (`player-report.ts`): the
+ *                      reason and when, and nothing else. No quote, because
+ *                      the reporter's note may name the reported player; no
+ *                      number, and nothing about that player, because a
+ *                      report's subject is not to be repeated in a mailbox.
+ *                      An extra key is stripped, never passed on.
+ *
+ * A new `type` is a breaking change: a client that meets one it does not know
+ * fails to parse the whole mailbox, not just this gift. Clients must know it
+ * before api-time sends it.
+ */
+export const GiftAnswersSchema = z.discriminatedUnion('type', [
+    z.object({
+        type: z.literal('ticket'),
+        ticketId: z.number().int().min(1),
+        kind: BugReportKindSchema,
+        quote: z.string().max(GIFT_LIMITS.answerQuoteMax).nullable(),
+        reportedAt: z.iso.datetime(),
+    }),
+    z.object({
+        type: z.literal('player-report'),
+        reason: PlayerReportReasonSchema,
+        reportedAt: z.iso.datetime(),
+    }),
+]);
+export type GiftAnswers = z.infer<typeof GiftAnswersSchema>;
+
 export const PlayerGiftSchema = z.object({
     id: z.uuid(),
     status: GiftStatusSchema,
@@ -162,6 +207,12 @@ export const PlayerGiftSchema = z.object({
     replyMode: GiftReplyModeSchema.default('none'),
     /** The player's one reply, when `replyMode` allows it; null (or absent) until written. */
     reply: GiftReplySchema.nullable().default(null),
+    /**
+     * The report this gift answers; null or absent when it answers none.
+     * Nullish rather than defaulted to null: `PlayerGift` is the output type,
+     * so a default would make the field required of everything that builds one.
+     */
+    answers: GiftAnswersSchema.nullish(),
     createdAt: z.string(),
     /**
      * When the player last declined it; null if they never have. Kept after a

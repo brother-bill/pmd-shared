@@ -231,6 +231,7 @@ export {
     GIFT_LIMITS,
     GIFT_REPLY_MODES,
     GIFT_STATUSES,
+    GiftAnswersSchema,
     GiftItemSchema,
     GiftPokemonSpecSchema,
     GiftReplyBodySchema,
@@ -246,6 +247,7 @@ export type {
     AcceptGiftRequest,
     AcceptGiftResponse,
     DeclineGiftResponse,
+    GiftAnswers,
     GiftErrorCode,
     GiftItem,
     GiftPokemonSpec,
@@ -671,6 +673,33 @@ export type {
     SeededTodayResponse,
 } from './seeded-attempt';
 
+// The one rewarded Weekly Trial attempt (pmd-online doc 87 §10, #7234): the
+// reward table both sides read, the seal and reward helpers, the grant's wire
+// and `GET /pmd/seeded/weekly-reward`'s. api-time grants and rolls the chest.
+export {
+    SEEDED_SEALS,
+    SEEDED_TRIAL_DEPTH_BADGES,
+    SEEDED_WEEKLY_REWARD,
+    SEEDED_WEEKLY_REWARD_STATES,
+    SeededRewardItemSchema,
+    SeededSealSchema,
+    SeededWeeklyRewardResponseSchema,
+    SeededWeeklyRewardSchema,
+    seededRewardFor,
+    seededSealFor,
+} from './seeded-reward';
+export type {
+    SeededRewardItem,
+    SeededSeal,
+    SeededSealReward,
+    SeededSealRow,
+    SeededTrialChestRow,
+    SeededWeeklyReward,
+    SeededWeeklyRewardResponse,
+    SeededWeeklyRewardState,
+    SeededWeeklyRewardTable,
+} from './seeded-reward';
+
 // Seeded runs, phase 3 (pmd-online doc 87 §5.3, SR-6): the input log a
 // recorded attempt uploads with its end. Pure; the writer and the reader are
 // the client's and api-time's one codec.
@@ -760,6 +789,29 @@ export type {
     FriendBoardRule,
     FriendBoardScore,
 } from './friend-board';
+
+// The café's Weekly Shift (pmd-online doc 45 §20, #6476): a finished shift's
+// result, the week's best the server keeps and the friends board. The wire
+// shapes and bounds; api-time holds the rows.
+export {
+    CAFE_WEEKLY_ERRORS,
+    CAFE_WEEKLY_ERROR_CODES,
+    CAFE_WEEKLY_ERROR_STATUS,
+    CAFE_WEEKLY_LIMITS,
+    CafeWeeklyBestSchema,
+    CafeWeeklyBoardQuerySchema,
+    CafeWeeklyBoardResponseSchema,
+    CafeWeeklyBoardRowSchema,
+    CafeWeeklyResultRequestSchema,
+} from './cafe-weekly';
+export type {
+    CafeWeeklyBest,
+    CafeWeeklyBoardQuery,
+    CafeWeeklyBoardResponse,
+    CafeWeeklyBoardRow,
+    CafeWeeklyErrorCode,
+    CafeWeeklyResultRequest,
+} from './cafe-weekly';
 
 // The lantern wall (pmd-online doc 92): the closed vocabulary, the wall's
 // numbers and refusals, `GET /pmd/lanterns` and `PUT /pmd/lanterns/mine`'s
@@ -1062,6 +1114,20 @@ export {
     speciesByName,
     toShowdownId,
 } from './species-catalog';
+// The wiki's discussion topics (#7235): every move and ability a player can
+// meet, generated from the pinned @pkmn/dex, each one Discord forum post made
+// on demand by GET /pmd/wiki/discuss/{kind}/{id}.
+export { DISCUSSION_TOPICS, DISCUSSION_TOPICS_VERSION } from './discussion-topics.generated';
+export type { DiscussionTopicEntry, DiscussionTopicKind } from './discussion-topics.generated';
+export {
+    DISCUSSION_TOPIC_COUNT,
+    DISCUSSION_TOPIC_ERRORS,
+    DISCUSSION_TOPIC_KEY_MAX,
+    DISCUSSION_TOPIC_KINDS,
+    discussionTopicKey,
+    findDiscussionTopic,
+} from './discussion-topics';
+export type { DiscussionTopic } from './discussion-topics';
 // Cobblemon form ↔ species catalogue (parent #2973): the id the Minecraft mod
 // sends, the entry it travels as, and the form a catalogue entry comes back as.
 export {
