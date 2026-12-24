@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: ea1fa4e05e99a53d7fa9751a354f4bee3439a5c3
+// Canonical PMD origin/main commit: ddb331b1d817895c4c16ede35b62f613144db1b4
 // Regenerate: pnpm run generate:legality-table --source <canonical-pmd-checkout>
 // Legality table (parent #5690): every species' learnable moves, the main quest's
 // guardians in order, the legendaries, and when the Pit, the raid and the pond open.
@@ -8,15 +8,17 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts: 88b9a4cf61f844d62551ccd2b4474a4254980865817acda5fb600f4c52099bfe
-// src/app/shared/config/balance.config.ts: fbd5ed17391421227dc7594d9e9392321d191f1061f4ef03b26ddf07a57010a0
-// src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
-// src/app/shared/config/pit-config.ts: ae4f989d27bcce2b04b8dee38410f420442ce78ac0a8ae1e60bdcfea869c497a
-// src/app/shared/config/sprite-coverage.ts: 320a5887008629b22b87e9d5421152b6048345407ddd204c6b0cb08f72c0b7d4
+// src/app/shared/config/balance.config.ts: 3cac21d264330358dd704070fdd2a191036f76ad7f19e00f251322cc7c88dfaa
+// src/app/shared/config/dungeon-registry.ts: 81295c22bbd472806d8b668b03dc68e3efddafb12e457aa591811a26c0598d25
+// src/app/shared/config/pit-config.ts: e7ab867971896a57bd5f0ff7eaf1001ada47d85fc047ddedcefd573f6f6ed191
+// src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
 // src/app/shared/config/town/town-features.ts: 10b6ff9fa5bd06a05b1b38c6beb80ae057d0abd815dfc246fc6e2d9407087109
 // src/app/shared/lib/pokemon-data/legendary.ts: a75943b6d49bae38a2cc4a9cde1672858bcdd4d8a34cf37f454661b48cd35548
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
-// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 5a1a63a67a73ba0157ece571a338e7244b4de2773dbe81236145e5d8f79cbc6c
+// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 1aa692b4330cde3c13033234097adbd344513318517550df0e0b4df38354c824
 // src/app/shared/lib/progression-gate/gate.ts: ac8b893faea61dbb05f4b08a23fe546d3ea58523f30a54633686a98286a1e75f
+// src/app/shared/lib/sprites/substitute-doll.ts: 127e47f5ed8058b26637afcc1f709e9ae020763726d6d1ede79d86e179bdb088
+// src/app/shared/lib/util/rng.ts: 400b6bf4e8f18785276ef017d769fe17ec80294f92112c0e17fd3494afbb86bd
 // src/app/shared/types/pokemon.ts: 5d659c8d46dc473bfe7861731c537312eab017520a8a53292cf0e4b3d3098cd3
 
 /** Move names by how a species learns them, each sorted. */
@@ -67,10 +69,10 @@ export interface LegalityTable {
     readonly opens: { readonly pit: LegalGate; readonly raid: LegalGate; readonly pond: LegalGate };
 }
 
-export const LEGALITY_TABLE_VERSION = 'fcc8f89e7de6a0050d013eba4a2abdbea9e0f3971670f63b940bd40be3fb34dc';
+export const LEGALITY_TABLE_VERSION = '10c246d8e3ed2e0013e06951c28e2bbed7d1ad8c0cc82ad853a88714b938c93e';
 
 /** The PMD commit this table was last written from, and its committer date (UTC). Ignored by `--check`. */
-export const LEGALITY_TABLE_SOURCE = { commit: 'ea1fa4e05e99a53d7fa9751a354f4bee3439a5c3', committedAt: '2026-12-22T14:35:17.000Z' } as const;
+export const LEGALITY_TABLE_SOURCE = { commit: 'ddb331b1d817895c4c16ede35b62f613144db1b4', committedAt: '2026-12-24T13:00:55.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
