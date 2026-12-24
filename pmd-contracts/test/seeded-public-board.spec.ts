@@ -70,6 +70,14 @@ void describe('the public board (doc 87 §5.3, SR-7)', () => {
         assert.equal(board('removed').success, false);
     });
 
+    void it('carries the rewarded attempt\'s seal on a weekly row, 0 to 5, and none on a daily one (doc 87 §10.5)', () => {
+        const board = (extra: object) =>
+            SeededPublicBoardResponseSchema.safeParse({ mode: 'weekly', key: '2026-W51', heldRows: 10, rows: [{ ...row, ...extra }], own: null });
+        for (const seal of [0, 1, 2, 3, 4, 5]) assert.equal(board({ seal }).data?.rows[0]?.seal, seal);
+        assert.ok(board({}).success);
+        for (const seal of [6, -1, 1.5, null]) assert.equal(board({ seal }).success, false, String(seal));
+    });
+
     void it('bounds a report note and needs an entry', () => {
         assert.ok(SeededBoardReportRequestSchema.safeParse({ entryId: 7 }).success);
         assert.ok(SeededBoardReportRequestSchema.safeParse({ entryId: 7, note: 'x'.repeat(SEEDED_REPORT_LIMITS.noteMaxChars) }).success);

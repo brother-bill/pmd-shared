@@ -26,11 +26,20 @@ const card = {
 
 async function runTests(): Promise<void> {
     await describe('PLAYER_BADGES', async () => {
-        await it('lists the badges a client shows, in order', () => {
-            assert.deepEqual(
-                [...PLAYER_BADGES],
-                ['sos-rescuer', 'helper', 'playtester', 'rescue-regular', 'board-regular', 'raid-veteran'],
-            );
+        await it('lists the badges a client shows, appended in order', () => {
+            // Append only: #6137's, then doc 100 §6's service badges, then doc 87 §10.2's trial badges.
+            assert.deepEqual([...PLAYER_BADGES], [
+                'sos-rescuer',
+                'helper',
+                'playtester',
+                'rescue-regular',
+                'board-regular',
+                'raid-veteran',
+                'trial-explorer',
+                'trial-expert',
+                'trial-master',
+                'trial-veteran',
+            ]);
         });
 
         await it('isPlayerBadge knows the listed ids and nothing else', () => {

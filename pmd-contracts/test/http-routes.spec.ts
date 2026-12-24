@@ -22,6 +22,7 @@ const PUBLIC_READS: Readonly<Record<string, string>> = {
 
 /** Every module namespace the root exports (`pmdSave` is `src/http/pmd-save/routes.ts`). */
 const NAMESPACES = {
+    pmdCafe: pmd.pmdCafe,
     pmdDaily: pmd.pmdDaily,
     pmdDevTools: pmd.pmdDevTools,
     pmdFriendBoards: pmd.pmdFriendBoards,
@@ -373,6 +374,53 @@ async function runTests(): Promise<void> {
         });
     });
 
+    await describe('the wiki\'s Discuss redirect, GET /pmd/wiki/discuss/{kind}/{id}', async () => {
+        const { pmdOpenWikiDiscussion, pmdWikiRoutes } = pmd.pmdWiki;
+        const { notFound, unavailable } = pmd.DISCUSSION_TOPIC_ERRORS;
+
+        await it('is a public PMD route, tagged PmdWiki, among the wiki routes', () => {
+            assert.ok((pmdWikiRoutes as readonly unknown[]).includes(pmdOpenWikiDiscussion));
+            assert.ok(pmdRoutes.includes(pmdOpenWikiDiscussion));
+            assert.equal(`${pmdOpenWikiDiscussion.method} ${pmdOpenWikiDiscussion.path}`, 'get /pmd/wiki/discuss/{kind}/{id}');
+            assert.deepEqual(pmdOpenWikiDiscussion.tags, ['PmdWiki']);
+            // Public, and no session read: not optionalSession's `[{}, { cookieAuth }]`.
+            assert.deepEqual(pmdOpenWikiDiscussion.security, []);
+            assert.equal('body' in pmdOpenWikiDiscussion, false);
+            assert.equal('query' in pmdOpenWikiDiscussion, false);
+        });
+
+        await it('takes a kind of move or ability and a bounded id', () => {
+            const { params } = pmdOpenWikiDiscussion;
+            assert.deepEqual(params.parse({ kind: 'move', id: 'thunderpunch' }), { kind: 'move', id: 'thunderpunch' });
+            assert.deepEqual(params.parse({ kind: 'ability', id: 'static' }), { kind: 'ability', id: 'static' });
+            assert.equal(params.safeParse({ kind: 'item', id: 'leftovers' }).success, false);
+            assert.equal(params.safeParse({ kind: 'move', id: '' }).success, false);
+            assert.equal(params.safeParse({ kind: 'move', id: 'a'.repeat(pmd.DISCUSSION_TOPIC_KEY_MAX + 1) }).success, false);
+        });
+
+        await it('redirects 302 to the post\'s Location, and refuses 400, 404 topic_not_found, 429 and 503 discussion_unavailable', () => {
+            const { responses } = pmdOpenWikiDiscussion;
+            assert.deepEqual(Object.keys(responses).sort(), ['302', '400', '404', '429', '503']);
+            assert.equal('body' in responses[302], false, 'a redirect has no body');
+            assert.deepEqual(Object.keys(responses[302].headers.shape), ['Location']);
+            const location = responses[302].headers.shape.Location;
+            assert.equal(location.safeParse('https://discord.com/channels/1/2').success, true);
+            assert.equal(location.safeParse('not a url').success, false);
+            for (const status of [400, 404, 429, 503] as const) assert.equal(responses[status].body, PmdErrorResponse, String(status));
+            assert.ok(responses[404].description.includes(notFound));
+            assert.ok(responses[503].description.includes(unavailable));
+            assert.ok(responses[429].description.includes('wiki-discuss'));
+            for (const code of [notFound, unavailable]) assert.ok(pmdOpenWikiDiscussion.description.includes(code), code);
+        });
+
+        await it('says a press creates the post at most once and then always redirects to the same one', () => {
+            const { description } = pmdOpenWikiDiscussion;
+            assert.match(description, /creates the post at most once/);
+            assert.match(description, /redirects to\s+that same post/);
+            assert.match(description, /active-thread\s+limit/);
+        });
+    });
+
     await describe('seeded attempts, /pmd/seeded/*', async () => {
         const {
             pmdGetSeededToday,
@@ -382,13 +430,14 @@ async function runTests(): Promise<void> {
             pmdGetSeededBoard,
             pmdGetSeededPublicBoard,
             pmdReportSeededBoardEntry,
+            pmdGetSeededWeeklyReward,
             pmdSeededRoutes,
         } = pmd.pmdSeeded;
         const E = pmd.SEEDED_ATTEMPT_ERRORS;
         const status = pmd.SEEDED_ATTEMPT_ERROR_STATUS;
         const statusesOf = (route: { responses: object }) => Object.keys(route.responses).sort();
 
-        await it('are seven PMD routes under the PmdSeeded tag, in the document beside the layout seed', () => {
+        await it('are eight PMD routes under the PmdSeeded tag, in the document beside the layout seed', () => {
             assert.deepEqual(pmdSeededRoutes, [
                 pmdGetSeededToday,
                 pmdOpenSeededAttempt,
@@ -397,6 +446,7 @@ async function runTests(): Promise<void> {
                 pmdGetSeededBoard,
                 pmdGetSeededPublicBoard,
                 pmdReportSeededBoardEntry,
+                pmdGetSeededWeeklyReward,
             ]);
             for (const route of pmdSeededRoutes) {
                 assert.ok(pmdRoutes.includes(route), route.operationId);
@@ -413,6 +463,7 @@ async function runTests(): Promise<void> {
                     'get /pmd/seeded/board',
                     'get /pmd/seeded/board/public',
                     'post /pmd/seeded/board/reports',
+                    'get /pmd/seeded/weekly-reward',
                 ],
             );
         });
@@ -430,18 +481,18 @@ async function runTests(): Promise<void> {
             assert.deepEqual(pmdGetSeededToday.security, []);
             assert.equal(pmdGetSeededToday.responses[200].body, pmd.SeededTodayResponseSchema);
             assert.deepEqual(statusesOf(pmdGetSeededToday), ['200', '429', '503']);
-            for (const route of [pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard]) {
+            for (const route of [pmdOpenSeededAttempt, pmdSeededCheckpoint, pmdEndSeededAttempt, pmdGetSeededBoard, pmdGetSeededWeeklyReward]) {
                 assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
                 assert.ok('401' in route.responses, route.operationId);
             }
         });
 
-        await it('opens an attempt under an Idempotency-Key, refusing a second daily and a stale generator with 409', () => {
+        await it('opens an attempt under an Idempotency-Key, refusing a second daily, a second rewarded weekly and a stale generator with 409', () => {
             assert.equal(pmdOpenSeededAttempt.body, pmd.OpenSeededAttemptRequestSchema);
             assert.equal(pmdOpenSeededAttempt.responses[201].body, pmd.SeededAttemptTicketSchema);
             assert.ok('Idempotency-Key' in pmdOpenSeededAttempt.headers.shape);
             assert.deepEqual(statusesOf(pmdOpenSeededAttempt), ['201', '400', '401', '409', '422', '429', '503']);
-            for (const code of [E.dailySpent, E.generatorMismatch]) {
+            for (const code of [E.dailySpent, E.generatorMismatch, E.rewardSpent]) {
                 assert.equal(status[code], 409, code);
                 assert.ok(pmdOpenSeededAttempt.responses[409].description.includes(code), code);
                 assert.ok(pmdOpenSeededAttempt.description.includes(code), code);
@@ -487,8 +538,16 @@ async function runTests(): Promise<void> {
             }
             const board = pmd.SeededBoardResponseSchema.parse({ mode: 'daily', key: '2026-12-15', rows: [{ ...row, attemptKey: '123e4567-e89b-42d3-a456-426614174000', seed: 42, turns: 900 }] }); // gitleaks:allow
             assert.deepEqual(board.rows, [row], 'a row strips anything it does not name');
-            assert.deepEqual(Object.keys(pmd.SeededBoardRowSchema.shape).sort(), ['alias', 'aliasAvatar', 'floor', 'outcome', 'rank', 'timeMs', 'userId', 'you']);
+            assert.deepEqual(Object.keys(pmd.SeededBoardRowSchema.shape).sort(), ['alias', 'aliasAvatar', 'floor', 'outcome', 'rank', 'seal', 'timeMs', 'userId', 'you']);
             assert.equal(pmd.SEEDED_BOARD_LIMITS.maxRows, pmd.FRIEND_LIMITS.maxFriends + 1);
+        });
+
+        await it('reads this week\'s rewarded attempt for a session only, under its own throttle', () => {
+            assert.equal(pmdGetSeededWeeklyReward.responses[200].body, pmd.SeededWeeklyRewardResponseSchema);
+            assert.deepEqual(statusesOf(pmdGetSeededWeeklyReward), ['200', '401', '429']);
+            assert.ok(pmdGetSeededWeeklyReward.responses[429].description.includes('seeded-weekly-reward'));
+            assert.equal((pmdGetSeededWeeklyReward as { headers?: unknown }).headers, undefined);
+            assert.equal((pmdGetSeededWeeklyReward as { query?: unknown }).query, undefined);
         });
     });
 
@@ -542,6 +601,45 @@ async function runTests(): Promise<void> {
             assert.equal(pmdGetFriendBoard.responses[200].body, pmd.FriendBoardResponseSchema);
             assert.deepEqual(statusesOf(pmdGetFriendBoard), ['200', '400', '401', '429']);
             assert.ok(pmdGetFriendBoard.responses[429].description.includes('friend-board-read'));
+        });
+    });
+
+    await describe('the café Weekly Shift, /pmd/cafe/weekly/*', async () => {
+        const { pmdCafeRoutes, pmdGetCafeWeeklyBoard, pmdRecordCafeWeeklyResult } = pmd.pmdCafe;
+        const { weekClosed } = pmd.CAFE_WEEKLY_ERRORS;
+        const statusesOf = (route: { responses: object }) => Object.keys(route.responses).sort();
+
+        await it('are two signed-in PMD routes under the PmdCafe tag', () => {
+            assert.deepEqual(pmdCafeRoutes, [pmdRecordCafeWeeklyResult, pmdGetCafeWeeklyBoard]);
+            assert.deepEqual(pmdCafeRoutes.map(route => `${route.method} ${route.path}`), ['post /pmd/cafe/weekly/results', 'get /pmd/cafe/weekly/board']);
+            for (const route of pmdCafeRoutes) {
+                assert.ok(pmdRoutes.includes(route), route.operationId);
+                assert.deepEqual(route.tags, ['PmdCafe'], route.operationId);
+                assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
+                assert.match(route.description, /client's\s+word/, route.operationId);
+            }
+        });
+
+        await it('records a result with no Idempotency-Key, answers the best, and refuses a closed week 409', () => {
+            assert.equal(pmdRecordCafeWeeklyResult.body, pmd.CafeWeeklyResultRequestSchema);
+            assert.equal(pmdRecordCafeWeeklyResult.responses[201].body, pmd.CafeWeeklyBestSchema);
+            assert.equal((pmdRecordCafeWeeklyResult as { headers?: unknown }).headers, undefined);
+            assert.deepEqual(statusesOf(pmdRecordCafeWeeklyResult), ['201', '400', '401', '409', '429']);
+            assert.ok(pmdRecordCafeWeeklyResult.responses[pmd.CAFE_WEEKLY_ERROR_STATUS[weekClosed]].description.includes(weekClosed));
+            assert.ok(pmdRecordCafeWeeklyResult.description.includes(weekClosed));
+            assert.ok(pmdRecordCafeWeeklyResult.responses[429].description.includes('`cafe-weekly-result`'));
+        });
+
+        await it('reads the board by week key alone', () => {
+            assert.equal(pmdGetCafeWeeklyBoard.responses[200].body, pmd.CafeWeeklyBoardResponseSchema);
+            assert.deepEqual(statusesOf(pmdGetCafeWeeklyBoard), ['200', '400', '401', '429']);
+            assert.ok(pmdGetCafeWeeklyBoard.responses[429].description.includes('`cafe-weekly-board`'));
+            assert.notEqual(pmdGetCafeWeeklyBoard.query, pmd.CafeWeeklyBoardQuerySchema);
+            assert.deepEqual(pmdGetCafeWeeklyBoard.query.shape, pmd.CafeWeeklyBoardQuerySchema.shape);
+            assert.deepEqual(pmdGetCafeWeeklyBoard.query.parse({ key: '2026-W52' }), { key: '2026-W52' });
+            for (const query of [{}, { key: '2026-12-23' }, { key: '2026-W5' }]) {
+                assert.equal(pmdGetCafeWeeklyBoard.query.safeParse(query).success, false, JSON.stringify(query));
+            }
         });
     });
 
