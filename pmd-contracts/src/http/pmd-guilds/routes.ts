@@ -12,6 +12,7 @@ import {
     FoundGuildRequestSchema,
     GUILD_ERROR_CODES as E,
     GUILD_LIMITS,
+    GUILD_PLACEHOLDER_TAG,
     GUILD_TIMERS,
     GuildCardSchema,
     GuildDeclineRequestSchema,
@@ -19,6 +20,7 @@ import {
     GuildRollPageSchema,
     MyGuildResponseSchema,
     RenameGuildRequestSchema,
+    UpdateGuildSettingsRequestSchema,
 } from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, pageQuery, session, signedIn } from '../pmd-common/schemas';
@@ -403,6 +405,33 @@ export const pmdRenameGuild = defineRoute({
     },
 });
 
+export const pmdUpdateGuildSettings = defineRoute({
+    operationId: 'pmdUpdateGuildSettings',
+    method: 'patch',
+    path: '/pmd/guilds/mine/settings',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Change the tag, the emblem and "Open to new players" of the caller\'s guild',
+    description: doc`
+        The leader only, at any time: there is no wait between two changes.
+        A setting left out of the body stays as it is; the emblem is sent
+        whole. The name has its own route (\`pmdRenameGuild\`).
+
+        Refused, with the code as the \`message\`: 400
+        \`${E.tagNotAllowed}\`; 403 \`${E.notPermitted}\`; 404
+        \`${E.notInGuild}\`.
+    `,
+    body: UpdateGuildSettingsRequestSchema,
+    responses: {
+        200: { description: 'Changed: the guild\'s card', body: GuildCardSchema },
+        400: { description: `Not a valid body, one that names no setting, or \`${E.tagNotAllowed}\``, body: PmdErrorResponse },
+        ...signedIn,
+        403: { description: `\`${E.notPermitted}\`: only the leader changes the settings`, body: PmdErrorResponse },
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
 // ── admin ───────────────────────────────────────────────────────────────────
 
 export const pmdAdminResetGuildName = defineRoute({
@@ -417,6 +446,29 @@ export const pmdAdminResetGuildName = defineRoute({
         \`guildPlaceholderName(id)\` and clears the rename wait, so its leader
         may choose a new one at once. For a name that got past the filter or
         a report (reason \`guild\`). Refused 404 \`${E.guildGone}\`.
+    `,
+    params: guildIdParams,
+    responses: {
+        200: { description: 'Reset: the guild\'s card', body: GuildCardSchema },
+        400: { description: '`id` is not a positive integer', body: PmdErrorResponse },
+        ...signedIn,
+        ...adminOnly,
+        404: { description: `\`${E.guildGone}\``, body: PmdErrorResponse },
+    },
+});
+
+export const pmdAdminResetGuildTag = defineRoute({
+    operationId: 'pmdAdminResetGuildTag',
+    method: 'post',
+    path: '/pmd/admin/guilds/{id}/reset-tag',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Admin: reset a guild\'s tag',
+    description: doc`
+        Needs \`admin:access\`. Replaces the guild's tag with
+        \`${GUILD_PLACEHOLDER_TAG}\` (\`GUILD_PLACEHOLDER_TAG\`) and leaves its
+        name and emblem alone; its leader may choose a new tag at once. For a
+        report (reason \`guild\`). Refused 404 \`${E.guildGone}\`.
     `,
     params: guildIdParams,
     responses: {
@@ -465,9 +517,10 @@ export const pmdGuildPlayerRoutes = [
     pmdPromoteGuildMember,
     pmdDemoteGuildMember,
     pmdRenameGuild,
+    pmdUpdateGuildSettings,
 ] as const;
 
 /** The admin guild routes (`admin:access`). */
-export const pmdGuildAdminRoutes = [pmdAdminResetGuildName, pmdAdminDisbandGuild] as const;
+export const pmdGuildAdminRoutes = [pmdAdminResetGuildName, pmdAdminResetGuildTag, pmdAdminDisbandGuild] as const;
 
 export const pmdGuildsRoutes = [...pmdGuildPlayerRoutes, ...pmdGuildAdminRoutes] as const;

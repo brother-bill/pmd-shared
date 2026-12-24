@@ -178,6 +178,13 @@ export function guildPlaceholderName(guildId: number): string {
     return `Guild ${guildId}`;
 }
 
+/**
+ * The tag an admin's reset gives a guild (`pmdAdminResetGuildTag`): neutral,
+ * and one the leader may change at once. Every reset guild has the same one,
+ * as tags are not unique.
+ */
+export const GUILD_PLACEHOLDER_TAG = 'GLD';
+
 /** A guild's id: api-time's ids are Postgres `int4`. */
 export const GuildIdSchema = z.number().int().min(1).max(2_147_483_647);
 
@@ -336,6 +343,30 @@ export const RenameGuildRequestSchema = z.object({
 });
 export type RenameGuildRequest = z.infer<typeof RenameGuildRequestSchema>;
 
+/**
+ * What a guild's leader may change after founding, apart from its name
+ * (`RenameGuildRequestSchema`, which has a wait of its own). A new setting is
+ * a field here.
+ */
+export const GuildSettingsSchema = z.object({
+    tag: GuildTagSchema,
+    emblem: GuildEmblemSchema,
+    openToNewPlayers: z.boolean(),
+});
+export type GuildSettings = z.infer<typeof GuildSettingsSchema>;
+
+/**
+ * `PATCH /pmd/guilds/mine/settings`: change the caller's guild (its leader
+ * only). A setting left out stays as it is, so a client that does not know a
+ * newer setting never changes it; the emblem is sent whole. At least one
+ * setting this server knows must be named.
+ */
+export const UpdateGuildSettingsRequestSchema = GuildSettingsSchema.partial().refine(
+    settings => Object.values<unknown>(settings).some(value => value !== undefined),
+    { error: 'name at least one setting to change' },
+);
+export type UpdateGuildSettingsRequest = z.infer<typeof UpdateGuildSettingsRequestSchema>;
+
 /** The refusals a guild route gets, each the error's `message`. */
 export const GUILD_ERROR_CODES = {
     /** 404: no such guild, or it was disbanded. */
@@ -354,7 +385,7 @@ export const GUILD_ERROR_CODES = {
     selfTarget: 'self-target',
     /** 403: the account is younger than `GUILD_TIMERS.foundMinAccountAgeDays`. */
     accountTooYoung: 'account-too-young',
-    /** 403: the caller's role may not do this (an officer acts only on members; promote, demote and rename are the leader's). */
+    /** 403: the caller's role may not do this (an officer acts only on members; promote, demote, rename and the settings are the leader's). */
     notPermitted: 'not-permitted',
     /** 403: the invited player is not the inviter's mutual friend. */
     notFriends: 'not-friends',
