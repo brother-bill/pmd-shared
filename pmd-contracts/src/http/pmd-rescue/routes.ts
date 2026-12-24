@@ -57,6 +57,12 @@ export const pmdListOpenRescues = defineRoute({
         lists an SOS the caller holds a live claim on or has rescued, it
         always counts other rescuers. It is a count only, never their names,
         pseudonyms or ids; an older server omits it, meaning 0.
+
+        \`fromGuildmate\` is on every row too: whether the SOS was posted by
+        a member of the caller's own guild. It changes neither the order here
+        nor what a rescue pays; a client that wants those first sorts by it.
+        An older server omits it, meaning false.
+
         \`claimedByName\` is null and \`postedByMe\`, \`releasableAt\` and
         \`rewardWon\` absent on every row; no row carries an account id or
         name.

@@ -124,6 +124,14 @@ export const RescueJobSchema = z.object({
      * meaning 0.
      */
     rescuersOnTheWay: z.number().int().nonnegative().optional(),
+    /**
+     * Whether the SOS was posted by a member of the caller's own guild, so the
+     * board can list it first and say so. Worked out for the asking account
+     * only. Filled on every board row (GET /pmd/rescues): false for a caller
+     * with no guild. Omitted from all other responses; absent from older
+     * servers, meaning false.
+     */
+    fromGuildmate: z.boolean().optional(),
     createdAt: z.string(),
 });
 export type RescueJob = z.infer<typeof RescueJobSchema>;
