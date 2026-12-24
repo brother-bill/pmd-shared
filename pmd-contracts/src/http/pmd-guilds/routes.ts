@@ -121,10 +121,11 @@ export const pmdGetMyGuild = defineRoute({
     security: session,
     summary: 'The caller\'s guild, and their pending invites and applications',
     description: doc`
-        The caller's membership (null when they belong to no guild), with the
-        applications pending to their guild when they lead it or are an
-        officer; the invites pending to them; their own pending applications;
-        and when they may next join or found a guild.
+        The caller's membership (null when they belong to no guild), with each
+        member's \`lastOnlineAt\` (on this route only) and the applications
+        pending to their guild when they lead it or are an officer; the
+        invites pending to them; their own pending applications; and when they
+        may next join or found a guild.
     `,
     responses: {
         200: { description: 'The caller\'s guild standing', body: MyGuildResponseSchema },

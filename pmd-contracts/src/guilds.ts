@@ -60,6 +60,21 @@ export const GUILD_TIMERS = {
     youngAccountDays: 14,
 } as const;
 
+/**
+ * What a member's last online time can say (`MyGuildMemberSchema.lastOnlineAt`).
+ */
+export const GUILD_LAST_ONLINE = {
+    /**
+     * Minutes the time is rounded down to: a whole UTC hour. A game being
+     * played reports to the server only on its first request at least 30
+     * minutes after the last report, so a finer time would claim more than
+     * the server knows.
+     */
+    stepMinutes: 60,
+    /** Days the server keeps the time for; a member not seen for longer has none. */
+    keptDays: 90,
+} as const;
+
 /** The roles in a guild, highest first. One leader; up to `GUILD_LIMITS.maxOfficers` officers. */
 export const GUILD_ROLES = ['leader', 'officer', 'member'] as const;
 export const GuildRoleSchema = z.enum(GUILD_ROLES);
@@ -258,6 +273,29 @@ export const GuildCardSchema = GuildSummarySchema.extend({
 export type GuildCard = z.infer<typeof GuildCardSchema>;
 
 /**
+ * A member as the guild's own members see them (`GET /pmd/guilds/mine`
+ * only): never on a card anyone may open.
+ *
+ * - `lastOnlineAt`: when the account was last online on any device, rounded
+ *   down to `GUILD_LAST_ONLINE.stepMinutes`, so never later than it was. A
+ *   member playing now can show a time nearly two hours old. Absent for a
+ *   member not seen within `GUILD_LAST_ONLINE.keptDays`; the times begin on
+ *   2026-12-01, so before 2027-03-01 absent can mean fewer days than that. An
+ *   older server omits it for every member, which says nothing about any of
+ *   them.
+ */
+export const MyGuildMemberSchema = GuildMemberSchema.extend({
+    lastOnlineAt: z.iso.datetime().optional(),
+});
+export type MyGuildMember = z.infer<typeof MyGuildMemberSchema>;
+
+/** The caller's own guild's card: `GuildCardSchema`, its members as fellow members see them. */
+export const MyGuildCardSchema = GuildCardSchema.extend({
+    members: z.array(MyGuildMemberSchema).min(1).max(GUILD_LIMITS.maxMembers),
+});
+export type MyGuildCard = z.infer<typeof MyGuildCardSchema>;
+
+/**
  * Who asked whom: an `invite` is a guild's leader or officer asking a friend
  * of theirs, an `application` a player asking a guild.
  */
@@ -288,7 +326,7 @@ export type GuildRequest = z.infer<typeof GuildRequestSchema>;
  *   officers to answer; always empty for a member.
  */
 export const GuildMembershipSchema = z.object({
-    guild: GuildCardSchema,
+    guild: MyGuildCardSchema,
     role: GuildRoleSchema,
     joinedAt: z.iso.datetime(),
     renameAvailableAt: z.iso.datetime().nullable(),
