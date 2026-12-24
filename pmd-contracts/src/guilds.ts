@@ -194,6 +194,9 @@ export const GuildIdSchema = z.number().int().min(1).max(2_147_483_647);
  *
  * - `openToNewPlayers`: the leader welcomes players new to the game. A young
  *   account (`GUILD_TIMERS.youngAccountDays`) sees these first on the roll.
+ * - `joinWithoutAsking`: applying joins at once while there is room
+ *   (`GuildSettingsSchema`, `pmdApplyToGuild`). An older server omits it,
+ *   meaning false.
  */
 export const GuildSummarySchema = z.object({
     id: GuildIdSchema,
@@ -202,6 +205,7 @@ export const GuildSummarySchema = z.object({
     emblem: GuildEmblemSchema,
     memberCount: z.number().int().min(1).max(GUILD_LIMITS.maxMembers),
     openToNewPlayers: z.boolean(),
+    joinWithoutAsking: z.boolean().optional(),
     foundedAt: z.iso.datetime(),
 });
 export type GuildSummary = z.infer<typeof GuildSummarySchema>;
@@ -347,11 +351,17 @@ export type RenameGuildRequest = z.infer<typeof RenameGuildRequestSchema>;
  * What a guild's leader may change after founding, apart from its name
  * (`RenameGuildRequestSchema`, which has a wait of its own). A new setting is
  * a field here.
+ *
+ * - `joinWithoutAsking`: anyone who applies joins at once while there is room,
+ *   except a player the guild declined or removed, whose application waits for
+ *   an answer (pmd-online doc 87 §6.5). Not asked when founding: a new guild
+ *   starts with it off.
  */
 export const GuildSettingsSchema = z.object({
     tag: GuildTagSchema,
     emblem: GuildEmblemSchema,
     openToNewPlayers: z.boolean(),
+    joinWithoutAsking: z.boolean(),
 });
 export type GuildSettings = z.infer<typeof GuildSettingsSchema>;
 

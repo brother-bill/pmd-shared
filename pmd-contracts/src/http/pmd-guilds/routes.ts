@@ -205,6 +205,17 @@ export const pmdApplyToGuild = defineRoute({
         When the guild already has an invite pending to the caller, this
         accepts it instead.
 
+        With the guild's \`joinWithoutAsking\` on, applying joins at once
+        while there is room: no application is stored, and a caller whose
+        application was already waiting joins by applying again. A player this
+        guild declined or removed is the exception: until somebody in the
+        guild lets them in, their application waits for an answer, as if the
+        setting were off. A full guild refuses with \`${E.guildFull}\` either
+        way.
+
+        A 204 means either: the caller is a member, or their application
+        waits. Read \`GET /pmd/guilds/mine\` to tell which.
+
         Refused, with the code as the \`message\`: 404 \`${E.guildGone}\`; 409
         \`${E.alreadyInGuild}\`, \`${E.rejoinWait}\`, \`${E.guildFull}\`,
         \`${E.requestPending}\`, \`${E.requestLimit}\` or
@@ -213,7 +224,7 @@ export const pmdApplyToGuild = defineRoute({
     `,
     params: guildIdParams,
     responses: {
-        204: { description: 'Applied, or the guild\'s invite accepted' },
+        204: { description: 'Applied, or a member at once: the guild\'s invite accepted, or `joinWithoutAsking` on' },
         400: { description: '`id` is not a positive integer', body: PmdErrorResponse },
         ...signedIn,
         404: { description: `\`${E.guildGone}\``, body: PmdErrorResponse },
@@ -411,11 +422,18 @@ export const pmdUpdateGuildSettings = defineRoute({
     path: '/pmd/guilds/mine/settings',
     tags: ['PmdGuilds'],
     security: session,
-    summary: 'Change the tag, the emblem and "Open to new players" of the caller\'s guild',
+    summary: 'Change the tag, the emblem, "Open to new players" and joining without asking of the caller\'s guild',
     description: doc`
         The leader only, at any time: there is no wait between two changes.
         A setting left out of the body stays as it is; the emblem is sent
         whole. The name has its own route (\`pmdRenameGuild\`).
+
+        \`joinWithoutAsking\` lets anyone who applies join at once while there
+        is room, except a player the guild declined or removed
+        (\`pmdApplyToGuild\`). Turning it on lets in nobody already waiting,
+        and turning it off removes nobody. A server that does not store it yet
+        leaves it off the card it answers: the setting is not on, and every
+        application waits.
 
         Refused, with the code as the \`message\`: 400
         \`${E.tagNotAllowed}\`; 403 \`${E.notPermitted}\`; 404
