@@ -15,6 +15,7 @@ import {
     GuildEmblemSchema,
     GuildNameSchema,
     GuildRollPageSchema,
+    GuildSummarySchema,
     GuildTagSchema,
     MyGuildResponseSchema,
     PmdErrorResponse,
@@ -113,6 +114,18 @@ async function runTests(): Promise<void> {
             assert.deepEqual(Object.keys(parsed.stats).sort(), ['confirmedRescues', 'membersByBadge', 'raidClaims']);
         });
 
+        await it('says on a summary whether anyone joins without asking, absent from an older server', () => {
+            for (const joinWithoutAsking of [true, false]) {
+                const row = { ...summary, joinWithoutAsking };
+                assert.deepEqual(GuildSummarySchema.parse(row), row);
+                assert.deepEqual(GuildCardSchema.parse({ ...guild, joinWithoutAsking }), { ...guild, joinWithoutAsking });
+            }
+            assert.equal('joinWithoutAsking' in GuildSummarySchema.parse(summary), false);
+            for (const bad of ['yes', 1, null]) {
+                assert.equal(GuildSummarySchema.safeParse({ ...summary, joinWithoutAsking: bad }).success, false, String(bad));
+            }
+        });
+
         await it('answers the caller with no guild as a null membership', () => {
             const none = { membership: null, invites: [], applications: [], rejoinAvailableAt: null };
             assert.deepEqual(MyGuildResponseSchema.parse(none), none);
@@ -128,6 +141,8 @@ async function runTests(): Promise<void> {
         await it('founds with a valid name, tag and emblem, and declines without asking again by default', () => {
             const body = { name: 'Lamp Bearers', tag: 'LAMP', emblem, openToNewPlayers: false };
             assert.deepEqual(FoundGuildRequestSchema.parse(body), body);
+            // Joining without asking is a setting for later, never asked when founding.
+            assert.deepEqual(FoundGuildRequestSchema.parse({ ...body, joinWithoutAsking: true }), body);
             assert.equal(FoundGuildRequestSchema.safeParse({ ...body, name: 'ab' }).success, false);
             assert.equal(FoundGuildRequestSchema.safeParse({ ...body, tag: 'TOOLONG' }).success, false);
             assert.deepEqual(GuildDeclineRequestSchema.parse({}), { dontAskAgain: false });
@@ -135,9 +150,9 @@ async function runTests(): Promise<void> {
         });
 
         await it('changes any of the settings, leaving out what stays, and never none', () => {
-            const all = { tag: 'LAMP', emblem, openToNewPlayers: false };
+            const all = { tag: 'LAMP', emblem, openToNewPlayers: false, joinWithoutAsking: true };
             assert.deepEqual(UpdateGuildSettingsRequestSchema.parse(all), all);
-            for (const one of [{ tag: 'LB' }, { emblem }, { openToNewPlayers: false }]) {
+            for (const one of [{ tag: 'LB' }, { emblem }, { openToNewPlayers: false }, { joinWithoutAsking: true }, { joinWithoutAsking: false }]) {
                 assert.deepEqual(UpdateGuildSettingsRequestSchema.parse(one), one);
             }
             // The name has its own route; a setting this version does not know is stripped.
@@ -145,6 +160,7 @@ async function runTests(): Promise<void> {
             for (const bad of [
                 {}, { name: 'Lamp Bearers' }, { tag: undefined }, { tag: 'TOOLONG' }, { tag: null },
                 { emblem: { shape: 'shield' } }, { openToNewPlayers: 'yes' },
+                { joinWithoutAsking: 'yes' }, { joinWithoutAsking: 1 }, { joinWithoutAsking: null },
             ]) {
                 assert.equal(UpdateGuildSettingsRequestSchema.safeParse(bad).success, false, JSON.stringify(bad));
             }
@@ -185,6 +201,13 @@ async function runTests(): Promise<void> {
                 assert.deepEqual(route.tags, ['PmdGuilds'], route.operationId);
                 assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
             }
+        });
+
+        await it('say that applying may join at once, and where the client reads which it was', () => {
+            const { pmdApplyToGuild, pmdUpdateGuildSettings } = pmdGuilds;
+            assert.match(pmdApplyToGuild.description, /`joinWithoutAsking`/);
+            assert.match(pmdApplyToGuild.description, /`GET \/pmd\/guilds\/mine`/);
+            assert.match(pmdUpdateGuildSettings.description, /`joinWithoutAsking`/);
         });
 
         await it('name each refusal by its error code', () => {
