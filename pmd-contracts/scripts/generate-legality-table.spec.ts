@@ -14,7 +14,7 @@ const gateRowsPath = 'src/app/features/dungeon/ui/dialog/dungeon-select-dialog/g
 const FIXTURE_DATE = '2026-12-14T10:00:00.000Z';
 const COMMIT = 'a'.repeat(40);
 
-/** 104 dungeons: a swarm first, then a legendary guardian each (the real registry's shape). */
+/** 104 dungeons: a group boss first, then a legendary guardian each (the real registry's shape). */
 const inputs: Record<string, string> = {
     [adapterPath]: `
         import { pmdGenerations as gens } from './pmd-generations';
@@ -172,7 +172,7 @@ function load(output: string) {
     return exports as {
         LEGALITY_TABLE: {
             moves: string[];
-            guardians: { dungeon: string; species: string; recruitable: boolean }[];
+            guardians: { dungeon: string; species: string; joins: 'any' | 'shiny' }[];
             legendaries: string[];
             pit: { segmentFloors: number };
             opens: Record<'pit' | 'raid' | 'pond', unknown>;
@@ -212,9 +212,9 @@ void it('emits the guardians in order, the legendaries, and when the Pit, the ra
     const { LEGALITY_TABLE } = load(await generate());
     assert.equal(LEGALITY_TABLE.guardians.length, 104);
     assert.deepEqual(LEGALITY_TABLE.guardians.slice(0, 3), [
-        { dungeon: 'tiny-woods', species: 'Bidoof', recruitable: false },
-        { dungeon: 'frosty-forest', species: 'Articuno', recruitable: true },
-        { dungeon: 'western-cave', species: 'Mewtwo', recruitable: true },
+        { dungeon: 'tiny-woods', species: 'Bidoof', joins: 'shiny' },
+        { dungeon: 'frosty-forest', species: 'Articuno', joins: 'any' },
+        { dungeon: 'western-cave', species: 'Mewtwo', joins: 'any' },
     ]);
     // pmd-online's own definition: no Ultra Beast, no battle-only forme.
     assert.ok(LEGALITY_TABLE.legendaries.includes('Mewtwo') && LEGALITY_TABLE.legendaries.includes('Articuno'));

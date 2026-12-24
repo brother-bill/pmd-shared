@@ -763,15 +763,15 @@ function progressGateFlags(entry: RosterEntry, at: string, who: string, progress
         const sources: GuardianSource[] = [];
         for (const name of lineOf(entry.species)) {
             for (const source of guardianSourcesOf(name)) {
-                // A Pit trial's prize is always shiny; a plain coat came from a revisit.
-                if (source.kind === 'pit' && !shiny) continue;
+                // A Pit trial's prize and a group boss's recruit are always shiny.
+                if (source.joins === 'shiny' && !shiny) continue;
                 sources.push(source);
             }
         }
         if (sources.length === 0) {
             return [{
                 code: 'boss-no-source', field: `${at}.species`, base: null, file: entry.species,
-                note: `${who} is a boss recruit, and no guardian${shiny ? ' or Pit trial' : ''} is this species or one it evolves from.`,
+                note: `${who} is a ${shiny ? 'shiny' : 'plain'} boss recruit, and no guardian${shiny ? ' or Pit trial' : ''} joins in that coat as this species or one it evolves from.`,
             }];
         }
         if (sources.some(source => legalGateOpen(source.gate, progress))) return [];
