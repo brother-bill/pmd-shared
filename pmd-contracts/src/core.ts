@@ -3,6 +3,7 @@ export {
     SUPPORTED_SAVE_SCHEMA_VERSIONS,
     PmdProfileSchema,
     PmdStoryRecordSchema,
+    IQ_SKILLS_OFF_LIMIT,
     PmdRosterEntrySchema,
     PmdBagEntrySchema,
     PmdStorageEntrySchema,

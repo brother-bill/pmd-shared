@@ -53,6 +53,7 @@ function worstEntry(n: number): Entry {
         xp: 9_999_999,
         moves: ['ten_million_volt_thunderbolt', 'genesis_supernova', 'clangorous_soulblaze', 'splintered_stormshards'],
         pp: [40, 40, 40, 40],
+        moveLinks: [false, false, false],
         heldItem: 'choice_specs_of_the_wise',
         heldItemSticky: true,
         arrivedAs: { id: 'x'.repeat(40), name: 'X'.repeat(64) },
@@ -95,6 +96,21 @@ void describe('ROSTER_ROWS', () => {
         const bytes = serializedSaveBytes(request);
         console.info(`[roster-rows] worst full batch: ${bytes} bytes (ceiling ${ROSTER_ROWS.maxBatchBytes})`);
         assert.ok(bytes * 2 <= ROSTER_ROWS.maxBatchBytes, `${bytes} bytes leaves under 2x headroom`);
+    });
+
+    void it('still fits a full batch with every IQ skill switched off on every entry', () => {
+        // 24 skills a Pokémon, 21 characters at most: `save-size.spec.ts`'s `everyIqSkillOff`.
+        const iqSkillsOff = Array.from({ length: 24 }, (_, i) => `skill ${i}`.padEnd(21, 'x'));
+        const request = {
+            slot: 2,
+            generation: 999_999,
+            expectedAccountId: 999_999,
+            changes: Array.from({ length: ROSTER_ROWS.maxBatch }, (_, i) => ({ op: 'upsert', id: uuid(i), baseHash: hash('f'), entry: { ...worstEntry(i), iqSkillsOff } })),
+        };
+        assert.equal(RosterChangesRequestSchema.safeParse(request).success, true);
+        const bytes = serializedSaveBytes(request);
+        console.info(`[roster-rows] full batch with every IQ skill off: ${bytes} bytes (ceiling ${ROSTER_ROWS.maxBatchBytes})`);
+        assert.ok(bytes * 1.5 <= ROSTER_ROWS.maxBatchBytes, `${bytes} bytes leaves under 1.5x headroom`);
     });
 
     void it('keys every refusal, under roster.*', () => {
