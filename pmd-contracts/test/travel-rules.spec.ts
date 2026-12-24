@@ -14,6 +14,7 @@ import {
     departFromPmd,
     giftLearnset,
     giftSpecWarnings,
+    isTravelLegendary,
     minecraftTravelLevel,
     newTravelRecord,
     pmdRoutes,
@@ -47,6 +48,7 @@ void describe('travel rules: the numbers', () => {
         assert.deepEqual(TRAVEL_RULES, {
             minecraftLevelMax: 50,
             sendsPerDay: 10,
+            minecraftLegendariesPerDay: 1,
         });
     });
 });
@@ -238,6 +240,18 @@ void describe('travel rules: the refusals and the ledger kind', () => {
                 .map(route => route.operationId);
         assert.deepEqual(saying(TRANSFER_ERRORS.dailySendLimit), ['pmdSendBackToBrobot']);
         assert.deepEqual(saying(MINECRAFT_TRAVEL_ERRORS.dailySendLimit), ['pmdSendToMinecraft']);
+        assert.equal(MINECRAFT_TRAVEL_ERRORS.dailyLegendaryLimit, 'minecraft_travel_daily_legendary_limit');
+        assert.deepEqual(saying(MINECRAFT_TRAVEL_ERRORS.dailyLegendaryLimit), ['pmdSendToMinecraft']);
+    });
+
+    void it('one legendary a day to Minecraft, counted as the game counts them (owner, 2026-12-24)', () => {
+        assert.equal(TRAVEL_RULES.minecraftLegendariesPerDay, 1);
+        for (const species of ['Mewtwo', 'mewtwo', 'Mew', 'Articuno-Galar', 'Deoxys-Attack', 'Cosmog', 'Tapu Koko', 'Meltan']) {
+            assert.equal(isTravelLegendary(species), true, species);
+        }
+        for (const species of ['Bidoof', 'Dragonite', 'Nihilego', 'Great Tusk', 'Raichu-Alola', 'Not A Pokemon', 'constructor', '']) {
+            assert.equal(isTravelLegendary(species), false, species);
+        }
     });
 
     void it('a correction is a ledger row of its own, and the Poké it takes back is accounted for', () => {
