@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: ea1fa4e05e99a53d7fa9751a354f4bee3439a5c3
+// Canonical PMD origin/main commit: a4bcbad906dc9b3c50c45a22c7515f0df3782c05
 // Regenerate: pnpm run generate:legality-table --source <canonical-pmd-checkout>
 // Legality table (parent #5690): every species' learnable moves, the main quest's
 // guardians in order, the legendaries, and when the Pit, the raid and the pond open.
@@ -8,15 +8,17 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts: 88b9a4cf61f844d62551ccd2b4474a4254980865817acda5fb600f4c52099bfe
-// src/app/shared/config/balance.config.ts: fbd5ed17391421227dc7594d9e9392321d191f1061f4ef03b26ddf07a57010a0
-// src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
-// src/app/shared/config/pit-config.ts: ae4f989d27bcce2b04b8dee38410f420442ce78ac0a8ae1e60bdcfea869c497a
-// src/app/shared/config/sprite-coverage.ts: 320a5887008629b22b87e9d5421152b6048345407ddd204c6b0cb08f72c0b7d4
+// src/app/shared/config/balance.config.ts: 388dee69878f1a4548781607f7d447257dd4bd444adc421e390c18572c433c5c
+// src/app/shared/config/dungeon-registry.ts: 4e61187ca4845173d740e8ea94737551e9fb586582c694b0afe6f7295337fee4
+// src/app/shared/config/pit-config.ts: e7ab867971896a57bd5f0ff7eaf1001ada47d85fc047ddedcefd573f6f6ed191
+// src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
 // src/app/shared/config/town/town-features.ts: 10b6ff9fa5bd06a05b1b38c6beb80ae057d0abd815dfc246fc6e2d9407087109
 // src/app/shared/lib/pokemon-data/legendary.ts: a75943b6d49bae38a2cc4a9cde1672858bcdd4d8a34cf37f454661b48cd35548
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
-// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 5a1a63a67a73ba0157ece571a338e7244b4de2773dbe81236145e5d8f79cbc6c
+// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 09a774b731f74d181704b9fc537599380657c9c698ea750c1846c3a5725b4f92
 // src/app/shared/lib/progression-gate/gate.ts: ac8b893faea61dbb05f4b08a23fe546d3ea58523f30a54633686a98286a1e75f
+// src/app/shared/lib/sprites/substitute-doll.ts: 127e47f5ed8058b26637afcc1f709e9ae020763726d6d1ede79d86e179bdb088
+// src/app/shared/lib/util/rng.ts: 400b6bf4e8f18785276ef017d769fe17ec80294f92112c0e17fd3494afbb86bd
 // src/app/shared/types/pokemon.ts: 5d659c8d46dc473bfe7861731c537312eab017520a8a53292cf0e4b3d3098cd3
 
 /** Move names by how a species learns them, each sorted. */
@@ -27,12 +29,12 @@ export interface LegalLearnset {
     readonly event: readonly string[];
 }
 
-/** A main-quest dungeon and the boss a revisit can recruit there. */
+/** A main-quest dungeon and the boss that can join there. */
 export interface LegalGuardian {
     readonly dungeon: string;
     readonly species: string;
-    /** False for a swarm, which never joins. */
-    readonly recruitable: boolean;
+    /** The coats it joins in: `shiny` for a boss that fights as a group, whose plain members never join. */
+    readonly joins: 'any' | 'shiny';
 }
 
 /** pmd-online's progression `Gate` (progression-gate/gate.ts), as data. */
@@ -51,8 +53,8 @@ export interface LegalityTable {
     readonly moves: readonly string[];
     /**
      * The main quest's dungeons in order (`DUNGEON_REGISTRY`), each with its
-     * guardian. A guardian joins only on a revisit, so it is obtainable, in
-     * either coat, once its dungeon is cleared.
+     * guardian, obtainable in the coats it `joins` in once its dungeon is
+     * cleared.
      */
     readonly guardians: readonly LegalGuardian[];
     /** Every species pmd-online's `isLegendarySpecies` names, sorted. */
@@ -67,10 +69,10 @@ export interface LegalityTable {
     readonly opens: { readonly pit: LegalGate; readonly raid: LegalGate; readonly pond: LegalGate };
 }
 
-export const LEGALITY_TABLE_VERSION = 'fcc8f89e7de6a0050d013eba4a2abdbea9e0f3971670f63b940bd40be3fb34dc';
+export const LEGALITY_TABLE_VERSION = '1f50ada5f7ded366f1e1d9e54c341eda6c92fee183a141103650b6f0c8b97349';
 
 /** The PMD commit this table was last written from, and its committer date (UTC). Ignored by `--check`. */
-export const LEGALITY_TABLE_SOURCE = { commit: 'ea1fa4e05e99a53d7fa9751a354f4bee3439a5c3', committedAt: '2026-12-22T14:35:17.000Z' } as const;
+export const LEGALITY_TABLE_SOURCE = { commit: 'a4bcbad906dc9b3c50c45a22c7515f0df3782c05', committedAt: '2026-12-24T13:57:50.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -912,110 +914,110 @@ export const LEGALITY_TABLE: LegalityTable = freeze({
         "Zing Zap",
     ],
     guardians: [
-        { dungeon: "tiny-woods", species: "Bidoof", recruitable: false },
-        { dungeon: "frosty-forest", species: "Articuno", recruitable: true },
-        { dungeon: "mt-thunder", species: "Zapdos", recruitable: true },
-        { dungeon: "mt-blaze", species: "Moltres", recruitable: true },
-        { dungeon: "western-cave", species: "Mewtwo", recruitable: true },
-        { dungeon: "buried-relic", species: "Mew", recruitable: true },
-        { dungeon: "lightning-field", species: "Raikou", recruitable: true },
-        { dungeon: "deep-dark-crater", species: "Entei", recruitable: true },
-        { dungeon: "northwind-field", species: "Suicune", recruitable: true },
-        { dungeon: "surrounded-sea", species: "Lugia", recruitable: true },
-        { dungeon: "mt-faraway", species: "Ho-Oh", recruitable: true },
-        { dungeon: "purity-forest", species: "Celebi", recruitable: true },
-        { dungeon: "aegis-cave-rock", species: "Regirock", recruitable: true },
-        { dungeon: "aegis-cave-ice", species: "Regice", recruitable: true },
-        { dungeon: "aegis-cave-steel", species: "Registeel", recruitable: true },
-        { dungeon: "pitfall-valley", species: "Latias", recruitable: true },
-        { dungeon: "northern-range", species: "Latios", recruitable: true },
-        { dungeon: "stormy-sea", species: "Kyogre", recruitable: true },
-        { dungeon: "magma-cavern", species: "Groudon", recruitable: true },
-        { dungeon: "sky-tower", species: "Rayquaza", recruitable: true },
-        { dungeon: "wish-cave", species: "Jirachi", recruitable: true },
-        { dungeon: "meteor-cave", species: "Deoxys", recruitable: true },
-        { dungeon: "foggy-forest", species: "Uxie", recruitable: true },
-        { dungeon: "quicksand-cave", species: "Mesprit", recruitable: true },
-        { dungeon: "crystal-crossing", species: "Azelf", recruitable: true },
-        { dungeon: "temporal-tower", species: "Dialga", recruitable: true },
-        { dungeon: "spacial-rift", species: "Palkia", recruitable: true },
-        { dungeon: "magma-cavern-pit", species: "Heatran", recruitable: true },
-        { dungeon: "concealed-ruins", species: "Regigigas", recruitable: true },
-        { dungeon: "world-abyss", species: "Giratina", recruitable: true },
-        { dungeon: "the-nightmare", species: "Cresselia", recruitable: true },
-        { dungeon: "miracle-sea", species: "Phione", recruitable: true },
-        { dungeon: "waterfall-pond", species: "Manaphy", recruitable: true },
-        { dungeon: "dark-crater", species: "Darkrai", recruitable: true },
-        { dungeon: "sky-peak-summit", species: "Shaymin", recruitable: true },
-        { dungeon: "hidden-land", species: "Arceus", recruitable: true },
-        { dungeon: "final-maze", species: "Victini", recruitable: true },
-        { dungeon: "mt-steel-depths", species: "Cobalion", recruitable: true },
-        { dungeon: "great-canyon", species: "Terrakion", recruitable: true },
-        { dungeon: "lush-prairie", species: "Virizion", recruitable: true },
-        { dungeon: "sky-peak-pass", species: "Tornadus", recruitable: true },
-        { dungeon: "amp-plains", species: "Thundurus", recruitable: true },
-        { dungeon: "wyvern-hill", species: "Reshiram", recruitable: true },
-        { dungeon: "far-amp-plains", species: "Zekrom", recruitable: true },
-        { dungeon: "northern-desert", species: "Landorus", recruitable: true },
-        { dungeon: "vast-ice-mountain", species: "Kyurem", recruitable: true },
-        { dungeon: "craggy-coast", species: "Keldeo", recruitable: true },
-        { dungeon: "mystifying-forest", species: "Meloetta", recruitable: true },
-        { dungeon: "darknight-relic", species: "Genesect", recruitable: true },
-        { dungeon: "treeshroud-forest", species: "Xerneas", recruitable: true },
-        { dungeon: "dark-wasteland", species: "Yveltal", recruitable: true },
-        { dungeon: "southern-cavern", species: "Zygarde", recruitable: true },
-        { dungeon: "crystal-cave", species: "Diancie", recruitable: true },
-        { dungeon: "deep-sealed-ruin", species: "Hoopa", recruitable: true },
-        { dungeon: "steam-cave", species: "Volcanion", recruitable: true },
-        { dungeon: "electric-maze", species: "Tapu Koko", recruitable: true },
-        { dungeon: "joyous-tower", species: "Tapu Lele", recruitable: true },
-        { dungeon: "grass-maze", species: "Tapu Bulu", recruitable: true },
-        { dungeon: "water-maze", species: "Tapu Fini", recruitable: true },
-        { dungeon: "sky-peak-7th-pass", species: "Cosmog", recruitable: true },
-        { dungeon: "spacial-cliffs", species: "Cosmoem", recruitable: true },
-        { dungeon: "solar-cave", species: "Solgaleo", recruitable: true },
-        { dungeon: "moonlit-courtyard", species: "Lunala", recruitable: true },
-        { dungeon: "poison-maze", species: "Nihilego", recruitable: true },
-        { dungeon: "southern-jungle", species: "Buzzwole", recruitable: true },
-        { dungeon: "mystery-jungle", species: "Pheromosa", recruitable: true },
-        { dungeon: "thunderwave-cave", species: "Xurkitree", recruitable: true },
-        { dungeon: "hidden-highland", species: "Celesteela", recruitable: true },
-        { dungeon: "treeshroud-thicket", species: "Kartana", recruitable: true },
-        { dungeon: "murky-cave", species: "Guzzlord", recruitable: true },
-        { dungeon: "dark-hill", species: "Necrozma", recruitable: true },
-        { dungeon: "buried-relic-vault", species: "Magearna", recruitable: true },
-        { dungeon: "murky-forest", species: "Marshadow", recruitable: true },
-        { dungeon: "chasm-cave", species: "Poipole", recruitable: true },
-        { dungeon: "chasm-cave-depths", species: "Naganadel", recruitable: true },
-        { dungeon: "rock-maze", species: "Stakataka", recruitable: true },
-        { dungeon: "dark-hill-summit", species: "Blacephalon", recruitable: true },
-        { dungeon: "northern-range-peak", species: "Zeraora", recruitable: true },
-        { dungeon: "mt-steel", species: "Meltan", recruitable: false },
-        { dungeon: "deep-boulder-quarry", species: "Melmetal", recruitable: true },
-        { dungeon: "howling-forest", species: "Zacian", recruitable: true },
-        { dungeon: "howling-forest-depths", species: "Zamazenta", recruitable: true },
-        { dungeon: "barren-valley", species: "Eternatus", recruitable: true },
-        { dungeon: "mt-travail", species: "Kubfu", recruitable: true },
-        { dungeon: "mt-horn", species: "Urshifu", recruitable: true },
-        { dungeon: "mystery-jungle-depths", species: "Zarude", recruitable: true },
-        { dungeon: "sealed-ruin", species: "Regieleki", recruitable: true },
-        { dungeon: "southern-cavern-pit", species: "Regidrago", recruitable: true },
-        { dungeon: "snow-path", species: "Glastrier", recruitable: true },
-        { dungeon: "dusk-forest", species: "Spectrier", recruitable: true },
-        { dungeon: "apple-woods", species: "Calyrex", recruitable: true },
-        { dungeon: "tiny-meadow", species: "Enamorus", recruitable: true },
-        { dungeon: "deep-dusk-forest", species: "Wo-Chien", recruitable: true },
-        { dungeon: "ice-maze", species: "Chien-Pao", recruitable: true },
-        { dungeon: "desert-region", species: "Ting-Lu", recruitable: true },
-        { dungeon: "golden-chamber", species: "Chi-Yu", recruitable: true },
-        { dungeon: "deep-limestone-cavern", species: "Koraidon", recruitable: true },
-        { dungeon: "future-temporal-tower", species: "Miraidon", recruitable: true },
-        { dungeon: "rock-path", species: "Okidogi", recruitable: true },
-        { dungeon: "side-path", species: "Munkidori", recruitable: true },
-        { dungeon: "forest-path", species: "Fezandipiti", recruitable: true },
-        { dungeon: "uproar-forest", species: "Ogerpon", recruitable: true },
-        { dungeon: "crystal-cave-depths", species: "Terapagos", recruitable: true },
-        { dungeon: "silent-chasm", species: "Pecharunt", recruitable: true },
+        { dungeon: "tiny-woods", species: "Bidoof", joins: "shiny" },
+        { dungeon: "frosty-forest", species: "Articuno", joins: "any" },
+        { dungeon: "mt-thunder", species: "Zapdos", joins: "any" },
+        { dungeon: "mt-blaze", species: "Moltres", joins: "any" },
+        { dungeon: "western-cave", species: "Mewtwo", joins: "any" },
+        { dungeon: "buried-relic", species: "Mew", joins: "any" },
+        { dungeon: "lightning-field", species: "Raikou", joins: "any" },
+        { dungeon: "deep-dark-crater", species: "Entei", joins: "any" },
+        { dungeon: "northwind-field", species: "Suicune", joins: "any" },
+        { dungeon: "surrounded-sea", species: "Lugia", joins: "any" },
+        { dungeon: "mt-faraway", species: "Ho-Oh", joins: "any" },
+        { dungeon: "purity-forest", species: "Celebi", joins: "any" },
+        { dungeon: "aegis-cave-rock", species: "Regirock", joins: "any" },
+        { dungeon: "aegis-cave-ice", species: "Regice", joins: "any" },
+        { dungeon: "aegis-cave-steel", species: "Registeel", joins: "any" },
+        { dungeon: "pitfall-valley", species: "Latias", joins: "any" },
+        { dungeon: "northern-range", species: "Latios", joins: "any" },
+        { dungeon: "stormy-sea", species: "Kyogre", joins: "any" },
+        { dungeon: "magma-cavern", species: "Groudon", joins: "any" },
+        { dungeon: "sky-tower", species: "Rayquaza", joins: "any" },
+        { dungeon: "wish-cave", species: "Jirachi", joins: "any" },
+        { dungeon: "meteor-cave", species: "Deoxys", joins: "any" },
+        { dungeon: "foggy-forest", species: "Uxie", joins: "any" },
+        { dungeon: "quicksand-cave", species: "Mesprit", joins: "any" },
+        { dungeon: "crystal-crossing", species: "Azelf", joins: "any" },
+        { dungeon: "temporal-tower", species: "Dialga", joins: "any" },
+        { dungeon: "spacial-rift", species: "Palkia", joins: "any" },
+        { dungeon: "magma-cavern-pit", species: "Heatran", joins: "any" },
+        { dungeon: "concealed-ruins", species: "Regigigas", joins: "any" },
+        { dungeon: "world-abyss", species: "Giratina", joins: "any" },
+        { dungeon: "the-nightmare", species: "Cresselia", joins: "any" },
+        { dungeon: "miracle-sea", species: "Phione", joins: "any" },
+        { dungeon: "waterfall-pond", species: "Manaphy", joins: "any" },
+        { dungeon: "dark-crater", species: "Darkrai", joins: "any" },
+        { dungeon: "sky-peak-summit", species: "Shaymin", joins: "any" },
+        { dungeon: "hidden-land", species: "Arceus", joins: "any" },
+        { dungeon: "final-maze", species: "Victini", joins: "any" },
+        { dungeon: "mt-steel-depths", species: "Cobalion", joins: "any" },
+        { dungeon: "great-canyon", species: "Terrakion", joins: "any" },
+        { dungeon: "lush-prairie", species: "Virizion", joins: "any" },
+        { dungeon: "sky-peak-pass", species: "Tornadus", joins: "any" },
+        { dungeon: "amp-plains", species: "Thundurus", joins: "any" },
+        { dungeon: "wyvern-hill", species: "Reshiram", joins: "any" },
+        { dungeon: "far-amp-plains", species: "Zekrom", joins: "any" },
+        { dungeon: "northern-desert", species: "Landorus", joins: "any" },
+        { dungeon: "vast-ice-mountain", species: "Kyurem", joins: "any" },
+        { dungeon: "craggy-coast", species: "Keldeo", joins: "any" },
+        { dungeon: "mystifying-forest", species: "Meloetta", joins: "any" },
+        { dungeon: "darknight-relic", species: "Genesect", joins: "any" },
+        { dungeon: "treeshroud-forest", species: "Xerneas", joins: "any" },
+        { dungeon: "dark-wasteland", species: "Yveltal", joins: "any" },
+        { dungeon: "southern-cavern", species: "Zygarde", joins: "any" },
+        { dungeon: "crystal-cave", species: "Diancie", joins: "any" },
+        { dungeon: "deep-sealed-ruin", species: "Hoopa", joins: "any" },
+        { dungeon: "steam-cave", species: "Volcanion", joins: "any" },
+        { dungeon: "electric-maze", species: "Tapu Koko", joins: "any" },
+        { dungeon: "joyous-tower", species: "Tapu Lele", joins: "any" },
+        { dungeon: "grass-maze", species: "Tapu Bulu", joins: "any" },
+        { dungeon: "water-maze", species: "Tapu Fini", joins: "any" },
+        { dungeon: "sky-peak-7th-pass", species: "Cosmog", joins: "any" },
+        { dungeon: "spacial-cliffs", species: "Cosmoem", joins: "any" },
+        { dungeon: "solar-cave", species: "Solgaleo", joins: "any" },
+        { dungeon: "moonlit-courtyard", species: "Lunala", joins: "any" },
+        { dungeon: "poison-maze", species: "Nihilego", joins: "any" },
+        { dungeon: "southern-jungle", species: "Buzzwole", joins: "any" },
+        { dungeon: "mystery-jungle", species: "Pheromosa", joins: "any" },
+        { dungeon: "thunderwave-cave", species: "Xurkitree", joins: "any" },
+        { dungeon: "hidden-highland", species: "Celesteela", joins: "any" },
+        { dungeon: "treeshroud-thicket", species: "Kartana", joins: "any" },
+        { dungeon: "murky-cave", species: "Guzzlord", joins: "any" },
+        { dungeon: "dark-hill", species: "Necrozma", joins: "any" },
+        { dungeon: "buried-relic-vault", species: "Magearna", joins: "any" },
+        { dungeon: "murky-forest", species: "Marshadow", joins: "any" },
+        { dungeon: "chasm-cave", species: "Poipole", joins: "any" },
+        { dungeon: "chasm-cave-depths", species: "Naganadel", joins: "any" },
+        { dungeon: "rock-maze", species: "Stakataka", joins: "any" },
+        { dungeon: "dark-hill-summit", species: "Blacephalon", joins: "any" },
+        { dungeon: "northern-range-peak", species: "Zeraora", joins: "any" },
+        { dungeon: "mt-steel", species: "Meltan", joins: "shiny" },
+        { dungeon: "deep-boulder-quarry", species: "Melmetal", joins: "any" },
+        { dungeon: "howling-forest", species: "Zacian", joins: "any" },
+        { dungeon: "howling-forest-depths", species: "Zamazenta", joins: "any" },
+        { dungeon: "barren-valley", species: "Eternatus", joins: "any" },
+        { dungeon: "mt-travail", species: "Kubfu", joins: "any" },
+        { dungeon: "mt-horn", species: "Urshifu", joins: "any" },
+        { dungeon: "mystery-jungle-depths", species: "Zarude", joins: "any" },
+        { dungeon: "sealed-ruin", species: "Regieleki", joins: "any" },
+        { dungeon: "southern-cavern-pit", species: "Regidrago", joins: "any" },
+        { dungeon: "snow-path", species: "Glastrier", joins: "any" },
+        { dungeon: "dusk-forest", species: "Spectrier", joins: "any" },
+        { dungeon: "apple-woods", species: "Calyrex", joins: "any" },
+        { dungeon: "tiny-meadow", species: "Enamorus", joins: "any" },
+        { dungeon: "deep-dusk-forest", species: "Wo-Chien", joins: "any" },
+        { dungeon: "ice-maze", species: "Chien-Pao", joins: "any" },
+        { dungeon: "desert-region", species: "Ting-Lu", joins: "any" },
+        { dungeon: "golden-chamber", species: "Chi-Yu", joins: "any" },
+        { dungeon: "deep-limestone-cavern", species: "Koraidon", joins: "any" },
+        { dungeon: "future-temporal-tower", species: "Miraidon", joins: "any" },
+        { dungeon: "rock-path", species: "Okidogi", joins: "any" },
+        { dungeon: "side-path", species: "Munkidori", joins: "any" },
+        { dungeon: "forest-path", species: "Fezandipiti", joins: "any" },
+        { dungeon: "uproar-forest", species: "Ogerpon", joins: "any" },
+        { dungeon: "crystal-cave-depths", species: "Terapagos", joins: "any" },
+        { dungeon: "silent-chasm", species: "Pecharunt", joins: "any" },
     ],
     legendaries: [
         "Arceus",

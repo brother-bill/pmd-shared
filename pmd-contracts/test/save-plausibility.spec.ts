@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    LEGALITY_TABLE,
     SAVE_PLAUSIBILITY_CODES,
     SAVE_PLAUSIBILITY_RATES,
     SAVE_PLAUSIBILITY_VITAMIN_CAP,
     SAVE_SCHEMA_VERSION,
     SavePlausibilityFlagSchema,
     checkSavePlausibility,
+    guardianSourcesOf,
     pmdXpForLevel,
     saveBaseFigures,
 } from '../src';
@@ -330,9 +332,37 @@ void describe('checkSavePlausibility', () => {
 
             void it('boss-no-source: a boss recruit no guardian is', () => {
                 only(check(boss('Pikachu', ['Quick Attack']), null), 'boss-no-source');
-                // Meltan guards Mt. Steel as a swarm, which never joins.
-                only(check(boss('Meltan', ['Thunder Shock']), null), 'boss-no-source');
             });
+
+            // Every group boss of the registry, with a move its species knows by level.
+            const GROUP_BOSSES = [
+                { dungeon: 'tiny-woods', species: 'Bidoof', move: 'Tackle' },
+                { dungeon: 'mt-steel', species: 'Meltan', move: 'Thunder Shock' },
+            ];
+
+            void it('covers every group boss of the table', () => {
+                assert.deepEqual(
+                    LEGALITY_TABLE.guardians.filter(g => g.joins === 'shiny').map(g => ({ dungeon: g.dungeon, species: g.species })),
+                    GROUP_BOSSES.map(({ dungeon, species }) => ({ dungeon, species })),
+                );
+            });
+
+            for (const { dungeon, species, move } of GROUP_BOSSES) {
+                void it(`a group boss: ${species} of ${dungeon} joins as a shiny once its dungeon is cleared`, () => {
+                    assert.deepEqual(guardianSourcesOf(species), [
+                        { kind: 'revisit', dungeon, joins: 'shiny', gate: { kind: 'cleared', dungeonId: dungeon } },
+                    ]);
+                    const recruit = (file: PmdSaveBlob, shiny: boolean) =>
+                        withRoster(file, 1, { species, origin: 'boss', moves: [move], ...(shiny ? { shiny } : {}) });
+                    const cleared = withCleared(baseBlob(), dungeon);
+                    assert.deepEqual(check(recruit(cleared, true), null), []);
+                    // Two shinies of one group both join.
+                    assert.deepEqual(check(withRoster(recruit(cleared, true), 0, { species, origin: 'boss', shiny: true, moves: [move] }), null), []);
+                    assert.equal(only(check(recruit(baseBlob(), true), null), 'not-yet-obtainable').limit, `${dungeon} cleared`);
+                    // A plain member never joins.
+                    only(check(recruit(cleared, false), null), 'boss-no-source');
+                });
+            }
 
             void it('shiny-not-yet: a shiny pond catch before the pond opens', () => {
                 const catchOf = (file: PmdSaveBlob) => withRoster(file, 2, { species: 'Magikarp', origin: 'pond', shiny: true, moves: ['Splash'] });

@@ -106,6 +106,8 @@ export interface GuardianSource {
     readonly dungeon: string;
     /** The first Pit floor whose trial is this guardian (`pit` only). */
     readonly floor?: number;
+    /** The coats it joins in here: `shiny` for a Pit trial and a boss that fights as a group. */
+    readonly joins: 'any' | 'shiny';
     readonly gate: LegalGate;
 }
 
@@ -115,9 +117,10 @@ let sourcesBySpecies: ReadonlyMap<string, readonly GuardianSource[]> | undefined
  * Every source a boss recruit can come from, by exact species, built on
  * first use:
  *
- * - `revisit`: a recruitable guardian joins on a revisit of its dungeon
- *   (pmd-online `maybeRecruitBoss`: the dungeon is already cleared), in its
- *   own coat or, on the visit's roll, a shiny one.
+ * - `revisit`: a guardian joins at its dungeon once that is cleared
+ *   (pmd-online `maybeRecruitBoss`), in its own coat or, on the visit's roll,
+ *   a shiny one. In a boss that fights as a group, each shiny member joins
+ *   and a plain one never does.
  * - `pit`: the Pit's trial on floor `k × PIT_BOSS_INTERVAL` holds the guardian
  *   of the segment that floor falls in (`pitSegmentDef`), always shiny, once
  *   the Pit opens. The first floor each guardian is a trial on.
@@ -132,13 +135,12 @@ function guardianSources(): ReadonlyMap<string, readonly GuardianSource[]> {
             sources.set(species, list);
         };
         for (const guardian of table.guardians) {
-            if (guardian.recruitable) {
-                add(guardian.species, {
-                    kind: 'revisit',
-                    dungeon: guardian.dungeon,
-                    gate: { kind: 'cleared', dungeonId: guardian.dungeon },
-                });
-            }
+            add(guardian.species, {
+                kind: 'revisit',
+                dungeon: guardian.dungeon,
+                joins: guardian.joins,
+                gate: { kind: 'cleared', dungeonId: guardian.dungeon },
+            });
         }
         // Trial k's segment is ⌊(k·I − 1) / segmentFloors⌋ mod n; the sequence
         // repeats within n trials, so n of them reach every guardian it ever will.
@@ -150,7 +152,7 @@ function guardianSources(): ReadonlyMap<string, readonly GuardianSource[]> {
             if (seen.has(segment)) continue;
             seen.add(segment);
             const guardian = table.guardians[segment];
-            add(guardian.species, { kind: 'pit', dungeon: guardian.dungeon, floor, gate: table.opens.pit });
+            add(guardian.species, { kind: 'pit', dungeon: guardian.dungeon, floor, joins: 'shiny', gate: table.opens.pit });
         }
         sourcesBySpecies = sources;
     }

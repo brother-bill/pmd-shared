@@ -33,10 +33,10 @@ import {
  *   TM/HM, tutor) and what only an event, Dream World or transfer gave. The
  *   gift learnsets (gift-learnsets.generated.ts) cover only the species the
  *   gift catalogue renders; this covers every species a save can name.
- * - **Guardians**: the main quest's dungeons in order, each with the boss a
- *   revisit can recruit (`DUNGEON_REGISTRY`). A guardian joins only on a
- *   revisit, so its dungeon's first clear is what makes it obtainable, in
- *   its own coat or, on the revisit's roll, a shiny one.
+ * - **Guardians**: the main quest's dungeons in order, each with its boss
+ *   (`DUNGEON_REGISTRY`). A plain guardian joins on a revisit and a shiny one
+ *   on any clear, so its dungeon's first clear is what makes it obtainable. A
+ *   boss that fights as a group (`count` > 1) has only shiny members join.
  * - **The Pit and the raid**: both open once `SPECIALS_OPEN_AFTER` is cleared
  *   (gate-rows.ts). The Pit cycles through the registry a segment of
  *   `PIT_SEGMENT_FLOORS` floors at a time (`pitSegmentDef`), and each boss
@@ -89,8 +89,8 @@ const ROOT = resolve(__dirname, '../../../../..');
 interface Guardian {
     dungeon: string;
     species: string;
-    /** A swarm (`count` > 1) is never recruited. */
-    recruitable: boolean;
+    /** The coats it joins in: a group boss's members (`count` > 1) join only as shinies. */
+    joins: 'any' | 'shiny';
 }
 /** pmd-online's `Gate` (progression-gate/gate.ts), as data. */
 export type Gate =
@@ -383,7 +383,7 @@ export async function evaluateTable(
         if (sprite?.name !== boss) throw new Error(`Boss of ${id} does not render as itself: ${boss}`);
         const count = dungeon.boss?.count ?? 1;
         if (!Number.isInteger(count) || (count as number) < 1) throw new Error(`Invalid boss count in ${id}`);
-        guardians.push({ dungeon: id, species: boss, recruitable: count === 1 });
+        guardians.push({ dungeon: id, species: boss, joins: count === 1 ? 'any' : 'shiny' });
     });
     if (!seen.has(specialsOpenAfter)) {
         throw new Error(`SPECIALS_OPEN_AFTER names no dungeon: ${specialsOpenAfter}`);
@@ -478,12 +478,12 @@ function render(
         '    readonly event: readonly string[];',
         '}',
         '',
-        '/** A main-quest dungeon and the boss a revisit can recruit there. */',
+        '/** A main-quest dungeon and the boss that can join there. */',
         'export interface LegalGuardian {',
         '    readonly dungeon: string;',
         '    readonly species: string;',
-        '    /** False for a swarm, which never joins. */',
-        '    readonly recruitable: boolean;',
+        '    /** The coats it joins in: `shiny` for a boss that fights as a group, whose plain members never join. */',
+        "    readonly joins: 'any' | 'shiny';",
         '}',
         '',
         '/** pmd-online\'s progression `Gate` (progression-gate/gate.ts), as data. */',
@@ -502,8 +502,8 @@ function render(
         '    readonly moves: readonly string[];',
         '    /**',
         '     * The main quest\'s dungeons in order (`DUNGEON_REGISTRY`), each with its',
-        '     * guardian. A guardian joins only on a revisit, so it is obtainable, in',
-        '     * either coat, once its dungeon is cleared.',
+        '     * guardian, obtainable in the coats it `joins` in once its dungeon is',
+        '     * cleared.',
         '     */',
         '    readonly guardians: readonly LegalGuardian[];',
         '    /** Every species pmd-online\'s `isLegendarySpecies` names, sorted. */',
@@ -538,7 +538,7 @@ function render(
         '    guardians: [',
         ...table.guardians.map(
             g =>
-                `        { dungeon: ${json(g.dungeon)}, species: ${json(g.species)}, recruitable: ${g.recruitable} },`,
+                `        { dungeon: ${json(g.dungeon)}, species: ${json(g.species)}, joins: ${json(g.joins)} },`,
         ),
         '    ],',
         '    legendaries: [',
