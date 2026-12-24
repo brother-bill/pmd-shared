@@ -7,6 +7,7 @@ import {
     GUILD_EMBLEM_SYMBOLS,
     GUILD_ERROR_CODES,
     GUILD_LIMITS,
+    GUILD_PLACEHOLDER_TAG,
     GUILD_ROLES,
     GUILD_TIMERS,
     GuildCardSchema,
@@ -17,6 +18,7 @@ import {
     GuildTagSchema,
     MyGuildResponseSchema,
     PmdErrorResponse,
+    UpdateGuildSettingsRequestSchema,
     guildNameKey,
     guildPlaceholderName,
     isGuildNameAllowed,
@@ -93,6 +95,10 @@ async function runTests(): Promise<void> {
             assert.equal(isGuildNameAllowed(guildPlaceholderName(1)), true);
             assert.equal(isGuildNameAllowed(guildPlaceholderName(2_147_483_647)), true);
         });
+
+        await it('reset a tag to one that is itself allowed', () => {
+            assert.equal(GuildTagSchema.safeParse(GUILD_PLACEHOLDER_TAG).success, true);
+        });
     });
 
     await describe('the guild wire', async () => {
@@ -128,6 +134,22 @@ async function runTests(): Promise<void> {
             assert.deepEqual(GuildDeclineRequestSchema.parse({ dontAskAgain: true }), { dontAskAgain: true });
         });
 
+        await it('changes any of the settings, leaving out what stays, and never none', () => {
+            const all = { tag: 'LAMP', emblem, openToNewPlayers: false };
+            assert.deepEqual(UpdateGuildSettingsRequestSchema.parse(all), all);
+            for (const one of [{ tag: 'LB' }, { emblem }, { openToNewPlayers: false }]) {
+                assert.deepEqual(UpdateGuildSettingsRequestSchema.parse(one), one);
+            }
+            // The name has its own route; a setting this version does not know is stripped.
+            assert.deepEqual(UpdateGuildSettingsRequestSchema.parse({ tag: 'LB', name: 'Lamp Bearers' }), { tag: 'LB' });
+            for (const bad of [
+                {}, { name: 'Lamp Bearers' }, { tag: undefined }, { tag: 'TOOLONG' }, { tag: null },
+                { emblem: { shape: 'shield' } }, { openToNewPlayers: 'yes' },
+            ]) {
+                assert.equal(UpdateGuildSettingsRequestSchema.safeParse(bad).success, false, JSON.stringify(bad));
+            }
+        });
+
         await it('has error codes that are unique kebab-case keys', () => {
             const codes = Object.values(GUILD_ERROR_CODES);
             assert.equal(new Set(codes).size, codes.length);
@@ -138,7 +160,7 @@ async function runTests(): Promise<void> {
     await describe('the guild routes', async () => {
         const { pmdGuildsRoutes, pmdGuildPlayerRoutes, pmdGuildAdminRoutes } = pmdGuilds;
 
-        await it('are the roll, founding, joining, running a guild and the admin pair, each a PMD route tagged PmdGuilds', () => {
+        await it('are the roll, founding, joining, running a guild and the admin routes, each a PMD route tagged PmdGuilds', () => {
             assert.deepEqual(pmdGuildsRoutes.map(route => `${route.method} ${route.path}`), [
                 'get /pmd/guilds',
                 'post /pmd/guilds',
@@ -153,7 +175,9 @@ async function runTests(): Promise<void> {
                 'post /pmd/guilds/mine/members/{userId}/promote',
                 'post /pmd/guilds/mine/members/{userId}/demote',
                 'put /pmd/guilds/mine/name',
+                'patch /pmd/guilds/mine/settings',
                 'post /pmd/admin/guilds/{id}/reset-name',
+                'post /pmd/admin/guilds/{id}/reset-tag',
                 'delete /pmd/admin/guilds/{id}',
             ]);
             for (const route of pmdGuildsRoutes) {
@@ -176,8 +200,8 @@ async function runTests(): Promise<void> {
             }
         });
 
-        await it('keep the admin pair behind admin:access, answering 403 to anyone else', () => {
-            assert.equal(pmdGuildAdminRoutes.length, 2);
+        await it('keep the admin routes behind admin:access, answering 403 to anyone else', () => {
+            assert.equal(pmdGuildAdminRoutes.length, 3);
             for (const route of pmdGuildAdminRoutes) {
                 assert.ok(route.path.startsWith('/pmd/admin/guilds/'), route.operationId);
                 assert.match(route.description, /admin:access/);

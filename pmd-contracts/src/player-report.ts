@@ -32,7 +32,8 @@ import { WorldCardTokenSchema } from './world';
  * - `harassment`: following, or spamming invites, emotes or requests.
  * - `cheating`: progress or items that cannot be legitimate.
  * - `guild`: their guild's name, tag or emblem (`guilds.ts`); an admin may
- *   reset the name (`pmdAdminResetGuildName`) or disband the guild.
+ *   reset the name (`pmdAdminResetGuildName`) or the tag
+ *   (`pmdAdminResetGuildTag`), or disband the guild.
  * - `story`: a story they made and showed to their party (pmd-online doc 90
  *   §9, PS-12): its words are the player's own. The note carries the
  *   story's `scenePackHash` (`story <64 hex>`), so the operator can tell
