@@ -299,6 +299,7 @@ export {
     BOARD_DEEP_FLOORS_FROM_DAY,
     BOARD_FLOOR_RULE_FROM_DAY,
     BOARD_VARIANTS_FROM_DAY,
+    DAILY_POOLS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
     MIN_BOARD_TARGET_FLOOR,
     MIN_ESCORT_FLOOR,
@@ -362,6 +363,19 @@ export {
     rollDeepTargetFloor,
     rollTargetFloor,
 } from './board-gen';
+
+// The day's jobs from a pool per dungeon, from `DAILY_POOLS_FROM_DAY` on.
+export {
+    DAILY_JOBS_MAX,
+    DAILY_JOBS_PER_DUNGEON,
+    checkDailyJob,
+    dailyJobPayLimit,
+    dailyJobsFor,
+    dungeonDailyJobs,
+    findDailyJob,
+    parseDailyJobId,
+} from './daily-pool';
+export type { DailyJobCheck, DailyJobId, DailyJobRefusal } from './daily-pool';
 
 // What a notice pays. Exported so the client can explain the curve (and a
 // spec can assert it) without re-deriving the numbers api-time validates against.
