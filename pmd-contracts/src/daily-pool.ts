@@ -1,8 +1,8 @@
 import {
-    CLIENT_SPECIES, DAILY_BOARD_MAX_MISSIONS, MISSION_ITEMS, MISSION_TYPES, OUTLAW_SPECIES, boardDifficultyFor, generateDailyBoard,
-    rollDeepTargetFloor, withVariant,
+    CLIENT_SPECIES, DAILY_BOARD_MAX_MISSIONS, MISSION_ITEMS, MISSION_TYPES, OUTLAW_SPECIES, averageDeepTargetFloor,
+    boardDifficultyFor, generateDailyBoard, rollDeepTargetFloor, withVariant,
 } from './board-gen';
-import { rollBoardReward } from './board-rewards';
+import { BOARD_REWARD_TUNING, rollBoardReward } from './board-rewards';
 import { DAILY_COMMON_GOODS, DAILY_DUNGEON_THEMES, DAILY_THEMES } from './daily-themes';
 import type { BoardDungeon, Mission } from './mission';
 import { DAILY_POOLS_FROM_DAY, DEFAULT_BOARD_DUNGEONS } from './mission';
@@ -41,17 +41,20 @@ export const DAILY_JOBS_PER_DUNGEON = 3;
  */
 export const DAILY_JOBS_MAX = 8;
 
-/** Of a full board's jobs, how many are in older dungeons, once the team has any. */
+/** Of a full `frontier` board's jobs, how many are in older dungeons, once the team has any. */
 const OLDER_JOBS = 3;
 
 /**
- * The newer dungeons of a team that has reached `count`: the last quarter of
- * them, and at least four. A window rather than the last few, so a team at the
- * end of the chain is not sent to the same dungeons every day.
+ * What a team's daily jobs pay on average, all of them done, once it has
+ * reached more than `from` dungeons (owner, 2026-12-24: a team that has reached
+ * many earns about as much a day as it did on the old board, not half more).
+ *
+ * `money` is what `frontier` pays at `from`, and each dungeon past it adds a
+ * little more than the one before: `perStep` for each step, and `perStepSquared`
+ * for the steps squared. At all 104 that is what `spread` pays, within 5% of the
+ * old board's average. Rescue points and items follow the money.
  */
-function newerDungeons(count: number): number {
-    return Math.max(4, Math.ceil(count / 4));
-}
+const DAILY_PAY_CURVE = { from: 30, money: 3988, perStep: 117, perStepSquared: 3.5 } as const;
 
 /** How many jobs a team that has reached `count` dungeons is offered: 0, 3, 5, 7, then 8. */
 function dailyJobCount(count: number): number {
@@ -165,30 +168,103 @@ export function findDailyJob(id: string, universe: readonly BoardDungeon[] = DEF
     return day.find(job => job.id === id) ?? null;
 }
 
+/** `jobs` jobs from the reached dungeons `from` up to, not including, `to`, counted from the newest. */
+interface JobBand {
+    from: number;
+    to: number;
+    jobs: number;
+}
+
 /**
- * A fresh board for a team that has reached `reached` (newest first): `count`
- * jobs, `OLDER_JOBS` of them in older dungeons and the rest in newer ones,
- * newer first.
- *
- * Which dungeons stand for each half is an order of the DAY's, never the
- * team's, so two teams that have come about as far are mostly offered the same
- * jobs. The newest dungeon is always first, and a dungeon gets a second job
- * only once every other in its half has one.
+ * The bands of a team still on its way: most jobs in its newer dungeons (the
+ * last quarter of them, and at least four), a few in the older ones. A window
+ * rather than the last few, so the board is not the same dungeons every day.
  */
-function freshBoard(dateUtc: string, reached: readonly BoardDungeon[], universe: readonly BoardDungeon[]): Mission[] {
-    const count = dailyJobCount(reached.length);
+function frontierBands(count: number): JobBand[] {
+    const window = Math.min(count, Math.max(4, Math.ceil(count / 4)));
+    const older = Math.min(OLDER_JOBS, count - window);
+    return [{ from: 0, to: window, jobs: dailyJobCount(count) - older }, { from: window, to: count, jobs: older }];
+}
+
+/**
+ * The bands of a team that has come far: the newest dungeon, then the newest,
+ * the middle and the oldest third of the others, two, three and two jobs.
+ */
+function spreadBands(count: number): JobBand[] {
+    const third = (i: number) => 1 + Math.ceil((i * (count - 1)) / 3);
+    return [
+        { from: 0, to: 1, jobs: 1 },
+        { from: 1, to: third(1), jobs: 2 },
+        { from: third(1), to: third(2), jobs: 3 },
+        { from: third(2), to: count, jobs: 2 },
+    ];
+}
+
+/** What one job in `dungeon` pays on average, in money. */
+function averageJobMoney(dungeon: BoardDungeon): number {
+    const { base, floorDepthBonus, jitterSteps } = BOARD_REWARD_TUNING;
+    const jitter = jitterSteps.reduce((sum: number, step) => sum + step, 0) / jitterSteps.length;
+    const depth = 1 + (averageDeepTargetFloor(dungeon.floors) - 1) * floorDepthBonus;
+    return base[boardDifficultyFor(dungeon.index)].money * depth * (1 + jitter);
+}
+
+/** What a board of `bands` pays on average, no band asking for more jobs than it has dungeons. */
+function averageBoardMoney(bands: readonly JobBand[], reached: readonly BoardDungeon[]): number {
+    const mean = (from: number, to: number) =>
+        reached.slice(from, to).reduce((sum, dungeon) => sum + averageJobMoney(dungeon), 0) / (to - from);
+    // The newest dungeon always has its job; the band's others are spread evenly over the rest of it.
+    return bands.reduce((sum, { from, to, jobs }) =>
+        sum + (from === 0 ? mean(0, 1) + (jobs > 1 ? (jobs - 1) * mean(1, to) : 0) : jobs * mean(from, to)), 0);
+}
+
+/**
+ * The bands of the day's board for a team that has reached `reached` (newest
+ * first). Up to `DAILY_PAY_CURVE.from` dungeons, always `frontierBands`. Past
+ * it, `spreadBands` on some days and `frontierBands` on the others, in the
+ * share that makes the average day pay what the curve says. Neither alone
+ * would: dungeons differ in length and stars, so each has steps where one more
+ * dungeon pays less, and steps where it pays far more.
+ *
+ * Which kind of day it is comes from the date alone, so teams that have come
+ * about as far have the same kind.
+ */
+function bandsFor(dateUtc: string, reached: readonly BoardDungeon[]): JobBand[] {
+    const count = reached.length;
+    const frontier = frontierBands(count);
+    const { from, money, perStep, perStepSquared } = DAILY_PAY_CURVE;
+    if (count <= from) return frontier;
+
+    const steps = count - from;
+    const wanted = money + perStep * steps + perStepSquared * steps * steps;
+    const spread = spreadBands(count);
+    const frontierMoney = averageBoardMoney(frontier, reached);
+    const spreadMoney = averageBoardMoney(spread, reached);
+    if (frontierMoney <= wanted) return frontier;
+    if (spreadMoney >= wanted) return spread;
+    const spreadShare = (frontierMoney - wanted) / (frontierMoney - spreadMoney);
+    return mulberry32(hashString(`daily-kind:${dateUtc}`))() < spreadShare ? spread : frontier;
+}
+
+/**
+ * Which jobs a fresh board holds, for a team that has reached `reached` (newest
+ * first): each a dungeon and an index into its pool, newer bands first.
+ * Exported for the spec, which counts them over many days; everything else
+ * reads `dailyJobsFor`.
+ *
+ * Which dungeons stand for a band is an order of the DAY's, never the team's,
+ * so two teams that have come about as far are mostly offered the same jobs.
+ * The newest dungeon is always first, and a dungeon gets a second job only once
+ * every other in its band has one.
+ */
+export function freshBoardSlots(dateUtc: string, reached: readonly BoardDungeon[]): { dungeon: BoardDungeon; index: number }[] {
     const turns = new Map(reached.map(dungeon => [dungeon.id, mulberry32(hashString(`daily-turn:${dateUtc}:${dungeon.id}`))()]));
     const byTurn = (a: BoardDungeon, b: BoardDungeon) => turns.get(a.id)! - turns.get(b.id)! || a.index - b.index;
 
-    const window = newerDungeons(reached.length);
-    const newer = [...reached.slice(0, 1), ...reached.slice(1, window).sort(byTurn)];
-    const older = reached.slice(window).sort(byTurn).slice(0, OLDER_JOBS);
-
-    const jobsIn = (dungeons: readonly BoardDungeon[], wanted: number): Mission[] => {
-        const pools = dungeons.map(dungeon => dungeonDailyJobs(dateUtc, dungeon.id, universe));
-        return Array.from({ length: DAILY_JOBS_PER_DUNGEON }, (_, i) => pools.map(pool => pool[i])).flat().slice(0, wanted);
-    };
-    return [...jobsIn(newer, count - older.length), ...jobsIn(older, older.length)];
+    return bandsFor(dateUtc, reached).flatMap(({ from, to, jobs }) => {
+        const band = reached.slice(from, to);
+        const order = from === 0 ? [...band.slice(0, 1), ...band.slice(1).sort(byTurn)] : band.sort(byTurn);
+        return Array.from({ length: DAILY_JOBS_PER_DUNGEON }, (_, index) => order.map(dungeon => ({ dungeon, index }))).flat().slice(0, jobs);
+    });
 }
 
 /**
@@ -225,7 +301,9 @@ export function dailyJobsFor(
     const keptDungeons = new Set(kept.map(job => job.dungeonId));
 
     const newestFirst = universe.filter(dungeon => inReach.has(dungeon.id)).sort((a, b) => b.index - a.index);
-    const fresh = freshBoard(dateUtc, newestFirst, universe).filter(job => !keptIds.has(job.id));
+    const fresh = freshBoardSlots(dateUtc, newestFirst)
+        .map(({ dungeon, index }) => dungeonDailyJobs(dateUtc, dungeon.id, universe)[index])
+        .filter(job => !keptIds.has(job.id));
     // A dungeon with nothing on the board yet goes first: it is the one just reached.
     const added = [
         ...fresh.filter(job => !keptDungeons.has(job.dungeonId)),

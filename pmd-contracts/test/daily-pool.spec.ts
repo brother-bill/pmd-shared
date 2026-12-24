@@ -6,16 +6,18 @@ import {
     BOARD_REWARD_TUNING, CompleteBoardMissionRequestSchema, DAILY_BOARD_MAX_MISSIONS, DAILY_JOBS_MAX, DAILY_JOBS_PER_DUNGEON,
     DAILY_POOLS_FROM_DAY, DEFAULT_BOARD_DUNGEONS, MissionSchema, MissionTypeSchema, SAVE_LIMITS, TRADE_RULES, TREASURE_HUNT_BOX_ID,
     boardDifficultyFor, checkDailyJob, dailyJobPayLimit, dailyJobsFor, dungeonDailyJobs, findDailyJob, generateDailyBoard,
-    missionVariantOf, mulberry32, parseDailyJobId, speciesByName,
+    missionVariantOf, mulberry32, parseDailyJobId, rollDeepTargetFloor, speciesByName,
 } from '../src';
 import type { Mission } from '../src';
+import { averageDeepTargetFloor } from '../src/board-gen';
+import { freshBoardSlots } from '../src/daily-pool';
 import { DAILY_COMMON_GOODS, DAILY_DUNGEON_THEMES, DAILY_THEMES } from '../src/daily-themes';
 
 /**
  * The daily jobs from a pool per dungeon (`daily-pool.ts`), from
  * `DAILY_POOLS_FROM_DAY` on.
  *
- * `daily-pool-<first day>.json` pins two dungeons' pools and three teams'
+ * `daily-pool-<first day>.json` pins two dungeons' pools and four teams'
  * boards on the first day (`UPDATE_GOLDENS=1` rewrites it).
  */
 const GOLDEN_PATH = resolve(__dirname, '../../test/goldens', `daily-pool-${DAILY_POOLS_FROM_DAY}.json`);
@@ -33,6 +35,7 @@ const idsOf = (jobs: readonly Mission[]) => jobs.map(job => job.id);
 
 const YEAR = Array.from({ length: 365 }, (_, i) => dayKey(i));
 const DAYS = YEAR.slice(0, 60);
+const YEARS = Array.from({ length: 730 }, (_, i) => dayKey(i));
 const everyJob = DAYS.flatMap(day => ALL.flatMap(id => dungeonDailyJobs(day, id)));
 
 void describe('the daily pool of a dungeon', async () => {
@@ -153,7 +156,7 @@ void describe('dailyJobsFor: one team’s board', async () => {
     });
 
     await it('puts newer dungeons first, the newest always, with a few older ones', () => {
-        for (const count of [12, 30, 104]) {
+        for (const count of [12, 30]) {
             const newest = ALL[count - 1];
             const newer = new Set(ALL.slice(count - Math.max(4, Math.ceil(count / 4)), count));
             const olderSeen = new Set<string>();
@@ -168,13 +171,37 @@ void describe('dailyJobsFor: one team’s board', async () => {
         }
     });
 
-    await it('offers two teams that have come about as far mostly the same jobs', () => {
-        let shared = 0;
-        for (const day of DAYS) {
-            const other = new Set(idsOf(board(day, first(29))));
-            shared += board(day, first(30)).filter(job => other.has(job.id)).length;
+    await it('spreads the board of a team that has reached them all over the newest, middle and oldest thirds', () => {
+        // Behind the newest, 103 dungeons: 35, 34 and 34 of them.
+        const third = (job: Mission) => {
+            const behind = ALL.length - 1 - ALL.indexOf(job.dungeonId);
+            return [0, 35, 69, 103].findIndex(last => behind <= last);
+        };
+        const seen = new Set<string>();
+        for (const day of YEAR) {
+            const jobs = board(day, ALL);
+            assert.deepEqual(jobs.map(third), [0, 1, 1, 2, 2, 2, 3, 3], day);
+            assert.equal(new Set(jobs.map(job => job.dungeonId)).size, DAILY_JOBS_MAX, day);
+            for (const job of jobs) seen.add(job.dungeonId);
         }
-        assert.ok(shared / DAYS.length > 5, String(shared / DAYS.length));
+        assert.equal(seen.size, ALL.length, 'every dungeon has its day');
+    });
+
+    await it('always has a job in the newest dungeon, however many are reached', () => {
+        for (let count = 1; count <= ALL.length; count++) {
+            for (const day of DAYS.slice(0, 20)) assert.equal(board(day, first(count))[0].dungeonId, ALL[count - 1], `${count} ${day}`);
+        }
+    });
+
+    await it('offers two teams that have come about as far mostly the same jobs', () => {
+        for (const count of [30, 60, 104]) {
+            let shared = 0;
+            for (const day of DAYS) {
+                const other = new Set(idsOf(board(day, first(count - 1))));
+                shared += board(day, first(count)).filter(job => other.has(job.id)).length;
+            }
+            assert.ok(shared / DAYS.length > 5, `${count}: ${shared / DAYS.length}`);
+        }
     });
 
     await it('adds the jobs of a dungeon opened at noon, and takes none off', () => {
@@ -307,6 +334,79 @@ void describe('checkDailyJob', async () => {
     });
 });
 
+/** What a day's jobs pay, all of them done: `[money, rescue points, items at their sell price, items at their buy price]`. */
+type Pay = [number, number, number, number];
+
+/** The average day of ten years, `jobsOf` answering each day's jobs. */
+function averageDay(jobsOf: (day: string) => readonly Mission[]): Pay {
+    const days = 3650;
+    const total: Pay = [0, 0, 0, 0];
+    for (let i = 0; i < days; i++) {
+        for (const { reward } of jobsOf(dayKey(i))) {
+            const item = reward.item === undefined ? undefined : TRADE_RULES[reward.item];
+            total[0] += reward.money / days;
+            total[1] += reward.rp / days;
+            total[2] += (item?.refSell ?? 0) / days;
+            total[3] += (item?.refBuy ?? 0) / days;
+        }
+    }
+    return total;
+}
+
+void describe('what a day of jobs pays a team', async () => {
+    const within = (got: number, want: number, share: number, label: string) =>
+        assert.ok(Math.abs(got / want - 1) <= share, `${label}: ${got.toFixed(0)}, want ${want} within ${share * 100}%`);
+    const PAY = ['money', 'rescue points', 'items (sell)', 'items (buy)'];
+
+    await it('is about what the old board paid, once every dungeon is reached (owner, 2026-12-24)', () => {
+        // The old board's average day, every notice done.
+        const today: Pay = [30_332, 3_033, 1_202, 6_140];
+        averageDay(generateDailyBoard).forEach((got, i) => { within(got, today[i], 0.02, `old board, ${PAY[i]}`); });
+        averageDay(day => board(day, ALL)).forEach((got, i) => { within(got, today[i], 0.05, `104 dungeons, ${PAY[i]}`); });
+    });
+
+    await it('is what the owner saw at 30 dungeons and fewer', () => {
+        for (const [count, money, sell] of [[1, 368, 30], [5, 1_056, 82], [12, 2_132, 96], [30, 3_987, 110]]) {
+            const pay = averageDay(day => board(day, first(count)));
+            within(pay[0], money, 0.005, `${count} dungeons, money`);
+            within(pay[2], sell, 0.02, `${count} dungeons, items`);
+        }
+    });
+
+    await it('rises with every dungeon from 30 to 104, with no cliff', () => {
+        // What one job in each dungeon pays, over an even spread of its floor draw.
+        const draws = 400;
+        const jobMoney = new Map(DEFAULT_BOARD_DUNGEONS.map(({ id, index, floors }) => {
+            const { base, floorDepthBonus, jitterSteps } = BOARD_REWARD_TUNING;
+            const jitter = jitterSteps.reduce((sum: number, step) => sum + step, 0) / jitterSteps.length;
+            let floor = 0;
+            for (let i = 0; i < draws; i++) floor += rollDeepTargetFloor((i + 0.5) / draws, 'rescue', floors) / draws;
+            return [id, base[boardDifficultyFor(index)].money * (1 + (floor - 1) * floorDepthBonus) * (1 + jitter)];
+        }));
+        const averageAt = (count: number): number => {
+            const reached = DEFAULT_BOARD_DUNGEONS.slice(0, count).reverse();
+            let money = 0;
+            for (const day of YEARS) for (const { dungeon } of freshBoardSlots(day, reached)) money += jobMoney.get(dungeon.id)! / YEARS.length;
+            return money;
+        };
+        let before = averageAt(30);
+        for (let count = 31; count <= 104; count++) {
+            const pay = averageAt(count);
+            assert.ok(pay > before * 0.99 && pay < before * 1.1, `${count} dungeons: ${before.toFixed(0)} to ${pay.toFixed(0)}`);
+            before = pay;
+        }
+    });
+
+    await it('averages a floor draw as it is rolled', () => {
+        for (const { id, floors } of DEFAULT_BOARD_DUNGEONS) {
+            const draws = 3000;
+            let sum = 0;
+            for (let i = 0; i < draws; i++) sum += rollDeepTargetFloor((i + 0.5) / draws, 'escort', floors);
+            assert.ok(Math.abs(sum / draws - averageDeepTargetFloor(floors)) < 0.05, `${id}: ${sum / draws}`);
+        }
+    });
+});
+
 void describe('what the save and the pay curve are sized for', async () => {
     await it('leaves fewer claimed jobs a day than the ledger’s window counts on', () => {
         assert.equal(DAILY_BOARD_MAX_MISSIONS, 12);
@@ -327,7 +427,7 @@ void describe('what the save and the pay curve are sized for', async () => {
     await it(`pins the ${DAILY_POOLS_FROM_DAY} golden`, () => {
         const made = {
             pools: { 'tiny-woods': dungeonDailyJobs(DAY, 'tiny-woods'), 'silent-chasm': dungeonDailyJobs(DAY, 'silent-chasm') },
-            boards: { 1: idsOf(board(DAY, first(1))), 12: idsOf(board(DAY, first(12))), 104: idsOf(board(DAY, ALL)) },
+            boards: { 1: idsOf(board(DAY, first(1))), 12: idsOf(board(DAY, first(12))), 60: idsOf(board(DAY, first(60))), 104: idsOf(board(DAY, ALL)) },
         };
         const text = JSON.stringify(made, null, 4);
         if (process.env['UPDATE_GOLDENS'] === '1') writeFileSync(GOLDEN_PATH, `${text}\n`);

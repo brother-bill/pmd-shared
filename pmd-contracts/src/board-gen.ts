@@ -155,6 +155,17 @@ export function rollDeepTargetFloor(u: number, type: MissionType, floors: number
 }
 
 /**
+ * The average of `rollDeepTargetFloor` over its draw, in a dungeon of `floors`
+ * regular floors. Every type's minimum is the same floor, so it takes none.
+ */
+export function averageDeepTargetFloor(floors: number): number {
+    const min = Math.min(MIN_BOARD_TARGET_FLOOR, floors);
+    const deepFrom = Math.max(min, Math.floor(floors / 2) + 1);
+    const deep = (deepFrom + floors) / 2;
+    return deepFrom > min ? BOARD_DEEP_HALF_SHARE * deep + (1 - BOARD_DEEP_HALF_SHARE) * (min + deepFrom - 1) / 2 : deep;
+}
+
+/**
  * What a notice of each type may be posted as, each entry equally likely
  * (undefined is the plain job): half the escorts are bodyguard jobs, half the
  * find-item notices are treasure hunts, and an outlaw notice is any of its
