@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: ea1fa4e05e99a53d7fa9751a354f4bee3439a5c3
+// Canonical PMD origin/main commit: e4336d11fae911b88a35f9f4df26bc13fddf8728
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,28 +7,30 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 67e598452272a45ad74b914691040cb27df42a85a87e0fea53031e1c2f1ff562
-// src/app/shared/config/balance.config.ts: fbd5ed17391421227dc7594d9e9392321d191f1061f4ef03b26ddf07a57010a0
+// src/app/shared/config/balance.config.ts: c98c225f88b829d9e314ab6b2372370ef7b29306b603f24fac52fbfa6c72f9a4
+// src/app/shared/config/craft-recipes.config.ts: b3780d39aa24efde3cb5c45bdeeea9104648f9554c835dc22c2859bf4a11ccad
 // src/app/shared/config/deposit-box.config.ts: 536bc01199578e8754ca1ebddd8ad90a4c2b53ae46f09aec99a25655f5b0d957
-// src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
+// src/app/shared/config/dungeon-registry.ts: 4e61187ca4845173d740e8ea94737551e9fb586582c694b0afe6f7295337fee4
 // src/app/shared/config/exclusive-item-art.config.ts: f12cd3a698020a58d61f24c66574778ddd142c630f3e54e4db867744b2dc09c7
 // src/app/shared/config/exclusive-items/eos-exclusive-item-sprites.generated.ts: ef4449fc74d79381ae862c56ae43b5d2b39a88e25eff3f74f03349b3d9df548a
 // src/app/shared/config/exclusive-items/eos-exclusive-items.generated.ts: a663afde21e1a96f8754c60c184ca10e9cf8b2b794281a56d7805df5eff64af7
-// src/app/shared/config/exclusive-items/exclusive-effect-text.ts: 4d974e44e1d363c74198e9e726a3c771b91c4089611e1f017f3e28cf0068173d
+// src/app/shared/config/exclusive-items/exclusive-effect-text.ts: b439acd3b0efa54504f92c89c90970de77890b35ccce49f54eba03ee06f8869c
 // src/app/shared/config/exclusive-items/exclusive-item-additions.ts: c3db8c7893bc6c2925f8a2f14bee622f268a7f5ad296aba0e9b1b4e8d4ff4824
 // src/app/shared/config/exclusive-items/exclusive-item-defs.ts: f30e569b6fbe4b424ebf76ea4f99ef8a86f52c8c43ceb21e9842b65203b69e97
 // src/app/shared/config/exclusive-items/exclusive-item-id.ts: 33ca1201fc0d6fc8c0ca3ad7ebc3c484540846ac10724dc776c8a56a6c3dab1b
 // src/app/shared/config/exclusive-items/exclusive-items.tracking.ts: 8a2a9384f18e8f2568308f5c9b853ca7d4b90ba7a54e232334c67c6a35215733
-// src/app/shared/config/flower-genetics.ts: 9fa61cac1e375d4514c97728f24c71d4e066e3d47fd5387763ad21bc3c7f7739
-// src/app/shared/config/flower-species.config.ts: 59f12caad9f1a43779f44085bd29b4ce0736a0fab87bde9fd410d14363dcfe7a
-// src/app/shared/config/furniture-registry.ts: 42a7a870b89d66aa2e9745b0cfd2f93a842ae8fd338a50b21e1ea4466527451a
-// src/app/shared/config/item-registry.ts: af6b74ef6cc375fae2d67940d9b0d71c5bef633b1a999309335e9d5119c20c76
+// src/app/shared/config/flower-genetics.ts: 6292a82990f3304fc776d54a3fe3e9129229efe985e06d04d8369a016ded5937
+// src/app/shared/config/flower-species.config.ts: eee32cbc8aabce0f3825cf1723ad562d4df964d994eb5dbb3139e8ea0ffac859
+// src/app/shared/config/furniture-registry.ts: 035b8c1a4ebdb7c4cc0a5a235c83107f5114054568119864f4cedc9664e81464
+// src/app/shared/config/item-registry.ts: 6471fe4676df990689a0cbf2d9d169c333ce40bec4d2c66cb529564146c99359
 // src/app/shared/config/music-registry.ts: 277b7267ab464136405bce4deaad280f9f0cc6d76b1770dd40a565eaaea0d110
-// src/app/shared/config/sprite-coverage.ts: 320a5887008629b22b87e9d5421152b6048345407ddd204c6b0cb08f72c0b7d4
+// src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
 // src/app/shared/config/swatch-registry.ts: bdadec99ce7ca266ccf31a97e784bd7bb4108581ef450dc6fb6800018ad62d6a
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
 // src/app/shared/config/treasure-box.config.ts: ae6beb3c7b59d7e0a6ba4440ee383425ee59b2ee75ebf5381583560e44d031e6
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
-// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 5a1a63a67a73ba0157ece571a338e7244b4de2773dbe81236145e5d8f79cbc6c
+// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 09a774b731f74d181704b9fc537599380657c9c698ea750c1846c3a5725b4f92
+// src/app/shared/lib/sprites/substitute-doll.ts: 127e47f5ed8058b26637afcc1f709e9ae020763726d6d1ede79d86e179bdb088
 // src/app/shared/types/dungeon-object-types.ts: 9890670cf8bcc228644baede4e1451973972f9e3a934e033875218b45858adb0
 // src/app/shared/types/pokemon.ts: 5d659c8d46dc473bfe7861731c537312eab017520a8a53292cf0e4b3d3098cd3
 
@@ -54,7 +56,7 @@ export interface GiftCatalog {
     readonly plainItems: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = '365b0ea42643b5c2229db3bae144b147a6fa6aaf0a959504c76f8da33737f4b0';
+export const GIFT_CATALOG_VERSION = 'd9a3ece1828e1407f963b4e468906f2a09dd68ba5425ac91874a8336ed2d288e';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -63,7 +65,7 @@ export const GIFT_CATALOG_VERSION = '365b0ea42643b5c2229db3bae144b147a6fa6aaf0a9
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: 'ea1fa4e05e99a53d7fa9751a354f4bee3439a5c3', committedAt: '2026-12-22T14:35:17.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: 'e4336d11fae911b88a35f9f4df26bc13fddf8728', committedAt: '2026-12-24T17:28:17.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -4394,9 +4396,6 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "flowers_cosmos_2",
         "flowers_cosmos_wild",
         "flowers_daisy_wild",
-        "flowers_gracidea_1",
-        "flowers_gracidea_2",
-        "flowers_gracidea_wild",
         "flowers_hibiscus_wild",
         "flowers_hyacinth_1",
         "flowers_hyacinth_2",
