@@ -334,6 +334,17 @@ void describe('checkSavePlausibility', () => {
                 only(check(boss('Meltan', ['Thunder Shock']), null), 'boss-no-source');
             });
 
+            void it('a Pit mini boss is a source, in either coat, once the Pit opens', () => {
+                // Gligar can be the mini boss on floor 20, and Gliscor evolves from it.
+                assert.deepEqual(check(boss('Gligar', ['Poison Sting']), null), []);
+                assert.deepEqual(check(boss('Gligar', ['Poison Sting'], true), null), []);
+                assert.deepEqual(check(boss('Gliscor', ['Poison Sting']), null), []);
+                const fresh = withRoster(baseBlob(), 1, { species: 'Gligar', origin: 'boss', moves: ['Poison Sting'] });
+                const early = only(check(fresh, null), 'not-yet-obtainable');
+                assert.equal(early.limit, 'tiny-woods cleared');
+                assert.match(early.note, /the Pit's mini boss on floor 20/);
+            });
+
             void it('shiny-not-yet: a shiny pond catch before the pond opens', () => {
                 const catchOf = (file: PmdSaveBlob) => withRoster(file, 2, { species: 'Magikarp', origin: 'pond', shiny: true, moves: ['Splash'] });
                 // Tiny Woods is cleared, but not the first graypatch, and the rank is below Bronze.

@@ -193,6 +193,7 @@ export {
     isLegalMove,
     legalGateOpen,
     legalitySnapshot,
+    pitMiniBossesOn,
 } from './legality';
 export type { GuardianSource, LegalitySnapshot } from './legality';
 
@@ -908,6 +909,8 @@ export type { EvolutionEdge } from './evolution-edges.generated';
 // the pure replay the server re-runs over a user's ledger on every ingest.
 export {
     PIT_BOSS_INTERVAL,
+    PIT_MINI_BOSS_INTERVAL,
+    PIT_REGISTERED_PRIZE_INTERVAL,
     UNLOCK_FLAG_REASONS,
     UNLOCK_KINDS,
     UNLOCK_LEDGER_CONFIG,
@@ -922,6 +925,9 @@ export {
     UnlockPrereqSnapshotSchema,
     UnlockRunRefSchema,
     checkUnlockLedger,
+    isPitBossFloor,
+    isPitMiniBossFloor,
+    isPitRegisteredPrizeFloor,
 } from './unlock-ledger';
 export type {
     FlaggedUnlocksResponse,

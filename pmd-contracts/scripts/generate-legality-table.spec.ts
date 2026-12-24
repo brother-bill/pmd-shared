@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import ts from 'typescript';
-import { evaluateTable, gateOf, readStringConstant } from './generate-legality-table';
+import { evaluateTable, gateOf, readStringConstant, strongestOf } from './generate-legality-table';
 import { sameCatalogContent, sameGeneratedCatalog, type PackageLoader } from './pmd-source';
 
 const adapterPath = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
@@ -9,6 +9,7 @@ const generationsPath = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
 const legendaryPath = 'src/app/shared/lib/pokemon-data/legendary.ts';
 const registryPath = 'src/app/shared/config/dungeon-registry.ts';
 const pitPath = 'src/app/shared/config/pit-config.ts';
+const spawnPath = 'src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts';
 const townPath = 'src/app/shared/config/town/town-features.ts';
 const gateRowsPath = 'src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts';
 const FIXTURE_DATE = '2026-12-14T10:00:00.000Z';
@@ -34,7 +35,7 @@ const inputs: Record<string, string> = {
             return tags.some((tag: string) => LEGENDARY_TAGS.includes(tag));
         }`,
     [registryPath]: `
-        const def = (index: number, id: string, species: string, count?: number) => ({ id, index, boss: count ? { species, count } : { species } });
+        const def = (index: number, id: string, species: string, count?: number) => ({ id, index, floors: 10, boss: count ? { species, count } : { species } });
         export const DUNGEON_REGISTRY = [
             def(1, 'tiny-woods', 'Bidoof', 2),
             def(2, 'frosty-forest', 'Articuno'),
@@ -48,7 +49,25 @@ const inputs: Record<string, string> = {
         export const PIT_SEGMENT_FLOORS = 5;
         export function pitSegmentDef(floor: number) {
             return DUNGEON_REGISTRY[Math.floor((Math.max(1, floor) - 1) / PIT_SEGMENT_FLOORS) % DUNGEON_REGISTRY.length];
+        }
+        export function pitFloorInBand(floor: number, band: readonly [number, number] | undefined, dungeonFloors: number, slot: { at: number; of: number }) {
+            if (!band) return true;
+            const from = Math.floor(((band[0] - 1) * slot.of) / dungeonFloors) + 1;
+            return slot.at >= from && slot.at <= Math.ceil((band[1] * slot.of) / dungeonFloors);
         }`,
+    // Tiny Woods: the strongest is a legendary, the next left the deep floors, one has no sprite, two tie for third.
+    [spawnPath]: `
+        const wild = (species: string, floors?: [number, number]) => (floors ? { species, weight: 10, floors } : { species, weight: 10 });
+        export const DUNGEON_SPAWN_TABLES: Record<string, unknown[]> = {
+            'tiny-woods': [
+                wild('Mewtwo'), wild('Filler600', [1, 7]), wild('Undrawn'), wild('Filler500'), wild('Filler400', [1, 3]), wild('Filler400', [9, 10]),
+                wild('Zebstrika'), wild('Bidoof'), wild('Charmander'),
+            ],
+            // Up to its floor 8 of 10: on the last of four fighting floors, not of five.
+            'frosty-forest': [wild('Filler600', [1, 8]), wild('Filler500'), wild('Filler400'), wild('Zebstrika'), wild('Charmander')],
+            'western-cave': [wild('Charmander')],
+            ...Object.fromEntries(Array.from({ length: 101 }, (_, i) => ['dungeon-' + (i + 4), [wild('Charmander')]])),
+        };`,
     [townPath]: `
         export const TOWN_FEATURES = [
             { id: 'chat', unlock: { kind: 'beat', beat: 'act1.guild-induction' }, beat: 'square.chat-intro', slowPath: { kind: 'rank', tier: 2 } },
@@ -76,22 +95,26 @@ interface FixtureSpecies {
     battleOnly?: string;
     prevo?: string;
     tags?: string[];
+    /** The base stat total, split over six stats (300 when left out). */
+    total?: number;
 }
 
 const named: FixtureSpecies[] = [
-    { name: 'Bidoof', num: 399 },
+    { name: 'Bidoof', num: 399, total: 360 },
     { name: 'Articuno', num: 144, tags: ['Sub-Legendary', 'Legendary'] },
-    { name: 'Mewtwo', num: 150, tags: ['Legendary'] },
+    { name: 'Mewtwo', num: 150, tags: ['Legendary'], total: 680 },
     { name: 'Mewtwo-Mega-X', num: 150, forme: 'Mega-X', battleOnly: 'Mewtwo', tags: ['Legendary'] },
     { name: 'Charmander', num: 4 },
     { name: 'Charmeleon', num: 5, prevo: 'Charmander' },
     { name: 'Charizard-Gmax', num: 6, forme: 'Gmax' },
     // No sprite in the gift catalogue's sense, but a species a save can name.
-    { name: 'Zebstrika', num: 523 },
+    { name: 'Zebstrika', num: 523, total: 360 },
     { name: 'Nihilego', num: 793, tags: ['Ultra Beast'] },
+    // Its sprite id is the placeholder's, 0000.
+    { name: 'Undrawn', num: 0, total: 700 },
 ];
 const legends: FixtureSpecies[] = Array.from({ length: 140 }, (_, i) => ({ name: `Legend${i}`, num: 1000 + i, tags: ['Mythical'] }));
-const filler: FixtureSpecies[] = Array.from({ length: 1000 }, (_, i) => ({ name: `Filler${i}`, num: (i % 900) + 1 }));
+const filler: FixtureSpecies[] = Array.from({ length: 1000 }, (_, i) => ({ name: `Filler${i}`, num: (i % 900) + 1, total: i === 0 ? 300 : 299 + (i % 700) }));
 const species = [...named, ...legends, ...filler];
 
 const moves: Record<number, { id: string; name: string; isZ?: string; isMax?: boolean }[]> = {
@@ -129,7 +152,10 @@ function packagesFor(table: FixtureSpecies[] = species): PackageLoader {
             Generations: class {
                 constructor(private readonly dex: { species: FixtureSpecies[] }) {}
                 get(gen: number) {
-                    const list = this.dex.species.map(s => ({ tags: [], ...s }));
+                    const list = this.dex.species.map(s => {
+                        const rest = (s.total ?? 300) - 5;
+                        return { tags: [], baseStats: { hp: rest, atk: 1, def: 1, spa: 1, spd: 1, spe: 1 }, ...s };
+                    });
                     const find = (name: string) => list.find(s => s.name === name);
                     const learnsetOf = (name: string): unknown => {
                         const byGen = learnsets[gen] ?? {};
@@ -174,7 +200,7 @@ function load(output: string) {
             moves: string[];
             guardians: { dungeon: string; species: string; recruitable: boolean }[];
             legendaries: string[];
-            pit: { segmentFloors: number };
+            pit: { segmentFloors: number; miniBosses: string[][] };
             opens: Record<'pit' | 'raid' | 'pond', unknown>;
         };
         legalLearnset(species: string): { learnable: string[]; event: string[] } | undefined;
@@ -219,7 +245,7 @@ void it('emits the guardians in order, the legendaries, and when the Pit, the ra
     // pmd-online's own definition: no Ultra Beast, no battle-only forme.
     assert.ok(LEGALITY_TABLE.legendaries.includes('Mewtwo') && LEGALITY_TABLE.legendaries.includes('Articuno'));
     assert.ok(!LEGALITY_TABLE.legendaries.includes('Nihilego') && !LEGALITY_TABLE.legendaries.includes('Mewtwo-Mega-X'));
-    assert.deepEqual(LEGALITY_TABLE.pit, { segmentFloors: 5 });
+    assert.equal(LEGALITY_TABLE.pit.segmentFloors, 5);
     assert.deepEqual(LEGALITY_TABLE.opens, {
         pit: { kind: 'cleared', dungeonId: 'tiny-woods' },
         raid: { kind: 'cleared', dungeonId: 'tiny-woods' },
@@ -232,6 +258,24 @@ void it('emits the guardians in order, the legendaries, and when the Pit, the ra
             ],
         },
     });
+});
+
+void it('emits who a mini boss can be: the strongest wild Pokémon on each segment\'s last floor', async () => {
+    const { miniBosses } = load(await generate()).LEGALITY_TABLE.pit;
+    assert.equal(miniBosses.length, 104, 'one row a segment');
+    // No legendary, nothing off the last floor, nothing undrawn; a second band counts; the tie for third is whole.
+    assert.deepEqual(miniBosses[0], ['Bidoof', 'Filler400', 'Filler500', 'Zebstrika']);
+    // Both readings of the segment: with a rest floor in it (four fighting floors) and without.
+    assert.deepEqual(miniBosses[1], ['Filler400', 'Filler500', 'Filler600', 'Zebstrika']);
+    // Fewer than three wild species is all of them.
+    assert.deepEqual(miniBosses[2], ['Charmander']);
+});
+
+void it('ranks by base stat total and keeps every species level with the third', () => {
+    const totals = (list: Record<string, number>) => new Map(Object.entries(list));
+    assert.deepEqual(strongestOf(totals({ D: 1, C: 2, A: 4, B: 3 })), ['A', 'B', 'C']);
+    assert.deepEqual(strongestOf(totals({ D: 2, C: 2, E: 2, A: 4, B: 3, F: 1 })), ['A', 'B', 'C', 'D', 'E']);
+    assert.deepEqual(strongestOf(new Map()), []);
 });
 
 void it('a provenance-only change passes the check; a content change fails even content-only', async () => {
@@ -263,6 +307,10 @@ void it('refuses inputs it cannot read faithfully', async () => {
     // A guardian out of order, or not a species.
     await refuses(withInput(registryPath, inputs[registryPath].replace("def(2, 'frosty-forest'", "def(3, 'frosty-forest'")), /out of order/);
     await refuses(withInput(registryPath, inputs[registryPath].replace("'Articuno'", "'Articunoo'")), /not a species/);
+    // A mini boss's floor it cannot read: no spawn table, no one on the last floor, no base stats.
+    await refuses(withInput(spawnPath, inputs[spawnPath].replace("'western-cave':", "'western-hollow':")), /No spawn table for western-cave/);
+    await refuses(withInput(spawnPath, inputs[spawnPath].replace("'western-cave': [wild('Charmander')]", "'western-cave': [wild('Mewtwo')]")), /No mini boss for western-cave/);
+    await refuses(path => inputs[path], /Invalid base stats for Charmander/, packagesFor(species.map(s => (s.name === 'Charmander' ? { ...s, total: NaN } : s))));
     // Truncated species data.
     await refuses(path => inputs[path], /Species data is missing or truncated/, packagesFor(named));
 });

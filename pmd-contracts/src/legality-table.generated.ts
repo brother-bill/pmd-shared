@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: ea1fa4e05e99a53d7fa9751a354f4bee3439a5c3
+// Canonical PMD origin/main commit: 43a72e6801fe6f49200243abda1b6b5c074d20b5
 // Regenerate: pnpm run generate:legality-table --source <canonical-pmd-checkout>
 // Legality table (parent #5690): every species' learnable moves, the main quest's
 // guardians in order, the legendaries, and when the Pit, the raid and the pond open.
@@ -7,16 +7,19 @@
 // (version and lockfile integrity); the version hashes these and the table.
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
+// src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: 0c2ae7a9d4922b0ad76dbe4d9f7f5397534135d7b5672874a7b60e1e1ad86bf0
 // src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts: 88b9a4cf61f844d62551ccd2b4474a4254980865817acda5fb600f4c52099bfe
-// src/app/shared/config/balance.config.ts: fbd5ed17391421227dc7594d9e9392321d191f1061f4ef03b26ddf07a57010a0
-// src/app/shared/config/dungeon-registry.ts: cccb7c7ef04aaf7af96f2b39ce8a93704c95854c6d90a88734c9d75c4dce0328
-// src/app/shared/config/pit-config.ts: ae4f989d27bcce2b04b8dee38410f420442ce78ac0a8ae1e60bdcfea869c497a
-// src/app/shared/config/sprite-coverage.ts: 320a5887008629b22b87e9d5421152b6048345407ddd204c6b0cb08f72c0b7d4
+// src/app/shared/config/balance.config.ts: 68d905803d03ce97e9f51f89d08b7db348add8a21d4b3756fdfad9107c230c52
+// src/app/shared/config/dungeon-registry.ts: 4e61187ca4845173d740e8ea94737551e9fb586582c694b0afe6f7295337fee4
+// src/app/shared/config/pit-config.ts: e7ab867971896a57bd5f0ff7eaf1001ada47d85fc047ddedcefd573f6f6ed191
+// src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
 // src/app/shared/config/town/town-features.ts: 10b6ff9fa5bd06a05b1b38c6beb80ae057d0abd815dfc246fc6e2d9407087109
 // src/app/shared/lib/pokemon-data/legendary.ts: a75943b6d49bae38a2cc4a9cde1672858bcdd4d8a34cf37f454661b48cd35548
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
-// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 5a1a63a67a73ba0157ece571a338e7244b4de2773dbe81236145e5d8f79cbc6c
+// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 09a774b731f74d181704b9fc537599380657c9c698ea750c1846c3a5725b4f92
 // src/app/shared/lib/progression-gate/gate.ts: ac8b893faea61dbb05f4b08a23fe546d3ea58523f30a54633686a98286a1e75f
+// src/app/shared/lib/sprites/substitute-doll.ts: 127e47f5ed8058b26637afcc1f709e9ae020763726d6d1ede79d86e179bdb088
+// src/app/shared/lib/util/rng.ts: 400b6bf4e8f18785276ef017d769fe17ec80294f92112c0e17fd3494afbb86bd
 // src/app/shared/types/pokemon.ts: 5d659c8d46dc473bfe7861731c537312eab017520a8a53292cf0e4b3d3098cd3
 
 /** Move names by how a species learns them, each sorted. */
@@ -58,7 +61,15 @@ export interface LegalityTable {
     /** Every species pmd-online's `isLegendarySpecies` names, sorted. */
     readonly legendaries: readonly string[];
     /** The Pit: floor f is dungeon ⌊(f − 1) / segmentFloors⌋ mod n's segment (`pitSegmentDef`). */
-    readonly pit: { readonly segmentFloors: number };
+    readonly pit: {
+        readonly segmentFloors: number;
+        /**
+         * By segment, in `guardians`' order: who a mini boss on its last floor can
+         * be. The three strongest wild Pokémon there by base stats, ties for third
+         * included, never a legendary (`pitMiniBossesOn`).
+         */
+        readonly miniBosses: readonly (readonly string[])[];
+    };
     /**
      * When each source past the guardians opens: the Pit and the weekly raid
      * (`SPECIALS_OPEN_AFTER`, both always shiny), and the pond, whose catches
@@ -67,10 +78,10 @@ export interface LegalityTable {
     readonly opens: { readonly pit: LegalGate; readonly raid: LegalGate; readonly pond: LegalGate };
 }
 
-export const LEGALITY_TABLE_VERSION = 'fcc8f89e7de6a0050d013eba4a2abdbea9e0f3971670f63b940bd40be3fb34dc';
+export const LEGALITY_TABLE_VERSION = '22af8b37ce3c537e9f1609b472aa834e94e608a07c6886f30214c7239d418bb2';
 
 /** The PMD commit this table was last written from, and its committer date (UTC). Ignored by `--check`. */
-export const LEGALITY_TABLE_SOURCE = { commit: 'ea1fa4e05e99a53d7fa9751a354f4bee3439a5c3', committedAt: '2026-12-22T14:35:17.000Z' } as const;
+export const LEGALITY_TABLE_SOURCE = { commit: '43a72e6801fe6f49200243abda1b6b5c074d20b5', committedAt: '2026-12-24T21:58:51.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -1181,7 +1192,115 @@ export const LEGALITY_TABLE: LegalityTable = freeze({
         "Zygarde",
         "Zygarde-10%",
     ],
-    pit: { segmentFloors: 5 },
+    pit: {
+        segmentFloors: 5,
+        miniBosses: [
+            ["Archen", "Skiddo", "Tangela"], // tiny-woods
+            ["Deerling", "Dwebble", "Litleo"], // frosty-forest
+            ["Lileep", "Pancham", "Woobat"], // mt-thunder
+            ["Archen", "Gligar", "Yanma"], // mt-blaze
+            ["Murkrow", "Omanyte", "Scraggy"], // western-cave
+            ["Elgyem", "Espurr", "Misdreavus"], // buried-relic
+            ["Elekid", "Rufflet", "Spritzee", "Swirlix"], // lightning-field
+            ["Growlithe", "Kabuto", "Lileep"], // deep-dark-crater
+            ["Buneary", "Goldeen", "Kabuto"], // northwind-field
+            ["Kingdra", "Lapras", "Starmie", "Tentacruel"], // surrounded-sea
+            ["Cranidos", "Onix", "Sneasel"], // mt-faraway
+            ["Drifloon", "Larvesta", "Porygon"], // purity-forest
+            ["Koffing", "Tyrunt", "Vullaby"], // aegis-cave-rock
+            ["Amaura", "Lileep", "Vanillish"], // aegis-cave-ice
+            ["Gligar", "Klang", "Metang"], // aegis-cave-steel
+            ["Dipplin", "Shelgon", "Sliggoo", "Zweilous"], // pitfall-valley
+            ["Dipplin", "Duraludon", "Murkrow"], // northern-range
+            ["Clamperl", "Lombre", "Staryu"], // stormy-sea
+            ["Braixen", "Magmar", "Torracat"], // magma-cavern
+            ["Arctibax", "Emolga", "Sliggoo"], // sky-tower
+            ["Bisharp", "Morpeko", "Piloswine"], // wish-cave
+            ["Arctibax", "Metang", "Togedemaru"], // meteor-cave
+            ["Breloom", "Pinsir", "Stantler"], // foggy-forest
+            ["Ninjask", "Rhydon", "Tyranitar"], // quicksand-cave
+            ["Absol", "Froslass", "Glalie"], // crystal-crossing
+            ["Crobat", "Metagross", "Porygon-Z", "Salamence"], // temporal-tower
+            ["Charizard", "Electivire", "Magnezone"], // spacial-rift
+            ["Golbat", "Lairon", "Morpeko"], // magma-cavern-pit
+            ["Electrode", "Exploud", "Nidoqueen", "Umbreon", "Weezing"], // concealed-ruins
+            ["Electrode", "Exploud", "Nidoqueen", "Umbreon", "Weezing"], // world-abyss
+            ["Blissey", "Espeon", "Lickilicky"], // the-nightmare
+            ["Gyarados", "Kingdra", "Lapras"], // miracle-sea
+            ["Brionne", "Dewott", "Drizzile"], // waterfall-pond
+            ["Arcanine", "Magmortar", "Rhyperior"], // dark-crater
+            ["Arctibax", "Hakamo-o", "Lairon"], // sky-peak-summit
+            ["Dragonite", "Garchomp", "Magmortar"], // hidden-land
+            ["Bisharp", "Doublade", "Magneton"], // final-maze
+            ["Piloswine", "Primeape", "Rhydon"], // mt-steel-depths
+            ["Golbat", "Piloswine", "Primeape"], // great-canyon
+            ["Beautifly", "Emolga", "Yanma"], // lush-prairie
+            ["Arctibax", "Dartrix", "Dragonair", "Rhydon"], // sky-peak-pass
+            ["Ampharos", "Luxray", "Yanmega"], // amp-plains
+            ["Primeape", "Rhydon", "Sliggoo"], // wyvern-hill
+            ["Electabuzz", "Golem-Alola", "Porygon2"], // far-amp-plains
+            ["Cacturne", "Houndoom", "Stonjourner"], // northern-desert
+            ["Emboar", "Magnezone", "Metagross"], // vast-ice-mountain
+            ["Dondozo", "Feraligatr", "Milotic", "Primarina"], // craggy-coast
+            ["Aerodactyl", "Flygon", "Torterra"], // mystifying-forest
+            ["Aggron", "Krookodile", "Obstagoon"], // darknight-relic
+            ["Alakazam", "Appletun", "Yanmega"], // treeshroud-forest
+            ["Grimmsnarl", "Probopass", "Sandaconda"], // dark-wasteland
+            ["Crobat", "Incineroar", "Tyrantrum"], // southern-cavern
+            ["Donphan", "Golem", "Greninja"], // crystal-cave
+            ["Chandelure", "Espeon", "Hatterene"], // deep-sealed-ruin
+            ["Magmar", "Roserade", "Shuckle"], // steam-cave
+            ["Ampharos", "Eelektross", "Luxray"], // electric-maze
+            ["Charizard", "Exeggutor", "Exeggutor-Alola"], // joyous-tower
+            ["Hydrapple", "Meowscarada", "Vikavolt"], // grass-maze
+            ["Blastoise", "Inteleon", "Samurott"], // water-maze
+            ["Chesnaught", "Crobat", "Gallade"], // sky-peak-7th-pass
+            ["Flygon", "Haxorus", "Lucario"], // spacial-cliffs
+            ["Gallade", "Klinklang", "Lucario"], // solar-cave
+            ["Chandelure", "Gigalith", "Skeledirge"], // moonlit-courtyard
+            ["Accelgor", "Armaldo", "Escavalier", "Golisopod", "Muk"], // poison-maze
+            ["Arboliva", "Leavanny", "Revavroom"], // southern-jungle
+            ["Gogoat", "Sceptile", "Snorlax"], // mystery-jungle
+            ["Gigalith", "Incineroar", "Mamoswine"], // thunderwave-cave
+            ["Arboliva", "Grimmsnarl", "Tsareena"], // hidden-highland
+            ["Exeggutor", "Noivern", "Snorlax"], // treeshroud-thicket
+            ["Hippowdon", "Honchkrow", "Toxtricity"], // murky-cave
+            ["Claydol", "Cursola", "Drapion", "Gengar", "Gliscor"], // dark-hill
+            ["Armarouge", "Aurorus", "Espeon"], // buried-relic-vault
+            ["Arboliva", "Greninja", "Honchkrow"], // murky-forest
+            ["Drifblim", "Nidoking", "Revavroom"], // chasm-cave
+            ["Golisopod", "Rampardos", "Toxtricity"], // chasm-cave-depths
+            ["Aggron", "Aurorus", "Probopass"], // rock-maze
+            ["Basculegion", "Ceruledge", "Umbreon"], // dark-hill-summit
+            ["Braviary", "Mandibuzz", "Rhyperior"], // northern-range-peak
+            ["Chesnaught", "Gyarados", "Infernape"], // mt-steel
+            ["Lucario", "Rhyperior", "Torterra"], // deep-boulder-quarry
+            ["Meganium", "Rillaboom", "Serperior"], // howling-forest
+            ["Gholdengo", "Hydreigon", "Kingambit"], // howling-forest-depths
+            ["Flygon", "Mamoswine", "Tyrantrum"], // barren-valley
+            ["Heracross", "Scizor", "Ursaring"], // mt-travail
+            ["Aerodactyl", "Krookodile", "Scrafty"], // mt-horn
+            ["Centiskorch", "Exeggutor", "Glimmora", "Quaquaval"], // mystery-jungle-depths
+            ["Arctozolt", "Probopass", "Tangrowth"], // sealed-ruin
+            ["Krookodile", "Roserade", "Tyrantrum"], // southern-cavern-pit
+            ["Baxcalibur", "Mamoswine", "Vanilluxe", "Walrein"], // snow-path
+            ["Rhyperior", "Salamence", "Ursaluna"], // dusk-forest
+            ["Exeggutor", "Simisage", "Wyrdeer"], // apple-woods
+            ["Ambipom", "Florges", "Serperior"], // tiny-meadow
+            ["Aggron", "Dusknoir", "Hippowdon", "Leafeon", "Noivern"], // deep-dusk-forest
+            ["Glaceon", "Lapras", "Walrein"], // ice-maze
+            ["Obstagoon", "Torterra", "Tyranitar"], // desert-region
+            ["Cinderace", "Decidueye", "Empoleon", "Metagross", "Skeledirge", "Typhlosion"], // golden-chamber
+            ["Florges", "Probopass", "Tentacruel"], // deep-limestone-cavern
+            ["Archaludon", "Goodra", "Kommo-o"], // future-temporal-tower
+            ["Swampert", "Vikavolt", "Volcarona"], // rock-path
+            ["Primarina", "Slaking", "Togekiss"], // side-path
+            ["Pinsir", "Shuckle", "Simisage"], // forest-path
+            ["Crobat", "Decidueye", "Rillaboom", "Salamence"], // uproar-forest
+            ["Alcremie", "Gallade", "Wyrdeer"], // crystal-cave-depths
+            ["Annihilape", "Centiskorch", "Dragapult", "Dusknoir"], // silent-chasm
+        ],
+    },
     opens: {
         pit: { kind: "cleared", dungeonId: "tiny-woods" },
         raid: { kind: "cleared", dungeonId: "tiny-woods" },

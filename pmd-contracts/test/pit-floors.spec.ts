@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+    LEGALITY_TABLE,
+    PIT_BOSS_INTERVAL,
+    PIT_MINI_BOSS_INTERVAL,
+    PIT_REGISTERED_PRIZE_INTERVAL,
+    guardianSourcesOf,
+    isLegalLegendary,
+    isPitBossFloor,
+    isPitMiniBossFloor,
+    isPitRegisteredPrizeFloor,
+    pitMiniBossesOn,
+} from '../src';
+
+/** The Pit's floors and guardians repeat together after this many (pmd-online doc 103 §4). */
+const CYCLE = 2600;
+const floorsTo = (last: number): number[] => Array.from({ length: last }, (_, i) => i + 1);
+
+/** The guardian of the segment `floor` is in, by the table. */
+function guardianOn(floor: number): string {
+    const { guardians, pit } = LEGALITY_TABLE;
+    return guardians[Math.floor((floor - 1) / pit.segmentFloors) % guardians.length].species;
+}
+
+void describe('the Pit\'s floor rules', () => {
+    void it('names what stands on each floor: a mini boss, a trial, a trial with a registered prize', () => {
+        const rows: [floor: number, miniBoss: boolean, trial: boolean, registered: boolean][] = [
+            [10, true, false, false],
+            [50, false, true, false],
+            [100, false, true, true],
+            [300, false, true, true],
+            [400, false, true, true],
+            [1000, false, true, true],
+            [2500, false, true, true],
+        ];
+        for (const [floor, miniBoss, trial, registered] of rows) {
+            assert.deepEqual(
+                [isPitMiniBossFloor(floor), isPitBossFloor(floor), isPitRegisteredPrizeFloor(floor)],
+                [miniBoss, trial, registered],
+                `floor ${floor}`,
+            );
+        }
+        assert.deepEqual(floorsTo(120).filter(isPitMiniBossFloor), [10, 20, 30, 40, 60, 70, 80, 90, 110, 120]);
+    });
+
+    void it('has no deepest floor: every 100 floors hold eight mini bosses, two trials and one registered prize', () => {
+        for (const above of [0, 300, 2500, 1_000_000]) {
+            const hundred = floorsTo(100).map(floor => above + floor);
+            assert.equal(hundred.filter(isPitMiniBossFloor).length, 8, `below ${above}`);
+            assert.deepEqual(hundred.filter(isPitBossFloor), [above + 50, above + 100]);
+            assert.deepEqual(hundred.filter(isPitRegisteredPrizeFloor), [above + 100]);
+        }
+    });
+
+    void it('is false for anything that is no floor', () => {
+        for (const floor of [0, -10, -50, -100, 10.5, NaN, Infinity]) {
+            assert.ok(!isPitMiniBossFloor(floor) && !isPitBossFloor(floor) && !isPitRegisteredPrizeFloor(floor), `${floor}`);
+        }
+    });
+
+    void it('keeps the intervals in step: a registered prize is a trial\'s, a mini boss is on its segment\'s last floor', () => {
+        assert.equal(PIT_REGISTERED_PRIZE_INTERVAL % PIT_BOSS_INTERVAL, 0);
+        assert.equal(PIT_BOSS_INTERVAL % PIT_MINI_BOSS_INTERVAL, 0);
+        // `pit.miniBosses` lists the last floor of each segment only.
+        assert.equal(PIT_MINI_BOSS_INTERVAL % LEGALITY_TABLE.pit.segmentFloors, 0);
+        assert.equal(LEGALITY_TABLE.pit.miniBosses.length, LEGALITY_TABLE.guardians.length);
+    });
+});
+
+void describe('who a mini boss can be', () => {
+    void it('is the floor\'s strongest wild Pokémon, and nobody on a trial or an ordinary floor', () => {
+        // pmd-online doc 103 §2.2.
+        assert.deepEqual(pitMiniBossesOn(10), ['Deerling', 'Dwebble', 'Litleo']);
+        assert.deepEqual(pitMiniBossesOn(20), ['Archen', 'Gligar', 'Yanma']);
+        assert.deepEqual(pitMiniBossesOn(120), ['Ninjask', 'Rhydon', 'Tyranitar']);
+        // Crobat ties Porygon-Z for third.
+        assert.deepEqual(pitMiniBossesOn(130), ['Crobat', 'Metagross', 'Porygon-Z', 'Salamence']);
+        for (const floor of [0, 9, 11, 50, 100, 300, 400, 1000, 2500]) assert.deepEqual(pitMiniBossesOn(floor), [], `floor ${floor}`);
+    });
+
+    void it('is at least three on every mini boss floor, never a legendary, however deep', () => {
+        for (const floor of floorsTo(CYCLE).filter(isPitMiniBossFloor)) {
+            const species = pitMiniBossesOn(floor);
+            assert.ok(species.length >= 3, `floor ${floor}`);
+            assert.deepEqual(species.filter(isLegalLegendary), [], `floor ${floor}`);
+            assert.equal(pitMiniBossesOn(floor + CYCLE), species, `floor ${floor + CYCLE}`);
+        }
+    });
+
+    void it('has its source in the table, on the first floor it can stand on, with the Pit\'s gate', () => {
+        assert.deepEqual(guardianSourcesOf('Dwebble'), [
+            { kind: 'pit-mini-boss', dungeon: 'frosty-forest', floor: 10, gate: LEGALITY_TABLE.opens.pit },
+        ]);
+        for (const floor of floorsTo(CYCLE).filter(isPitMiniBossFloor)) {
+            for (const species of pitMiniBossesOn(floor)) {
+                const sources = guardianSourcesOf(species).filter(source => source.kind === 'pit-mini-boss');
+                assert.ok(sources.some(source => source.floor! <= floor && isPitMiniBossFloor(source.floor!)), `${species}, floor ${floor}`);
+            }
+        }
+    });
+});
+
+void describe('the prize of every 100th floor', () => {
+    void it('is the same legendary on every run (pmd-online doc 103 §4)', () => {
+        const prizes = { 100: 'Rayquaza', 200: 'Virizion', 300: 'Cosmog', 400: 'Melmetal', 500: 'Munkidori', 600: 'Latias', 700: 'Arceus' };
+        for (const [floor, species] of Object.entries(prizes)) {
+            assert.equal(guardianOn(Number(floor)), species);
+            assert.ok(guardianSourcesOf(species).some(source => source.kind === 'pit'), species);
+        }
+    });
+
+    void it('is a trial\'s source in the table on every floor of the cycle, 1000 and 2500 included', () => {
+        const registered = floorsTo(CYCLE).filter(isPitRegisteredPrizeFloor);
+        assert.ok(registered.includes(1000) && registered.includes(2500));
+        for (const floor of registered) {
+            assert.ok(guardianSourcesOf(guardianOn(floor)).some(source => source.kind === 'pit'), `floor ${floor}`);
+        }
+        assert.equal(new Set(registered.map(guardianOn)).size, 26);
+    });
+});

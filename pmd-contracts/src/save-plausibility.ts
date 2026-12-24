@@ -73,7 +73,7 @@ import { UNLOCK_LEDGER_CONFIG } from './unlock-ledger';
  * - `wild-not-obtainable`: a wild recruit no dungeon's pool spawns.
  * - `shiny-origin`, `legendary-origin`, `raid-not-scheduled`: a coat or a
  *   species its origin cannot produce.
- * - `boss-no-source`: a boss recruit no guardian or Pit trial is.
+ * - `boss-no-source`: a boss recruit no guardian, Pit trial or mini boss is.
  * - `not-yet-obtainable`: a boss or raid recruit the save's story progress
  *   has not opened a source for (its guardian's dungeon uncleared, the Pit
  *   or the raid not open).
@@ -751,7 +751,7 @@ function rosterFlags(file: PmdSaveBlob): SavePlausibilityFlag[] {
 
 /**
  * The checks against the save's story progress (legality.ts): a boss recruit
- * needs a guardian or Pit trial of its line whose gate the save has opened,
+ * needs a guardian, Pit trial or mini boss of its line whose gate the save has opened,
  * a raid prize the raid open, and a shiny pond catch the pond open. Read
  * against the file's own progress, which can only have grown since the
  * Pokémon joined: a gate shut now was shut then.
@@ -763,7 +763,7 @@ function progressGateFlags(entry: RosterEntry, at: string, who: string, progress
         const sources: GuardianSource[] = [];
         for (const name of lineOf(entry.species)) {
             for (const source of guardianSourcesOf(name)) {
-                // A Pit trial's prize is always shiny; a plain coat came from a revisit.
+                // A Pit trial's prize is always shiny; a plain coat came from a revisit or a mini boss.
                 if (source.kind === 'pit' && !shiny) continue;
                 sources.push(source);
             }
@@ -771,7 +771,7 @@ function progressGateFlags(entry: RosterEntry, at: string, who: string, progress
         if (sources.length === 0) {
             return [{
                 code: 'boss-no-source', field: `${at}.species`, base: null, file: entry.species,
-                note: `${who} is a boss recruit, and no guardian${shiny ? ' or Pit trial' : ''} is this species or one it evolves from.`,
+                note: `${who} is a boss recruit, and no guardian${shiny ? ', Pit trial' : ''} or Pit mini boss is this species or one it evolves from.`,
             }];
         }
         if (sources.some(source => legalGateOpen(source.gate, progress))) return [];
@@ -799,9 +799,9 @@ function progressGateFlags(entry: RosterEntry, at: string, who: string, progress
 }
 
 function describeSource(source: GuardianSource): string {
-    return source.kind === 'pit'
-        ? `the Pit's trial on floor ${source.floor} (the Pit opens with ${describeLegalGate(source.gate)})`
-        : `a revisit of ${source.dungeon} (${describeLegalGate(source.gate)})`;
+    if (source.kind === 'revisit') return `a revisit of ${source.dungeon} (${describeLegalGate(source.gate)})`;
+    const what = source.kind === 'pit' ? 'trial' : 'mini boss';
+    return `the Pit's ${what} on floor ${source.floor} (the Pit opens with ${describeLegalGate(source.gate)})`;
 }
 
 function unique<T>(value: T, index: number, list: readonly T[]): boolean {
