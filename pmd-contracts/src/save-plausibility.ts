@@ -21,6 +21,7 @@ import type { PmdSaveBlob } from './save-schema';
 import { saveProgressSummary } from './save-progress';
 import type { SaveBaseFigures } from './save-signature';
 import { saveSlotOf } from './save-slots';
+import { SEEDED_WEEKLY_REWARD } from './seeded-reward';
 import { findSpecies } from './species-catalog';
 import { pmdXpForLevel } from './transfer';
 import { UNLOCK_LEDGER_CONFIG } from './unlock-ledger';
@@ -388,7 +389,9 @@ function topOfCurveXp(levels: number): number {
  *   or by a withdrawal from the Post's vault, which lands there. So
  *   `perHour` is money's, and `burst` is a full board plus the vault's post
  *   credits a sitting can collect (`MARKET_CONFIG`: the raid claim, a rescue
- *   and the coin flip). A casino win pays the wallet, so it is not in it. What the wallet lost is added to the allowance (a deposit).
+ *   and the coin flip; and the Weekly Trial's grant, `SEEDED_WEEKLY_REWARD`).
+ *   A casino win pays the wallet, so it is not in it. What the wallet lost is
+ *   added to the allowance (a deposit).
  *   A market sale withdrawn from the vault is not bounded by anything here,
  *   and is the honest explanation of a large `bank-rate` flag.
  * - **Total EXP** (every roster entry's `xp`). `perHour`: every team member
@@ -408,7 +411,8 @@ export const SAVE_PLAUSIBILITY_RATES = {
             GAME_COPY.maxAcceptedMissions * maxNoticeMoney()
             + MARKET_CONFIG.raidPostCreditPoke
             + MARKET_CONFIG.rescuePostCreditPoke
-            + MARKET_CONFIG.coinFlipPostCreditPoke,
+            + MARKET_CONFIG.coinFlipPostCreditPoke
+            + SEEDED_WEEKLY_REWARD.caps.vaultPoke,
     },
     xp: {
         perHour: FLOORS_PER_HOUR * TEAM_SIZE * maxKillsPerFloor() * maxKillXp(),

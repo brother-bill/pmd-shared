@@ -15,6 +15,7 @@ import {
     SEEDED_TEAM_VERDICTS,
     SeededAttemptResultSchema,
     SeededAttemptTicketSchema,
+    SeededBoardRowSchema,
     SeededCheckpointRequestSchema,
     SeededTodayResponseSchema,
     pmdSchemas,
@@ -59,6 +60,8 @@ void describe('seeded attempts: the rules', () => {
         assert.deepEqual(Object.keys(SEEDED_ATTEMPT_ERROR_STATUS).sort(), [...SEEDED_ATTEMPT_ERROR_CODES].sort());
         assert.equal(SEEDED_ATTEMPT_ERROR_STATUS[SEEDED_ATTEMPT_ERRORS.dailySpent], 409);
         assert.equal(SEEDED_ATTEMPT_ERROR_STATUS[SEEDED_ATTEMPT_ERRORS.pace], 409);
+        assert.equal(SEEDED_ATTEMPT_ERRORS.rewardSpent, 'seeded.reward-spent');
+        assert.equal(SEEDED_ATTEMPT_ERROR_STATUS[SEEDED_ATTEMPT_ERRORS.rewardSpent], 409);
         assert.ok(Object.isFrozen(SEEDED_ATTEMPT_ERROR_STATUS));
     });
 });
@@ -94,6 +97,19 @@ void describe('seeded attempts: the wire', () => {
         for (const team of [...SEEDED_TEAM_VERDICTS, null]) assert.ok(SeededAttemptTicketSchema.safeParse({ ...ticket, team }).success, String(team));
         assert.equal(SeededAttemptTicketSchema.safeParse({ ...ticket, team: 'clean' }).success, false);
         assert.equal(SeededAttemptTicketSchema.safeParse(ticket).success, false, 'team is always answered');
+    });
+
+    void it('mark the weekly\'s rewarded attempt at the open, and refuse the mark on a daily', () => {
+        for (const rewarded of [true, false]) {
+            assert.deepEqual(OpenSeededAttemptRequestSchema.parse({ mode: 'weekly', generator: 17, rewarded }), { mode: 'weekly', generator: 17, rewarded });
+        }
+        // Absent is a practice attempt, as every open before the weekly reward.
+        assert.deepEqual(OpenSeededAttemptRequestSchema.parse({ mode: 'weekly', generator: 17 }), { mode: 'weekly', generator: 17 });
+        // The daily refuses the field, whatever its value: its one attempt is already the only one.
+        for (const rewarded of [true, false]) {
+            assert.equal(OpenSeededAttemptRequestSchema.safeParse({ mode: 'daily', generator: 17, rewarded }).success, false, String(rewarded));
+        }
+        assert.equal(OpenSeededAttemptRequestSchema.safeParse({ mode: 'weekly', generator: 17, rewarded: 'yes' }).success, false);
     });
 
     void it('take a checkpoint on floors 1 to 99 only, and no time', () => {
@@ -135,6 +151,28 @@ void describe('seeded attempts: the wire', () => {
         delete (result as Partial<typeof result>).seed;
         delete (result as Partial<typeof result>).closesAt;
         assert.deepEqual(SeededAttemptResultSchema.parse(result), result);
+    });
+
+    void it('say on the ticket whether the attempt is the rewarded one, and carry its grant on the result', () => {
+        const ticket = { attemptKey: KEY, mode: 'weekly', key: '2026-W52', generatorVersion: 20, seed: 5, startedAt: AT, closesAt: AT, team: null };
+        for (const rewarded of [true, false]) {
+            assert.deepEqual(SeededAttemptTicketSchema.parse({ ...ticket, rewarded }), { ...ticket, rewarded });
+        }
+        // An api-time older than the weekly reward sends no mark: absent reads as not rewarded.
+        assert.equal(SeededAttemptTicketSchema.parse(ticket).rewarded, undefined);
+
+        const result = { attemptKey: KEY, mode: 'weekly', key: '2026-W52', generatorVersion: 20, floor: 60, turns: 4000, outcome: 'fainted', startedAt: AT, floorAt: AT, endedAt: AT, team: null };
+        const reward = { seal: 3, vaultPoke: 1_500, items: [{ itemId: 'joy_seed', qty: 1 }], badges: ['trial-explorer', 'trial-expert'], eggSteps: true };
+        assert.deepEqual(SeededAttemptResultSchema.parse({ ...result, reward }), { ...result, reward });
+        assert.equal('reward' in SeededAttemptResultSchema.parse(result), false);
+        assert.equal(SeededAttemptResultSchema.safeParse({ ...result, reward: { ...reward, seal: 6 } }).success, false);
+    });
+
+    void it('show a weekly board row\'s seal, 0 to 5, and none on the daily\'s', () => {
+        const row = { rank: 1, userId: 7, you: true, alias: 'Brave Charizard #4821', aliasAvatar: 'charizard', floor: 60, outcome: 'fainted', timeMs: 900_000 };
+        assert.equal('seal' in SeededBoardRowSchema.parse(row), false);
+        for (const seal of [0, 3, 5]) assert.equal(SeededBoardRowSchema.parse({ ...row, seal }).seal, seal);
+        for (const seal of [-1, 6, 2.5]) assert.equal(SeededBoardRowSchema.safeParse({ ...row, seal }).success, false, String(seal));
     });
 
     void it('are components of the document', () => {
