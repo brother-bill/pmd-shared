@@ -3,17 +3,20 @@ import { describe, it } from 'node:test';
 import {
     AcceptGiftRequestSchema,
     AcceptGiftResponseSchema,
+    BUG_REPORT_KINDS,
     DeclineGiftResponseSchema,
     GIFT_ERRORS,
     GIFT_ERROR_CODES,
     GIFT_LIMITS,
     GIFT_REPLY_MODES,
     GIFT_STATUSES,
+    GiftAnswersSchema,
     GiftItemSchema,
     GiftPokemonSpecSchema,
     GiftReplyBodySchema,
     GiftReplyModeSchema,
     GiftsResponseSchema,
+    PLAYER_REPORT_REASONS,
     PlayerGiftSchema,
     ReplyToGiftRequestSchema,
     ReplyToGiftResponseSchema,
@@ -23,6 +26,8 @@ import {
     SAVE_ERRORS,
     SAVE_SCHEMA_VERSION,
     SaveResponseSchema,
+    type GiftAnswers,
+    type PlayerGift,
 } from '../src';
 
 const giftId = '5d2c3b1a-8f7e-4d6c-9b5a-1e2f3a4b5c6d';
@@ -273,6 +278,66 @@ void describe('money and item gifts (doc 81)', () => {
     void it('refuses a money or item gift from an old build as gift.update-required', () => {
         assert.equal(GIFT_ERRORS.updateRequired, 'gift.update-required');
         assert.ok(GIFT_ERROR_CODES.includes('gift.update-required'));
+    });
+});
+
+void describe('the report a gift answers (#7515)', () => {
+    const ticket: GiftAnswers = {
+        type: 'ticket', ticketId: 7515, kind: 'bug', quote: 'The stairs vanished on floor 3.', reportedAt: stamp,
+    };
+    const playerReport: GiftAnswers = { type: 'player-report', reason: 'chat', reportedAt: stamp };
+    const answer = { ...gift, pokemon: null, message: 'Fixed in the next update. Thank you!' };
+
+    void it('leaves a gift that answers nothing as it was: absent stays absent, null stays null', () => {
+        assert.equal(Object.hasOwn(PlayerGiftSchema.parse(gift), 'answers'), false);
+        assert.deepEqual(PlayerGiftSchema.parse({ ...gift, answers: null }), { ...gift, answers: null });
+        // Compiles only while `answers` is optional on the output type.
+        const built: PlayerGift = {
+            id: giftId, status: 'pending', pokemon: null, money: null, items: null, replyMode: 'none', reply: null,
+            createdAt: stamp, declinedAt: null,
+        };
+        assert.deepEqual(PlayerGiftSchema.parse(built), built);
+    });
+
+    void it('carries each type through the mailbox', () => {
+        const gifts = [{ ...answer, answers: ticket }, { ...answer, answers: playerReport }, gift];
+        assert.deepEqual(GiftsResponseSchema.parse({ gifts }), { gifts });
+        for (const kind of BUG_REPORT_KINDS) {
+            assert.deepEqual(GiftAnswersSchema.parse({ ...ticket, kind }), { ...ticket, kind });
+        }
+        for (const reason of PLAYER_REPORT_REASONS) {
+            assert.deepEqual(GiftAnswersSchema.parse({ ...playerReport, reason }), { ...playerReport, reason });
+        }
+    });
+
+    void it('quotes up to answerQuoteMax characters, or null when the report had no text', () => {
+        assert.equal(GIFT_LIMITS.answerQuoteMax, 500);
+        const longest = { ...ticket, quote: 'x'.repeat(GIFT_LIMITS.answerQuoteMax) };
+        assert.deepEqual(GiftAnswersSchema.parse(longest), longest);
+        assert.equal(GiftAnswersSchema.safeParse({ ...ticket, quote: `${longest.quote}x` }).success, false);
+        assert.deepEqual(GiftAnswersSchema.parse({ ...ticket, quote: null }), { ...ticket, quote: null });
+        // Null, never absent.
+        assert.equal(GiftAnswersSchema.safeParse({ ...ticket, quote: undefined }).success, false);
+    });
+
+    void it('refuses an unknown type and a malformed reference', () => {
+        for (const bad of [
+            { ...ticket, type: 'guild-report' }, { ticketId: 1, reportedAt: stamp }, { ...ticket, ticketId: 0 },
+            { ...ticket, ticketId: 1.5 }, { ...ticket, kind: 'praise' }, { ...ticket, reportedAt: 'yesterday' },
+            { ...playerReport, reason: 'smell' }, { ...playerReport, reportedAt: undefined },
+        ]) {
+            assert.equal(GiftAnswersSchema.safeParse(bad).success, false, JSON.stringify(bad));
+            assert.equal(PlayerGiftSchema.safeParse({ ...answer, answers: bad }).success, false, JSON.stringify(bad));
+        }
+    });
+
+    void it('strips everything but the reason and the time from a player report', () => {
+        const leaky = {
+            ...playerReport, quote: 'Riverbank said it', note: 'Riverbank said it', ticketId: 12, reportId: 12,
+            userId: 34, reportedName: 'Riverbank',
+        };
+        assert.deepEqual(GiftAnswersSchema.parse(leaky), playerReport);
+        assert.deepEqual(PlayerGiftSchema.parse({ ...answer, answers: leaky }), { ...answer, answers: playerReport });
     });
 });
 

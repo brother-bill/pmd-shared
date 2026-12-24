@@ -152,7 +152,7 @@ export interface GeneratorArgs {
 
 /**
  * `--source <checkout> [--at <commit> | --candidate <commit>] [--check]
- * [--content-only]`, each at most once.
+ * [--content-only]`, each at most once, after an optional leading `--`.
  */
 export function parseGeneratorArgs(args: readonly string[]): GeneratorArgs {
     const usage = new Error(
@@ -160,7 +160,8 @@ export function parseGeneratorArgs(args: readonly string[]): GeneratorArgs {
     );
     const values = new Map<string, string>();
     const flags = new Set<string>();
-    for (let i = 0; i < args.length; i++) {
+    // `pnpm run generate:<x> -- --check` hands the script its `--` too.
+    for (let i = args[0] === '--' ? 1 : 0; i < args.length; i++) {
         const arg = args[i];
         if (arg === '--check' || arg === '--content-only') {
             if (flags.has(arg)) throw usage;
