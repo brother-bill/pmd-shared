@@ -6,6 +6,7 @@ import {
     GUILD_EMBLEM_SHAPES,
     GUILD_EMBLEM_SYMBOLS,
     GUILD_ERROR_CODES,
+    GUILD_LAST_ONLINE,
     GUILD_LIMITS,
     GUILD_PLACEHOLDER_TAG,
     GUILD_ROLES,
@@ -136,6 +137,24 @@ async function runTests(): Promise<void> {
             };
             assert.deepEqual(MyGuildResponseSchema.parse(member), member);
             assert.deepEqual(MyGuildResponseSchema.parse({ ...none, invites: [request] }).invites, [request]);
+        });
+
+        await it('says when each member was last online on the caller\'s own guild only', () => {
+            const seenAt = '2026-12-24T18:00:00.000Z';
+            const mine = (members: unknown[]) => ({
+                membership: { guild: { ...guild, members }, role: 'leader', joinedAt: summary.foundedAt, renameAvailableAt: null, applications: [] },
+                invites: [], applications: [], rejoinAvailableAt: null,
+            });
+            const [member] = guild.members;
+            const seen = { ...member, lastOnlineAt: seenAt };
+            // Absent for a member not seen within the days kept, and for all of them from an older server.
+            assert.deepEqual(MyGuildResponseSchema.parse(mine([seen, member])).membership?.guild.members, [seen, member]);
+            for (const bad of ['yesterday', 0, null]) {
+                assert.equal(MyGuildResponseSchema.safeParse(mine([{ ...member, lastOnlineAt: bad }])).success, false, String(bad));
+            }
+            // A card anyone may open drops it, whatever the server put there.
+            assert.deepEqual(GuildCardSchema.parse({ ...guild, members: [seen] }).members, [member]);
+            assert.deepEqual(GUILD_LAST_ONLINE, { stepMinutes: 60, keptDays: 90 });
         });
 
         await it('founds with a valid name, tag and emblem, and declines without asking again by default', () => {
