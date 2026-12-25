@@ -3,6 +3,7 @@ export {
     SUPPORTED_SAVE_SCHEMA_VERSIONS,
     PmdProfileSchema,
     PmdStoryRecordSchema,
+    IQ_SKILLS_OFF_LIMIT,
     PmdRosterEntrySchema,
     PmdBagEntrySchema,
     PmdStorageEntrySchema,
@@ -193,6 +194,7 @@ export {
     isLegalMove,
     legalGateOpen,
     legalitySnapshot,
+    pitMiniBossesOn,
 } from './legality';
 export type { GuardianSource, LegalitySnapshot } from './legality';
 
@@ -378,7 +380,7 @@ export type { BoardDifficulty, BoardReward } from './board-rewards';
 // The deterministic draw shared by every generator here. Exported so the
 // server can seed its own one-off rolls (a Post credit's item) with the same
 // algorithm the client reproduces offline.
-export { hashString, mulberry32, pick } from './rng';
+export { hashString, mixSeed, mulberry32, pick } from './rng';
 
 export {
     COIN_FLIP_PRIZES,
@@ -908,6 +910,8 @@ export type { EvolutionEdge } from './evolution-edges.generated';
 // the pure replay the server re-runs over a user's ledger on every ingest.
 export {
     PIT_BOSS_INTERVAL,
+    PIT_MINI_BOSS_INTERVAL,
+    PIT_REGISTERED_PRIZE_INTERVAL,
     UNLOCK_FLAG_REASONS,
     UNLOCK_KINDS,
     UNLOCK_LEDGER_CONFIG,
@@ -922,6 +926,9 @@ export {
     UnlockPrereqSnapshotSchema,
     UnlockRunRefSchema,
     checkUnlockLedger,
+    isPitBossFloor,
+    isPitMiniBossFloor,
+    isPitRegisteredPrizeFloor,
 } from './unlock-ledger';
 export type {
     FlaggedUnlocksResponse,
@@ -1197,6 +1204,7 @@ export type {
 // moves and the level that travel, and the day's sends.
 export {
     TRAVEL_RULES,
+    isTravelLegendary,
     minecraftTravelLevel,
     travelLearnableMoves,
     travelMoves,
@@ -1735,6 +1743,9 @@ export {
     GUILD_EMBLEM_SHAPES,
     GUILD_EMBLEM_SYMBOLS,
     GUILD_ERROR_CODES,
+    GUILD_LAMPS,
+    GUILD_LAMP_DEEDS,
+    GUILD_LAST_ONLINE,
     GUILD_LIMITS,
     GUILD_PLACEHOLDER_TAG,
     GUILD_REQUEST_KINDS,
@@ -1747,11 +1758,17 @@ export {
     GuildEmblemSchema,
     GuildEmblemShapeSchema,
     GuildEmblemSymbolSchema,
+    GuildHomeSchema,
+    GuildHomesResponseSchema,
     GuildIdSchema,
     GuildInviteRequestSchema,
+    GuildLampDeedSchema,
+    GuildLampRowSchema,
+    GuildLampSchema,
     GuildMemberSchema,
     GuildMembershipSchema,
     GuildNameSchema,
+    GuildPennantSchema,
     GuildRequestKindSchema,
     GuildRequestSchema,
     GuildRoleSchema,
@@ -1760,6 +1777,8 @@ export {
     GuildStatsSchema,
     GuildSummarySchema,
     GuildTagSchema,
+    MyGuildCardSchema,
+    MyGuildMemberSchema,
     MyGuildResponseSchema,
     RenameGuildRequestSchema,
     UpdateGuildSettingsRequestSchema,
@@ -1777,9 +1796,15 @@ export type {
     GuildEmblemShape,
     GuildEmblemSymbol,
     GuildErrorCode,
+    GuildHome,
+    GuildHomesResponse,
     GuildInviteRequest,
+    GuildLamp,
+    GuildLampDeed,
+    GuildLampRow,
     GuildMember,
     GuildMembership,
+    GuildPennant,
     GuildRequest,
     GuildRequestKind,
     GuildRole,
@@ -1787,6 +1812,8 @@ export type {
     GuildSettings,
     GuildStats,
     GuildSummary,
+    MyGuildCard,
+    MyGuildMember,
     MyGuildResponse,
     RenameGuildRequest,
     UpdateGuildSettingsRequest,
@@ -1818,7 +1845,9 @@ export {
     isAcquisitionPoolMember,
 } from './acquisition-catalog.generated';
 export type {
+    AcquisitionBoss,
     AcquisitionCatalog,
+    AcquisitionCoatOdds,
     AcquisitionDungeon,
     AcquisitionGender,
     AcquisitionPoolEntry,
@@ -1855,6 +1884,29 @@ export {
     isAcquisitionPoolMemberIn,
     acquisitionEligibility,
     acquisitionEligibilityIn,
+    // Run numbers, receipts and registering after a run.
+    REGISTRATION_CONFIG,
+    REGISTRATION_ERRORS,
+    REGISTRATION_ERROR_CODES,
+    RECEIPT_KINDS,
+    RunNumberKeySchema,
+    RunNumberRequestSchema,
+    RunNumberSchema,
+    ReceiptKeySchema,
+    ReceiptKindSchema,
+    ReceiptRequestItemSchema,
+    RequestReceiptsRequestSchema,
+    RecruitReceiptSchema,
+    ReceiptResultSchema,
+    RequestReceiptsResponseSchema,
+    RegistrationPlacesSchema,
+    ReceiptPageSchema,
+    RegisterReceiptsRequestSchema,
+    RegisterReceiptResultSchema,
+    RegisterReceiptsResponseSchema,
+    acquisitionBossIn,
+    acquisitionPitBossIn,
+    acquisitionCoatOdds,
 } from './acquisition';
 export type {
     AcquisitionErrorCode,
@@ -1868,7 +1920,27 @@ export type {
     AcquisitionEligibility,
     AcquisitionCatalogMismatchRefusal,
     NamedAcquisitionCatalog,
+    RegistrationErrorCode,
+    RunNumberRequest,
+    RunNumber,
+    ReceiptKind,
+    ReceiptRequestItem,
+    RequestReceiptsRequest,
+    RecruitReceipt,
+    ReceiptResult,
+    RequestReceiptsResponse,
+    RegistrationPlaces,
+    ReceiptPage,
+    RegisterReceiptsRequest,
+    RegisterReceiptResult,
+    RegisterReceiptsResponse,
 } from './acquisition';
+
+// The game's two coat formulas, and the vectors both halves are held to.
+export { COAT_NUMBER_MAX, bossCoatRoll, isShinyRoll, wildCoatRoll } from './coat-roll';
+export type { CoatRun } from './coat-roll';
+export { COAT_ROLL_VECTORS } from './coat-roll-vectors';
+export type { BossCoatVector, CoatRollVectors, WildCoatVector } from './coat-roll-vectors';
 
 // Per-locale translation staleness: the manifest pmd-online's i18n
 // maintenance script and api-time's admin translation endpoints both keep.

@@ -41,6 +41,10 @@ export {
  * `buildEnemyPool` filters them, each pool species' dex number and gender, and
  * the base shiny rate. The server checks a slot request against it and rolls
  * coat and gender from it, so every value is read from committed PMD inputs.
+ *
+ * Beside them, every dungeon's boss with its group size, in the registry's
+ * order, which is the Pit's; how many floors the Pit spends on each; the
+ * legendaries among the species it names; and the coat odds.
  */
 
 const REGISTRY = 'src/app/shared/config/dungeon-registry.ts';
@@ -49,6 +53,10 @@ const SPAWN_TABLES = 'src/app/features/dungeon/config/dungeon-spawn-tables.gener
 const BALANCE_CONFIG = 'src/app/shared/config/balance.config.ts';
 const SPECIES_ADAPTER = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
 const GENERATIONS = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
+const PIT_CONFIG = 'src/app/shared/config/pit-config.ts';
+const LEGENDARY = 'src/app/shared/lib/pokemon-data/legendary.ts';
+/** pmd-online's own name for this library: pit-config and its imports read it, lazily. */
+const THIS_LIBRARY = '@singularity/pmd-contracts';
 /** The registry holds 104 dungeons; far fewer means a truncated input, not content. */
 const MIN_DUNGEONS = 100;
 /** `getPMDSpriteInfo`'s Substitute id: a species `buildEnemyPool` drops. */
@@ -69,10 +77,23 @@ interface PoolEntry {
     species: string;
     floors: [number, number] | null;
 }
+interface Boss {
+    dungeonId: string;
+    floors: number;
+    species: string;
+    count: number;
+    dexNo: number;
+    gender: Gender;
+}
 interface Catalog {
     rareCoatChance: number;
     dungeons: Record<string, { floors: number; pool: PoolEntry[] }>;
     species: Record<string, { dexNo: number; gender: Gender }>;
+    /** These four are absent from a catalog generated before 2026-12-24. */
+    coatOdds?: { wild: number; boss: number; legendary: number };
+    bosses?: Boss[];
+    pitSegmentFloors?: number;
+    legendaries?: string[];
 }
 
 /**
@@ -125,7 +146,16 @@ export function evaluateCatalog(
     packages: PackageLoader,
 ): string {
     const pins = new Map<string, string>();
+    // This library's own exports are never read through pmd-online: they are
+    // re-exported lazily, and any read while loading fails generation.
+    const library = new Proxy(Object.freeze({}), {
+        get(_target, key) {
+            if (key === '__esModule') return true;
+            throw new Error(`pmd-online input read ${THIS_LIBRARY}.${String(key)} while loading`);
+        },
+    });
     const { load, hashes } = createModuleLoader(read, 'catalog', specifier => {
+        if (specifier === THIS_LIBRARY) return library;
         if (!PINNED_PACKAGES.includes(specifier))
             throw new Error(`Unsupported import: ${specifier}`);
         const pinned = packages(specifier);
@@ -138,6 +168,8 @@ export function evaluateCatalog(
     const { BALANCE: balance } = load(BALANCE_CONFIG);
     const { getPMDSpriteInfo } = load(SPECIES_ADAPTER);
     const { pmdGenerations } = load(GENERATIONS);
+    const { PIT_SEGMENT_FLOORS: segmentFloors, pitSegmentDef } = load(PIT_CONFIG);
+    const { isLegendarySpecies } = load(LEGENDARY);
     if (!Array.isArray(registry) || registry.length < MIN_DUNGEONS) {
         throw new Error('DUNGEON_REGISTRY is missing or truncated');
     }
@@ -148,24 +180,81 @@ export function evaluateCatalog(
     const generation = (pmdGenerations as { get?: (gen: number) => unknown } | undefined)?.get?.(
         9,
     ) as { species?: { get?: (name: string) => unknown } } | undefined;
-    if (typeof generation?.species?.get !== 'function') throw new Error('Missing pmdGenerations');
-    const rareCoatChance = (balance as { shinySpawnChance?: unknown } | undefined)
-        ?.shinySpawnChance;
-    if (typeof rareCoatChance !== 'number' || !(rareCoatChance > 0 && rareCoatChance < 1)) {
-        throw new Error('Missing or invalid BALANCE.shinySpawnChance');
-    }
+    const dex = generation?.species;
+    if (typeof dex?.get !== 'function') throw new Error('Missing pmdGenerations');
+    if (typeof pitSegmentDef !== 'function') throw new Error('Missing pitSegmentDef');
+    if (typeof isLegendarySpecies !== 'function') throw new Error('Missing isLegendarySpecies');
+    const odds = (name: string): number => {
+        const value = (balance as Record<string, unknown> | undefined)?.[name];
+        if (typeof value !== 'number' || !(value > 0 && value < 1)) {
+            throw new Error(`Missing or invalid BALANCE.${name}`);
+        }
+        return value;
+    };
+    const rareCoatChance = odds('shinySpawnChance');
+    const coatOdds = {
+        wild: rareCoatChance,
+        boss: odds('shinyBossChance'),
+        legendary: odds('legendaryShinyChance'),
+    };
+
+    /** A species' dex number and gender, under its own name in the dex. */
+    const identify = (species: string): { dexNo: number; gender: Gender } => {
+        const data = dex.get?.(species) as
+            | { name?: unknown; num?: unknown; gender?: unknown; genderRatio?: { M?: unknown } }
+            | undefined;
+        if (data?.name !== species) {
+            throw new Error(`Species ${species} does not resolve under its own name`);
+        }
+        return {
+            dexNo: positiveInteger(data.num, `dex number of ${species}`, 1025),
+            gender: genderOf(species, data),
+        };
+    };
+    /** The dex number a species' sprite is filed under; null for the Substitute. */
+    const spriteDexNo = (species: string): number | null => {
+        const sprite = (getPMDSpriteInfo as (name: string) => { spriteId?: unknown } | undefined)(
+            species,
+        );
+        if (sprite?.spriteId === SUBSTITUTE_SPRITE_ID) return null;
+        if (typeof sprite?.spriteId !== 'string' || !/^\d{4}$/.test(sprite.spriteId)) {
+            throw new Error(`Invalid sprite id for ${species}`);
+        }
+        return Number(sprite.spriteId);
+    };
 
     const catalog: Catalog = { rareCoatChance, dungeons: {}, species: {} };
+    const bosses: Boss[] = [];
     const seen = new Set<string>();
     const speciesNames = new Set<string>();
     for (const value of registry) {
-        const dungeon = value as { id?: unknown; floors?: unknown };
+        const dungeon = value as {
+            id?: unknown;
+            floors?: unknown;
+            boss?: { species?: unknown; dexNo?: unknown; count?: unknown };
+        };
         const id = catalogKey(dungeon.id, 'dungeon id');
         if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || seen.has(id)) {
             throw new Error(`Invalid or duplicate dungeon id: ${id}`);
         }
         seen.add(id);
         const floors = positiveInteger(dungeon.floors, `floors for ${id}`, 1000);
+        const { boss } = dungeon;
+        if (!boss) throw new Error(`Missing boss of ${id}`);
+        const bossSpecies = catalogKey(boss.species, `boss of ${id}`);
+        // A boss with no sprite of its own fights as the Substitute, so only the
+        // dex is asked, and held to the registry's own number.
+        const bossIdentity = identify(bossSpecies);
+        if (boss.dexNo !== bossIdentity.dexNo) {
+            throw new Error(`Boss of ${id}, ${bossSpecies}, is not dex ${String(boss.dexNo)}`);
+        }
+        bosses.push({
+            dungeonId: id,
+            floors,
+            species: bossSpecies,
+            count: positiveInteger(boss.count ?? 1, `boss count for ${id}`, 8),
+            ...bossIdentity,
+        });
         if (!own(tables, id)) continue;
         const table = (tables as Record<string, unknown>)[id];
         if (!Array.isArray(table)) throw new Error(`Invalid spawn table: ${id}`);
@@ -186,25 +275,18 @@ export function evaluateCatalog(
                 if (band[0] > band[1])
                     throw new Error(`Inverted floor band for ${species} in ${id}`);
             }
-            const sprite = (
-                getPMDSpriteInfo as (name: string) => { spriteId?: unknown } | undefined
-            )(species);
-            if (sprite?.spriteId === SUBSTITUTE_SPRITE_ID) continue;
-            if (typeof sprite?.spriteId !== 'string' || !/^\d{4}$/.test(sprite.spriteId)) {
-                throw new Error(`Invalid sprite id for ${species}`);
-            }
-            const dexNo = Number(sprite.spriteId);
-            const data = generation.species.get(species) as
-                | { name?: unknown; num?: unknown; gender?: unknown; genderRatio?: { M?: unknown } }
-                | undefined;
-            if (data?.name !== species || data.num !== dexNo) {
+            const dexNo = spriteDexNo(species);
+            // A species with no sprite never spawns (`buildEnemyPool`).
+            if (dexNo === null) continue;
+            const identity = identify(species);
+            if (identity.dexNo !== dexNo) {
                 throw new Error(
                     `Species ${species} does not resolve to dex ${dexNo} under its own name`,
                 );
             }
             if (!speciesNames.has(species)) {
                 speciesNames.add(species);
-                catalog.species[species] = { dexNo, gender: genderOf(species, data) };
+                catalog.species[species] = identity;
             }
             pool.set(`${species}\u0000${band ? band.join('-') : ''}`, { species, floors: band });
         }
@@ -223,6 +305,26 @@ export function evaluateCatalog(
         throw new Error('No dungeon has a recruit pool');
     catalog.dungeons = sortedRecord(catalog.dungeons);
     catalog.species = sortedRecord(catalog.species);
+    catalog.coatOdds = coatOdds;
+    catalog.bosses = bosses;
+    catalog.pitSegmentFloors = positiveInteger(segmentFloors, 'PIT_SEGMENT_FLOORS', 1000);
+    // The Pit's rule as the library reads it (`acquisitionPitBossIn`): the
+    // bosses in this order, a segment each, over and over. Held to
+    // pitSegmentDef over two laps.
+    for (let floor = 1; floor <= 2 * catalog.pitSegmentFloors * bosses.length; floor++) {
+        const def = (pitSegmentDef as (floor: number) => { id?: unknown } | undefined)(floor);
+        const expected =
+            bosses[Math.floor((floor - 1) / catalog.pitSegmentFloors) % bosses.length].dungeonId;
+        if (def?.id !== expected) throw new Error(`pitSegmentDef(${floor}) is not ${expected}`);
+    }
+    catalog.legendaries = [...new Set([...speciesNames, ...bosses.map(boss => boss.species)])]
+        .filter(species => {
+            const legendary = (isLegendarySpecies as (name: string) => unknown)(species);
+            if (typeof legendary !== 'boolean')
+                throw new Error(`Invalid isLegendarySpecies(${species})`);
+            return legendary;
+        })
+        .sort(compare);
     for (const name of PINNED_PACKAGES) {
         if (!pins.has(name)) throw new Error(`Species data was not read through ${name}`);
     }
@@ -251,6 +353,9 @@ const FREEZE: readonly string[] = [
 /** `export const <name>: AcquisitionCatalog = freeze({ … });`, one line per entry. */
 function renderCatalogLiteral(name: string, catalog: Catalog): string[] {
     const json = JSON.stringify;
+    const gender = (value: Gender): string =>
+        typeof value === 'string' ? json(value) : `{ male: ${json(value.male)} }`;
+    const { coatOdds, bosses, pitSegmentFloors, legendaries } = catalog;
     const pool = (entry: PoolEntry): string =>
         `            { species: ${json(entry.species)}, floors: ${
             entry.floors ? `[${entry.floors.join(', ')}]` : 'null'
@@ -268,13 +373,35 @@ function renderCatalogLiteral(name: string, catalog: Catalog): string[] {
         '    species: {',
         ...Object.entries(catalog.species).map(
             ([species, entry]) =>
-                `        ${json(species)}: { dexNo: ${entry.dexNo}, gender: ${
-                    typeof entry.gender === 'string'
-                        ? json(entry.gender)
-                        : `{ male: ${json(entry.gender.male)} }`
-                } },`,
+                `        ${json(species)}: { dexNo: ${entry.dexNo}, gender: ${gender(entry.gender)} },`,
         ),
         '    },',
+        // A catalog from before these fields is rendered without them.
+        ...(coatOdds
+            ? [
+                  `    coatOdds: { wild: ${json(coatOdds.wild)}, boss: ${json(
+                      coatOdds.boss,
+                  )}, legendary: ${json(coatOdds.legendary)} },`,
+              ]
+            : []),
+        ...(bosses
+            ? [
+                  '    bosses: [',
+                  ...bosses.map(
+                      boss =>
+                          `        { dungeonId: ${json(boss.dungeonId)}, floors: ${
+                              boss.floors
+                          }, species: ${json(boss.species)}, count: ${boss.count}, dexNo: ${
+                              boss.dexNo
+                          }, gender: ${gender(boss.gender)} },`,
+                  ),
+                  '    ],',
+              ]
+            : []),
+        ...(pitSegmentFloors ? [`    pitSegmentFloors: ${pitSegmentFloors},`] : []),
+        ...(legendaries
+            ? ['    legendaries: [', ...legendaries.map(name => `        ${json(name)},`), '    ],']
+            : []),
         '});',
     ];
 }
@@ -314,11 +441,41 @@ function render(
         '    readonly gender: AcquisitionGender;',
         '}',
         '',
+        "/** A dungeon's boss. */",
+        'export interface AcquisitionBoss {',
+        '    readonly dungeonId: string;',
+        "    /** The dungeon's regular floors; the boss is on the one after them. */",
+        '    readonly floors: number;',
+        '    readonly species: string;',
+        '    /** How many stand on the floor: 1, or more for a boss that fights as a group. */',
+        '    readonly count: number;',
+        '    readonly dexNo: number;',
+        '    readonly gender: AcquisitionGender;',
+        '}',
+        '',
+        "/** The game's shiny odds. */",
+        'export interface AcquisitionCoatOdds {',
+        '    /** `BALANCE.shinySpawnChance`. */',
+        '    readonly wild: number;',
+        '    /** `BALANCE.shinyBossChance`. */',
+        '    readonly boss: number;',
+        '    /** `BALANCE.legendaryShinyChance`: a legendary, wild or a boss. */',
+        '    readonly legendary: number;',
+        '}',
+        '',
         'export interface AcquisitionCatalog {',
         '    /** The base shiny rate, `BALANCE.shinySpawnChance`. */',
         '    readonly rareCoatChance: number;',
         '    readonly dungeons: Readonly<Record<string, AcquisitionDungeon>>;',
         '    readonly species: Readonly<Record<string, AcquisitionSpecies>>;',
+        '    // The rest is absent from a catalog generated before 2026-12-24.',
+        '    readonly coatOdds?: AcquisitionCoatOdds;',
+        "    /** Every dungeon's boss, in the registry's order, which is the Pit's. */",
+        '    readonly bosses?: readonly AcquisitionBoss[];',
+        '    /** How many Pit floors each dungeon of `bosses` lasts. */',
+        '    readonly pitSegmentFloors?: number;',
+        '    /** The legendary and mythical species among those the catalog names. */',
+        '    readonly legendaries?: readonly string[];',
         '}',
         '',
         `export const ACQUISITION_CATALOG_VERSION = '${version}';`,

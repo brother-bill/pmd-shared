@@ -1,7 +1,7 @@
 import { LEGALITY_TABLE, type LegalGate } from './legality-table.generated';
 import { rankTierForRp } from './register';
 import type { PmdSaveBlob } from './save-schema';
-import { PIT_BOSS_INTERVAL } from './unlock-ledger';
+import { isPitMiniBossFloor, PIT_BOSS_INTERVAL, PIT_MINI_BOSS_INTERVAL } from './unlock-ledger';
 
 /**
  * Reading the legality table (legality-table.generated.ts) against a save:
@@ -101,12 +101,31 @@ export function describeLegalGate(gate: LegalGate): string {
 
 /** Where a boss recruit of one species can honestly come from, and what opens it. */
 export interface GuardianSource {
-    readonly kind: 'revisit' | 'pit';
-    /** The guardian's dungeon (`revisit`), or the dungeon whose segment holds the Pit trial (`pit`). */
+    readonly kind: 'revisit' | 'pit' | 'pit-mini-boss';
+    /** The guardian's dungeon (`revisit`), or the dungeon whose segment the Pit floor is in (the other two). */
     readonly dungeon: string;
-    /** The first Pit floor whose trial is this guardian (`pit` only). */
+    /** The first Pit floor in that segment whose trial (`pit`) or mini boss (`pit-mini-boss`) can be this species. */
     readonly floor?: number;
+    /** The coats it joins in here: `shiny` for a Pit trial and a boss that fights as a group; `any` for the Pit's mini bosses. */
+    readonly joins: 'any' | 'shiny';
     readonly gate: LegalGate;
+}
+
+/** Which segment of the Pit `floor` is in, an index into `guardians` (pmd-online's `pitSegmentDef`). */
+function pitSegmentOf(floor: number): number {
+    return Math.floor((floor - 1) / LEGALITY_TABLE.pit.segmentFloors) % LEGALITY_TABLE.guardians.length;
+}
+
+/**
+ * Who the mini boss on Pit floor `floor` can be, sorted by name: that floor's
+ * strongest wild Pokémon, never a legendary (pmd-online doc 103 §2.2). The
+ * run's seed picks one. Empty on a floor with no mini boss.
+ *
+ * The table lists each segment's last floor, which is where every mini boss
+ * is: `PIT_MINI_BOSS_INTERVAL` is a multiple of `segmentFloors`.
+ */
+export function pitMiniBossesOn(floor: number): readonly string[] {
+    return isPitMiniBossFloor(floor) ? LEGALITY_TABLE.pit.miniBosses[pitSegmentOf(floor)] : [];
 }
 
 let sourcesBySpecies: ReadonlyMap<string, readonly GuardianSource[]> | undefined;
@@ -115,12 +134,15 @@ let sourcesBySpecies: ReadonlyMap<string, readonly GuardianSource[]> | undefined
  * Every source a boss recruit can come from, by exact species, built on
  * first use:
  *
- * - `revisit`: a recruitable guardian joins on a revisit of its dungeon
- *   (pmd-online `maybeRecruitBoss`: the dungeon is already cleared), in its
- *   own coat or, on the visit's roll, a shiny one.
+ * - `revisit`: a guardian joins at its dungeon once that is cleared
+ *   (pmd-online `maybeRecruitBoss`), in its own coat or, on the visit's roll,
+ *   a shiny one. In a boss that fights as a group, each shiny member joins
+ *   and a plain one never does.
  * - `pit`: the Pit's trial on floor `k × PIT_BOSS_INTERVAL` holds the guardian
  *   of the segment that floor falls in (`pitSegmentDef`), always shiny, once
  *   the Pit opens. The first floor each guardian is a trial on.
+ * - `pit-mini-boss`: a mini boss of the Pit (`pitMiniBossesOn`), in either
+ *   coat, once the Pit opens. The first floor of each segment that has one.
  */
 function guardianSources(): ReadonlyMap<string, readonly GuardianSource[]> {
     if (!sourcesBySpecies) {
@@ -132,13 +154,12 @@ function guardianSources(): ReadonlyMap<string, readonly GuardianSource[]> {
             sources.set(species, list);
         };
         for (const guardian of table.guardians) {
-            if (guardian.recruitable) {
-                add(guardian.species, {
-                    kind: 'revisit',
-                    dungeon: guardian.dungeon,
-                    gate: { kind: 'cleared', dungeonId: guardian.dungeon },
-                });
-            }
+            add(guardian.species, {
+                kind: 'revisit',
+                dungeon: guardian.dungeon,
+                joins: guardian.joins,
+                gate: { kind: 'cleared', dungeonId: guardian.dungeon },
+            });
         }
         // Trial k's segment is ⌊(k·I − 1) / segmentFloors⌋ mod n; the sequence
         // repeats within n trials, so n of them reach every guardian it ever will.
@@ -146,18 +167,28 @@ function guardianSources(): ReadonlyMap<string, readonly GuardianSource[]> {
         const seen = new Set<number>();
         for (let k = 1; k <= count; k++) {
             const floor = k * PIT_BOSS_INTERVAL;
-            const segment = Math.floor((floor - 1) / table.pit.segmentFloors) % count;
+            const segment = pitSegmentOf(floor);
             if (seen.has(segment)) continue;
             seen.add(segment);
             const guardian = table.guardians[segment];
-            add(guardian.species, { kind: 'pit', dungeon: guardian.dungeon, floor, gate: table.opens.pit });
+            add(guardian.species, { kind: 'pit', dungeon: guardian.dungeon, floor, joins: 'shiny', gate: table.opens.pit });
+        }
+        // The mini bosses repeat with the trials, so the same floors reach them all.
+        const withMiniBoss = new Set<number>();
+        for (let floor = PIT_MINI_BOSS_INTERVAL; floor <= count * PIT_BOSS_INTERVAL; floor += PIT_MINI_BOSS_INTERVAL) {
+            const segment = pitSegmentOf(floor);
+            if (!isPitMiniBossFloor(floor) || withMiniBoss.has(segment)) continue;
+            withMiniBoss.add(segment);
+            for (const species of pitMiniBossesOn(floor)) {
+                add(species, { kind: 'pit-mini-boss', dungeon: table.guardians[segment].dungeon, floor, joins: 'any', gate: table.opens.pit });
+            }
         }
         sourcesBySpecies = sources;
     }
     return sourcesBySpecies;
 }
 
-/** The sources a boss recruit of exactly `species` can come from; empty when no guardian is it. */
+/** The sources a boss recruit of exactly `species` can come from; empty when no guardian or mini boss is it. */
 export function guardianSourcesOf(species: string): readonly GuardianSource[] {
     return guardianSources().get(species) ?? [];
 }

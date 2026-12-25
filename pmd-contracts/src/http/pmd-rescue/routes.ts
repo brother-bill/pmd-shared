@@ -239,7 +239,7 @@ export const pmdCompleteRescue = defineRoute({
         400: { description: '`id` is not an integer, or refused: `rescue-withdrawn`, `claim-expired` or `rescue-too-soon`', body: PmdErrorResponse },
         ...signedIn,
         404: jobNotFound,
-        ...throttled('rescue-write'),
+        ...throttled('rescue-run'),
     },
 });
 
@@ -293,7 +293,7 @@ export const pmdStartRescue = defineRoute({
         400: { description: '`id` is not an integer, or refused: `rescue-withdrawn` or `claim-expired`', body: PmdErrorResponse },
         ...signedIn,
         404: jobNotFound,
-        ...throttled('rescue-write'),
+        ...throttled('rescue-run'),
     },
 });
 

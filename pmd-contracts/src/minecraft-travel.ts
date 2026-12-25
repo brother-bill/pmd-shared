@@ -222,6 +222,8 @@ export const MINECRAFT_TRAVEL_ERRORS = {
     inProgress: 'minecraft_travel_in_progress',
     /** 409 — the account has made the day's sends to Minecraft (`TRAVEL_RULES.sendsPerDay`). */
     dailySendLimit: 'minecraft_travel_daily_send_limit',
+    /** 409 — no more legendaries to Minecraft today (`TRAVEL_RULES.minecraftLegendariesPerDay`). */
+    dailyLegendaryLimit: 'minecraft_travel_daily_legendary_limit',
 } as const;
 
 // ── the server-to-api-time API ─────────────────────────────────────────────
