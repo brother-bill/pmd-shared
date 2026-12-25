@@ -27,12 +27,19 @@ const balancePath = 'src/app/shared/config/balance.config.ts';
 const adapterPath = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
 const generationsPath = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
 const coveragePath = 'src/app/shared/config/sprite-coverage.ts';
+const pitPath = 'src/app/shared/config/pit-config.ts';
+const legendaryPath = 'src/app/shared/lib/pokemon-data/legendary.ts';
 
 const inputs: Record<string, string> = {
     [registryPath]: `
         import { BALANCE } from './balance.config';
         export const DUNGEON_REGISTRY = Array.from({ length: 100 }, (_, i) => ({
             id: 'dungeon-' + (i + 1), floors: BALANCE.floors,
+            boss: [
+                { species: 'Missingno', dexNo: 999 },
+                { species: 'Magnemite', dexNo: 81, count: 2 },
+                { species: 'Mewtwo', dexNo: 150 },
+            ][i] ?? { species: 'Chansey', dexNo: 113 },
         }));`,
     [tablesPath]: `
         import type { SpawnEntry } from './dungeon-registry';
@@ -47,7 +54,22 @@ const inputs: Record<string, string> = {
             'dungeon-3': [{ species: 'Magnemite', weight: 1 }, { species: 'Chansey', weight: 1, floors: [2, 2] }],
             'unlisted': [{ species: 'Pidgey', weight: 1 }],
         };`,
-    [balancePath]: `export const BALANCE = { floors: 5, shinySpawnChance: 1 / 256 };`,
+    [balancePath]: `export const BALANCE = {
+        floors: 5, shinySpawnChance: 1 / 256, shinyBossChance: 1 / 64, legendaryShinyChance: 1 / 512,
+    };`,
+    [pitPath]: `
+        import { PIT_BOSS_INTERVAL } from '@singularity/pmd-contracts';
+        import { DUNGEON_REGISTRY } from './dungeon-registry';
+        export { PIT_BOSS_INTERVAL };
+        export const PIT_SEGMENT_FLOORS = 5;
+        export function pitSegmentDef(floor: number) {
+            return DUNGEON_REGISTRY[Math.floor((floor - 1) / PIT_SEGMENT_FLOORS) % DUNGEON_REGISTRY.length];
+        }`,
+    [legendaryPath]: `
+        import { pmdGenerations } from './pmd-generations';
+        export function isLegendarySpecies(name: string): boolean {
+            return (pmdGenerations.get(9).species.get(name)?.tags ?? []).includes('Restricted Legendary');
+        }`,
     [adapterPath]: `
         import { pmdGenerations as gens } from './pmd-generations';
         import { hasSprite } from '../../config/sprite-coverage';
@@ -64,12 +86,13 @@ const inputs: Record<string, string> = {
 
 const species: Record<
     string,
-    { name: string; num: number; gender?: string; genderRatio?: { M: number } }
+    { name: string; num: number; gender?: string; genderRatio?: { M: number }; tags?: string[] }
 > = {
     Pidgey: { name: 'Pidgey', num: 16, genderRatio: { M: 0.5 } },
     Onix: { name: 'Onix', num: 95 },
     Magnemite: { name: 'Magnemite', num: 81, gender: 'N' },
     Chansey: { name: 'Chansey', num: 113, gender: 'F', genderRatio: { M: 0 } },
+    Mewtwo: { name: 'Mewtwo', num: 150, gender: 'N', tags: ['Restricted Legendary'] },
     Missingno: { name: 'Missingno', num: 999 },
 };
 
@@ -118,7 +141,9 @@ void it('emits pools exactly as buildEnemyPool filters them, with dex, gender an
         /"dungeon-3": \{ floors: 5, pool: \[\n {12}\{ species: "Chansey", floors: \[2, 2\] \},\n {12}\{ species: "Magnemite", floors: null \},/,
     );
     // A sprite-less species is dropped, and a dungeon left with no pool is not supported.
-    assert.doesNotMatch(output, /Missingno|"dungeon-2"|"unlisted"|"dungeon-4"/);
+    const { catalog } = readGeneratedCatalog(output);
+    assert.deepEqual(Object.keys(catalog.dungeons), ['dungeon-1', 'dungeon-3']);
+    assert.deepEqual(Object.keys(catalog.species), ['Chansey', 'Magnemite', 'Onix', 'Pidgey']);
     assert.match(output, /"Pidgey": \{ dexNo: 16, gender: \{ male: 0\.5 \} \},/);
     assert.match(output, /"Onix": \{ dexNo: 95, gender: \{ male: 0\.5 \} \},/);
     assert.match(output, /"Magnemite": \{ dexNo: 81, gender: "N" \},/);
@@ -128,6 +153,35 @@ void it('emits pools exactly as buildEnemyPool filters them, with dex, gender an
         assert.match(output, new RegExp(`// ${path}: [a-f0-9]{64}\n`));
     assert.match(output, /\/\/ @pkmn\/dex: 0\.10\.10 sha512-9fixture==\n/);
     assert.match(output, /\/\/ @pkmn\/data: 0\.10\.10 sha512-10fixture==\n/);
+});
+
+void it('lists every dungeon\'s boss in the registry\'s order, the Pit\'s segments, the odds and the legendaries', () => {
+    const { catalog } = readGeneratedCatalog(generate());
+    assert.deepEqual(catalog.coatOdds, { wild: 1 / 256, boss: 1 / 64, legendary: 1 / 512 });
+    assert.equal(catalog.pitSegmentFloors, 5);
+    // A dungeon with no pool (dungeon-2) still has its boss.
+    assert.equal(catalog.bosses?.length, 100);
+    assert.deepEqual(catalog.bosses.slice(0, 3), [
+        // No sprite of its own: never in a pool, still a boss.
+        { dungeonId: 'dungeon-1', floors: 5, species: 'Missingno', count: 1, dexNo: 999, gender: { male: 0.5 } },
+        { dungeonId: 'dungeon-2', floors: 5, species: 'Magnemite', count: 2, dexNo: 81, gender: 'N' },
+        { dungeonId: 'dungeon-3', floors: 5, species: 'Mewtwo', count: 1, dexNo: 150, gender: 'N' },
+    ]);
+    assert.deepEqual(catalog.legendaries, ['Mewtwo']);
+    // A boss no pool holds is not a pool species.
+    assert.equal(Object.hasOwn(catalog.species, 'Mewtwo'), false);
+});
+
+void it('carries a catalog from before the bosses over without inventing them', () => {
+    const old = generate()
+        .replace(/^ {4}coatOdds: .*\n/m, '')
+        .replace(/^ {4}bosses: \[\n(?: {8}.*\n)* {4}\],\n/m, '')
+        .replace(/^ {4}pitSegmentFloors: .*\n/m, '')
+        .replace(/^ {4}legendaries: \[\n(?: {8}.*\n)* {4}\],\n/m, '');
+    const { catalog } = readGeneratedCatalog(old);
+    assert.deepEqual(Object.keys(catalog), ['rareCoatChance', 'dungeons', 'species']);
+    assert.doesNotMatch(renderPreviousCatalog(old), /coatOdds|bosses|pitSegmentFloors|legendaries/);
+    assert.match(renderPreviousCatalog(generate()), /bosses: \[/);
 });
 
 void it('moves the version when any evaluated input or package pin changes, and only then', () => {
@@ -181,6 +235,18 @@ void it('refuses truncated, missing or invalid input instead of a partial catalo
         [
             replace(balancePath, 'shinySpawnChance: 1 / 256', 'shinySpawnChance: 2'),
             /shinySpawnChance/,
+        ],
+        [replace(balancePath, 'shinyBossChance: 1 / 64', 'shinyBossChance: 0'), /shinyBossChance/],
+        [replace(balancePath, 'legendaryShinyChance', 'renamed'), /legendaryShinyChance/],
+        [replace(registryPath, "'Mewtwo'", "'Mew'"), /Species Mew does not resolve/],
+        [replace(registryPath, 'dexNo: 150', 'dexNo: 151'), /Boss of dungeon-3, Mewtwo, is not dex 151/],
+        [replace(registryPath, 'count: 2', 'count: 9'), /Invalid boss count/],
+        [replace(registryPath, 'boss: [', 'guardian: ['), /Missing boss of dungeon-1/],
+        [replace(pitPath, '(floor - 1)', 'floor'), /pitSegmentDef\(5\) is not dungeon-1/],
+        [replace(pitPath, 'SEGMENT_FLOORS = 5', 'SEGMENT_FLOORS = 0'), /PIT_SEGMENT_FLOORS/],
+        [
+            replace(pitPath, 'SEGMENT_FLOORS = 5', 'SEGMENT_FLOORS = PIT_BOSS_INTERVAL'),
+            /read @singularity\/pmd-contracts\.PIT_BOSS_INTERVAL while loading/,
         ],
         [replace(tablesPath, 'floors: [3, 4]', 'floors: [4, 3]'), /Inverted floor band/],
         [replace(tablesPath, 'floors: [3, 4]', 'floors: [0, 4]'), /Invalid floor band/],

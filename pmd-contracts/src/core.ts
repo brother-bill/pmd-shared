@@ -380,7 +380,7 @@ export type { BoardDifficulty, BoardReward } from './board-rewards';
 // The deterministic draw shared by every generator here. Exported so the
 // server can seed its own one-off rolls (a Post credit's item) with the same
 // algorithm the client reproduces offline.
-export { hashString, mulberry32, pick } from './rng';
+export { hashString, mixSeed, mulberry32, pick } from './rng';
 
 export {
     COIN_FLIP_PRIZES,
@@ -1204,6 +1204,7 @@ export type {
 // moves and the level that travel, and the day's sends.
 export {
     TRAVEL_RULES,
+    isTravelLegendary,
     minecraftTravelLevel,
     travelLearnableMoves,
     travelMoves,
@@ -1844,7 +1845,9 @@ export {
     isAcquisitionPoolMember,
 } from './acquisition-catalog.generated';
 export type {
+    AcquisitionBoss,
     AcquisitionCatalog,
+    AcquisitionCoatOdds,
     AcquisitionDungeon,
     AcquisitionGender,
     AcquisitionPoolEntry,
@@ -1881,6 +1884,29 @@ export {
     isAcquisitionPoolMemberIn,
     acquisitionEligibility,
     acquisitionEligibilityIn,
+    // Run numbers, receipts and registering after a run.
+    REGISTRATION_CONFIG,
+    REGISTRATION_ERRORS,
+    REGISTRATION_ERROR_CODES,
+    RECEIPT_KINDS,
+    RunNumberKeySchema,
+    RunNumberRequestSchema,
+    RunNumberSchema,
+    ReceiptKeySchema,
+    ReceiptKindSchema,
+    ReceiptRequestItemSchema,
+    RequestReceiptsRequestSchema,
+    RecruitReceiptSchema,
+    ReceiptResultSchema,
+    RequestReceiptsResponseSchema,
+    RegistrationPlacesSchema,
+    ReceiptPageSchema,
+    RegisterReceiptsRequestSchema,
+    RegisterReceiptResultSchema,
+    RegisterReceiptsResponseSchema,
+    acquisitionBossIn,
+    acquisitionPitBossIn,
+    acquisitionCoatOdds,
 } from './acquisition';
 export type {
     AcquisitionErrorCode,
@@ -1894,7 +1920,27 @@ export type {
     AcquisitionEligibility,
     AcquisitionCatalogMismatchRefusal,
     NamedAcquisitionCatalog,
+    RegistrationErrorCode,
+    RunNumberRequest,
+    RunNumber,
+    ReceiptKind,
+    ReceiptRequestItem,
+    RequestReceiptsRequest,
+    RecruitReceipt,
+    ReceiptResult,
+    RequestReceiptsResponse,
+    RegistrationPlaces,
+    ReceiptPage,
+    RegisterReceiptsRequest,
+    RegisterReceiptResult,
+    RegisterReceiptsResponse,
 } from './acquisition';
+
+// The game's two coat formulas, and the vectors both halves are held to.
+export { COAT_NUMBER_MAX, bossCoatRoll, isShinyRoll, wildCoatRoll } from './coat-roll';
+export type { CoatRun } from './coat-roll';
+export { COAT_ROLL_VECTORS } from './coat-roll-vectors';
+export type { BossCoatVector, CoatRollVectors, WildCoatVector } from './coat-roll-vectors';
 
 // Per-locale translation staleness: the manifest pmd-online's i18n
 // maintenance script and api-time's admin translation endpoints both keep.

@@ -1,14 +1,19 @@
 import { z } from 'zod';
 import { ACQUISITION_CATALOG, ACQUISITION_CATALOG_VERSION } from './acquisition-catalog.generated';
 import type {
+    AcquisitionBoss,
     AcquisitionCatalog,
     AcquisitionDungeon,
     AcquisitionGender,
     AcquisitionSpecies,
 } from './acquisition-catalog.generated';
-import { MintResponseSchema } from './register';
+import { COAT_NUMBER_MAX } from './coat-roll';
+import { LAYOUT_SEED_MAX } from './layout-seed';
+import { pageOf } from './paging';
+import { MintResponseSchema, RegisteredPokemonSchema } from './register';
 import { RunLoadoutSchema } from './run-loadout';
 import { SaveSlotIdSchema } from './save-slots';
+import { PIT_BOSS_INTERVAL } from './unlock-ledger';
 
 /**
  * The wild-recruit acquisition protocol, v1 (pmd-online doc 28 §3.1).
@@ -26,6 +31,11 @@ import { SaveSlotIdSchema } from './save-slots';
  * No request carries a timestamp, a seed or a coat. `z.object` strips any
  * that are sent, so the server cannot read one even by mistake: every time
  * that anchors anything is the server's receipt time.
+ *
+ * Beside those three, and leaving them as they are, a Pokémon that joined on a
+ * run can be registered after it ("run numbers, receipts and registering",
+ * below). All of it is a new route or an optional field, so the protocol
+ * version stays 1.
  */
 
 // ── versions and tuning ─────────────────────────────────────────────────────
@@ -93,6 +103,22 @@ export const ACQUISITION_CONFIG = {
     retentionMs: 14 * 24 * HOUR_MS,
 } as const;
 
+/** Registering after a run: what a day holds, and how long a receipt lasts. */
+export const REGISTRATION_CONFIG = {
+    /** Pokémon an account may register in a game day (`gameDayKey`). */
+    registersPerDay: ACQUISITION_CONFIG.slotsPerDay,
+    /** How many of those may be bosses in their ordinary coat. */
+    ordinaryBossesPerDay: 2,
+    /** How long a receipt can be registered, from its `issuedAt`: 30 days. */
+    receiptWindowMs: 30 * 24 * HOUR_MS,
+    /** A Pit trial's prize has a receipt on every floor divisible by this. */
+    pitFloorInterval: 100,
+    /** Receipts one request may ask for. */
+    receiptsPerRequest: 20,
+    /** Receipts one request may register. */
+    registersPerRequest: 8,
+} as const;
+
 /** Wire bounds shared by the request and response shapes. */
 export const ACQUISITION_LIMITS = {
     /** Dungeon ids and party run ids (`MAX_ID_CHARS` in pmd-online's parse gate). */
@@ -101,6 +127,14 @@ export const ACQUISITION_LIMITS = {
     speciesChars: 40,
     /** The deepest regular floor any dungeon can have; the catalog decides the real depth. */
     maxFloor: 100,
+    /** The deepest Pit floor a receipt may name. */
+    maxPitFloor: 100_000,
+    /** The highest coat draw a floor may count to (pmd-online's `COAT_DRAW_MAX`). */
+    maxCoatDraw: 100_000,
+    /** The highest place in a boss's group, counted from 0. */
+    maxBossSlot: 7,
+    /** A roster entry's id, as the save bounds it (`SAVE_LIMITS.idMax`). */
+    entryIdChars: 128,
 } as const;
 
 // ── refusals ────────────────────────────────────────────────────────────────
@@ -152,6 +186,36 @@ export const ACQUISITION_ERRORS = {
 export const ACQUISITION_ERROR_CODES = Object.values(ACQUISITION_ERRORS);
 export type AcquisitionErrorCode = (typeof ACQUISITION_ERRORS)[keyof typeof ACQUISITION_ERRORS];
 
+/**
+ * Keyed answers of the receipt and register routes, one per item. A list of
+ * its own: pmd-online and api-time each map every `ACQUISITION_ERRORS` code,
+ * and an older build must keep compiling and answering as it does. A code the
+ * two share is the same string.
+ */
+export const REGISTRATION_ERRORS = {
+    /** Receipt: no run with this `runKey` belongs to the caller. */
+    runUnknown: ACQUISITION_ERRORS.runUnknown,
+    /** Receipt: this one can't be registered. Final: drop it. */
+    notEligible: 'acquisition.not-eligible',
+    /** Either: not now. Keep it and send it again later. */
+    tryLater: 'acquisition.try-later',
+    /** Register: no receipt with this `receiptKey` belongs to the caller. */
+    receiptUnknown: 'acquisition.receipt-unknown',
+    /** Register: past the receipt's `registerBy`. */
+    receiptExpired: 'acquisition.receipt-expired',
+    /** Register: no place is left today. The receipt stays. */
+    dayCap: ACQUISITION_ERRORS.dayCap,
+    /** Register: no place for an ordinary boss is left today. The receipt stays. */
+    bossDayCap: 'acquisition.boss-day-cap',
+    /** Register: the roster is full (`REGISTER_CONFIG.rosterCap`). The receipt stays. */
+    rosterCap: ACQUISITION_ERRORS.rosterCap,
+    /** Register: save the game first, then register again. The receipt stays. */
+    saveFirst: 'acquisition.save-first',
+} as const;
+
+export const REGISTRATION_ERROR_CODES = Object.values(REGISTRATION_ERRORS);
+export type RegistrationErrorCode = (typeof REGISTRATION_ERRORS)[keyof typeof REGISTRATION_ERRORS];
+
 // ── keys and versions on the wire ───────────────────────────────────────────
 
 /** One run of one account; minted at the run grant, never shared by a party. */
@@ -160,6 +224,10 @@ export const AcquisitionRunKeySchema = z.uuid();
 export const AcquisitionSlotKeySchema = z.uuid();
 /** The id the register row WILL have; the roster entry is created under it. */
 export const AcquisitionKeySchema = z.uuid();
+/** One run number; a party's members all name the one its host was given. */
+export const RunNumberKeySchema = z.uuid();
+/** One receipt, minted by the server. */
+export const ReceiptKeySchema = z.uuid();
 
 /**
  * A request's protocol version. Any positive integer parses, so a version
@@ -189,6 +257,12 @@ export const AcquisitionCatalogMismatchRefusalSchema = z.object({
     code: z.literal(ACQUISITION_ERRORS.catalogMismatch),
     message: z.literal(ACQUISITION_ERRORS.catalogMismatch),
     catalogVersion: AcquisitionCatalogVersionSchema,
+    /**
+     * True when the server has not got the request's catalog yet (the game was
+     * released first): ask again later. Absent or false: this build is out of
+     * date.
+     */
+    pending: z.boolean().optional(),
 });
 export type AcquisitionCatalogMismatchRefusal = z.infer<
     typeof AcquisitionCatalogMismatchRefusalSchema
@@ -204,8 +278,9 @@ const FloorSchema = z.number().int().min(1).max(ACQUISITION_LIMITS.maxFloor);
 /**
  * `POST /pmd/registry/acquisition/runs`.
  *
- * `loadout` and `saveSlot` (#6247) and `entryKind` (job 9023) are optional, so
- * a client from before them keeps working and the protocol version stays 1.
+ * `loadout` and `saveSlot` (#6247), `entryKind` (job 9023) and `numberKey` are
+ * optional, so a client from before them keeps working and the protocol
+ * version stays 1.
  * None is part of the idempotency hash: a retry is the same entry whatever bag
  * or kind it reports, and the run keeps what its first request stored. The
  * loadout cannot refuse the run grant: the server keeps it on the run row for
@@ -242,6 +317,8 @@ export const OpenAcquisitionRunRequestSchema = z.object({
     saveSlot: SaveSlotIdSchema.optional(),
     /** Which way in (`RUN_ENTRY_KINDS`); absent is `'expedition'`. */
     entryKind: RunEntryKindSchema.optional(),
+    /** The run number the run was started with (`RunNumber`); absent when it has none. */
+    numberKey: RunNumberKeySchema.optional(),
 });
 export type OpenAcquisitionRunRequest = z.infer<typeof OpenAcquisitionRunRequestSchema>;
 
@@ -259,6 +336,8 @@ export const AcquisitionRunGrantSchema = z.object({
     floors: FloorSchema,
     grantedAt: ServerTimeSchema,
     slotsUntil: ServerTimeSchema,
+    /** The run number the run was opened with; null or absent when it has none. */
+    numberKey: RunNumberKeySchema.nullable().optional(),
 });
 export type AcquisitionRunGrant = z.infer<typeof AcquisitionRunGrantSchema>;
 
@@ -319,6 +398,187 @@ export type RedeemAcquisitionRequest = z.infer<typeof RedeemAcquisitionRequestSc
  * row with `alreadyMinted: true`, even after `redeemBy`.
  */
 export const RedeemAcquisitionResponseSchema = MintResponseSchema;
+
+// ── run numbers, receipts and registering ───────────────────────────────────
+
+/**
+ * Registering after a run, all under `/pmd/registry/acquisition/*`:
+ *
+ *  - `POST …/numbers`  → `RunNumber`, before the run's first floor;
+ *  - `POST …/receipts` → a `RecruitReceipt` for each Pokémon that joined;
+ *  - `GET …/receipts`  → the receipts still open, and today's places;
+ *  - `POST …/register` → register rows, for the receipts the player picks.
+ *
+ * A batch is answered item by item, in the request's order, so one item's
+ * refusal never costs another its answer.
+ */
+
+/** `POST /pmd/registry/acquisition/numbers`. */
+export const RunNumberRequestSchema = z.object({
+    protocolVersion: RequestProtocolVersionSchema,
+    /** The dungeon's id, or the Pit's. */
+    dungeonId: DungeonIdSchema,
+    /** The seed the run's floors are built from, as an unsigned 32-bit number. */
+    layoutSeed: z.number().int().min(0).max(LAYOUT_SEED_MAX),
+});
+export type RunNumberRequest = z.infer<typeof RunNumberRequestSchema>;
+
+/**
+ * A run's number: the key its members open their runs with, and the coat
+ * number the run's coats are rolled from (`coat-roll.ts`), in the form
+ * pmd-online's run start already carries (`RunStartPayload.coatSalt`).
+ */
+export const RunNumberSchema = z.object({
+    protocolVersion: z.literal(ACQUISITION_PROTOCOL_VERSION),
+    numberKey: RunNumberKeySchema,
+    dungeonId: DungeonIdSchema,
+    coatNumber: z.number().int().min(1).max(COAT_NUMBER_MAX),
+    issuedAt: ServerTimeSchema,
+});
+export type RunNumber = z.infer<typeof RunNumberSchema>;
+
+/** How a Pokémon joined: from a floor, as a dungeon's boss, or as a Pit trial's prize. */
+export const RECEIPT_KINDS = ['wild', 'boss', 'pit'] as const;
+export const ReceiptKindSchema = z.enum(RECEIPT_KINDS);
+export type ReceiptKind = z.infer<typeof ReceiptKindSchema>;
+
+const RecruitGenderSchema = z.enum(['M', 'F']).nullable();
+const EntryIdSchema = z.string().min(1).max(ACQUISITION_LIMITS.entryIdChars);
+
+/** What every kind of receipt request names. */
+const joinedOnRun = {
+    /** The roster entry it joined as. A repeat with the same one gets the same receipt. */
+    entryId: EntryIdSchema,
+    runKey: AcquisitionRunKeySchema,
+    /** The gender the player saw; null for a genderless species. */
+    gender: RecruitGenderSchema,
+};
+
+/**
+ * One Pokémon that joined. The dungeon is the run's, and a boss's or a
+ * prize's species is the catalog's.
+ */
+export const ReceiptRequestItemSchema = z.discriminatedUnion('kind', [
+    z.object({
+        kind: z.literal('wild'),
+        ...joinedOnRun,
+        floor: FloorSchema,
+        /** The species that joined, whatever it has evolved into since. */
+        species: SpeciesSchema,
+        /** A shiny's coat draw on its floor (`wildCoatRoll`); absent for a plain one. */
+        coatDraw: z.number().int().min(0).max(ACQUISITION_LIMITS.maxCoatDraw).optional(),
+    }),
+    z.object({
+        kind: z.literal('boss'),
+        ...joinedOnRun,
+        /** Its place in its group, from 0 (`bossCoatRoll`); 0 for a boss on its own. */
+        slot: z.number().int().min(0).max(ACQUISITION_LIMITS.maxBossSlot),
+        shiny: z.boolean(),
+    }),
+    z.object({
+        kind: z.literal('pit'),
+        ...joinedOnRun,
+        /** The trial's floor. */
+        floor: z.number().int().min(1).max(ACQUISITION_LIMITS.maxPitFloor),
+    }),
+]);
+export type ReceiptRequestItem = z.infer<typeof ReceiptRequestItemSchema>;
+
+/** `POST /pmd/registry/acquisition/receipts`. The items may come from several runs. */
+export const RequestReceiptsRequestSchema = z.object({
+    protocolVersion: RequestProtocolVersionSchema,
+    items: z.array(ReceiptRequestItemSchema).min(1).max(REGISTRATION_CONFIG.receiptsPerRequest),
+});
+export type RequestReceiptsRequest = z.infer<typeof RequestReceiptsRequestSchema>;
+
+/**
+ * The server's note that this Pokémon joined on this account. It can be
+ * registered until `registerBy`, `REGISTRATION_CONFIG.receiptWindowMs` after
+ * `issuedAt`, both server times.
+ */
+export const RecruitReceiptSchema = z.object({
+    receiptKey: ReceiptKeySchema,
+    /** The roster entry it was asked for: how a save finds its Pokémon. */
+    entryId: EntryIdSchema,
+    runKey: AcquisitionRunKeySchema,
+    kind: ReceiptKindSchema,
+    dungeonId: DungeonIdSchema,
+    /** The floor it joined on; a boss's is one past the dungeon's regular ones. */
+    floor: z.number().int().min(1).max(ACQUISITION_LIMITS.maxPitFloor),
+    /** What joined; its roster entry may have evolved since. */
+    species: SpeciesSchema,
+    dexNo: z.number().int().min(1).max(1025),
+    shiny: z.boolean(),
+    gender: RecruitGenderSchema,
+    issuedAt: ServerTimeSchema,
+    registerBy: ServerTimeSchema,
+});
+export type RecruitReceipt = z.infer<typeof RecruitReceiptSchema>;
+
+/**
+ * An item's refusal: a `REGISTRATION_ERRORS` code. A string rather than the
+ * closed list, so a code a build does not know leaves the other answers of
+ * its batch readable; treat it as `tryLater`.
+ */
+const RefusalCodeSchema = z.string().min(1).max(64);
+
+/** One item's answer, under the `entryId` it was asked with. */
+export const ReceiptResultSchema = z.discriminatedUnion('outcome', [
+    z.object({ outcome: z.literal('issued'), entryId: EntryIdSchema, receipt: RecruitReceiptSchema }),
+    z.object({ outcome: z.literal('refused'), entryId: EntryIdSchema, code: RefusalCodeSchema }),
+]);
+export type ReceiptResult = z.infer<typeof ReceiptResultSchema>;
+
+/** One result per item, in the request's order. */
+export const RequestReceiptsResponseSchema = z.object({
+    protocolVersion: z.literal(ACQUISITION_PROTOCOL_VERSION),
+    results: z.array(ReceiptResultSchema).max(REGISTRATION_CONFIG.receiptsPerRequest),
+});
+export type RequestReceiptsResponse = z.infer<typeof RequestReceiptsResponseSchema>;
+
+/** What is left of the game day (`REGISTRATION_CONFIG`). */
+export const RegistrationPlacesSchema = z.object({
+    /** Places left today, for any Pokémon. */
+    left: z.number().int().min(0),
+    /** How many of those an ordinary boss may still take. */
+    ordinaryBossesLeft: z.number().int().min(0),
+});
+export type RegistrationPlaces = z.infer<typeof RegistrationPlacesSchema>;
+
+/** `GET /pmd/registry/acquisition/receipts`: a page of the open receipts, newest first. */
+export const ReceiptPageSchema = pageOf(RecruitReceiptSchema).extend({ places: RegistrationPlacesSchema });
+export type ReceiptPage = z.infer<typeof ReceiptPageSchema>;
+
+/** `POST /pmd/registry/acquisition/register`: the receipts the player picked, in their order. */
+export const RegisterReceiptsRequestSchema = z.object({
+    protocolVersion: RequestProtocolVersionSchema,
+    receiptKeys: z.array(ReceiptKeySchema).min(1).max(REGISTRATION_CONFIG.registersPerRequest),
+});
+export type RegisterReceiptsRequest = z.infer<typeof RegisterReceiptsRequestSchema>;
+
+/** One receipt's answer. */
+export const RegisterReceiptResultSchema = z.discriminatedUnion('outcome', [
+    z.object({
+        outcome: z.literal('registered'),
+        receiptKey: ReceiptKeySchema,
+        /** The roster entry `pokemon` is, which takes `pokemon.id` as every mint's does. */
+        entryId: EntryIdSchema,
+        /** The register row, with origin `'recruit'`. */
+        pokemon: RegisteredPokemonSchema,
+        /** True when an earlier request had registered it. */
+        alreadyRegistered: z.boolean(),
+    }),
+    z.object({ outcome: z.literal('refused'), receiptKey: ReceiptKeySchema, code: RefusalCodeSchema }),
+]);
+export type RegisterReceiptResult = z.infer<typeof RegisterReceiptResultSchema>;
+
+/** One result per receipt, in the request's order, and the places left after them. */
+export const RegisterReceiptsResponseSchema = z.object({
+    protocolVersion: z.literal(ACQUISITION_PROTOCOL_VERSION),
+    results: z.array(RegisterReceiptResultSchema).max(REGISTRATION_CONFIG.registersPerRequest),
+    places: RegistrationPlacesSchema,
+});
+export type RegisterReceiptsResponse = z.infer<typeof RegisterReceiptsResponseSchema>;
 
 // ── eligibility ─────────────────────────────────────────────────────────────
 
@@ -445,4 +705,42 @@ export function acquisitionEligibilityIn(
  */
 export function acquisitionEligibility(query: AcquisitionEligibilityQuery): AcquisitionEligibility {
     return acquisitionEligibilityIn([CURRENT_ACQUISITION_CATALOG], query);
+}
+
+/** The boss of `dungeonId`, if the catalog lists bosses and the dungeon. */
+export function acquisitionBossIn(
+    catalog: AcquisitionCatalog,
+    dungeonId: string,
+): AcquisitionBoss | undefined {
+    return catalog.bosses?.find(boss => boss.dungeonId === dungeonId);
+}
+
+/**
+ * The boss of the Pit trial on `floor` (pmd-online's `pitSegmentDef`): the
+ * catalog's bosses in their order, a segment each, over and over. Undefined
+ * off a trial floor, and for a catalog without bosses.
+ */
+export function acquisitionPitBossIn(
+    catalog: AcquisitionCatalog,
+    floor: number,
+): AcquisitionBoss | undefined {
+    const { bosses, pitSegmentFloors } = catalog;
+    if (!bosses || !pitSegmentFloors) return undefined;
+    if (!Number.isInteger(floor) || floor < 1 || floor % PIT_BOSS_INTERVAL !== 0) return undefined;
+    return bosses[Math.floor((floor - 1) / pitSegmentFloors) % bosses.length];
+}
+
+/**
+ * The shiny odds of `species`, wild or as a story boss, as the game picks
+ * them (`rollShiny`, `storyBossShinyChance`): a legendary's are its own.
+ * Undefined for a catalog without odds.
+ */
+export function acquisitionCoatOdds(
+    catalog: AcquisitionCatalog,
+    kind: 'wild' | 'boss',
+    species: string,
+): number | undefined {
+    const { coatOdds, legendaries } = catalog;
+    if (!coatOdds || !legendaries) return undefined;
+    return legendaries.includes(species) ? coatOdds.legendary : coatOdds[kind];
 }

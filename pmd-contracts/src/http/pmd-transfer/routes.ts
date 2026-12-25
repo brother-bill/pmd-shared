@@ -273,7 +273,9 @@ export const pmdSendToMinecraft = defineRoute({
         it evolved from, can learn are sent. Its PMD
         level and moves are untouched. An account may send ${TRAVEL_RULES.sendsPerDay} Pokémon
         in a game day; past that it is a 409
-        \`minecraft_travel_daily_send_limit\` with nothing moved.
+        \`minecraft_travel_daily_send_limit\` with nothing moved, and
+        for a legendary it may be a 409
+        \`minecraft_travel_daily_legendary_limit\`, on the same terms.
 
         Idempotent on \`Idempotency-Key\`: a key that already sent this row
         replays as the row now stands (\`replayed: true\`); one used on any
@@ -307,7 +309,9 @@ export const pmdSendToMinecraft = defineRoute({
             \`minecraft_travel_in_progress\` (never synced, another move in
             flight, or the key was used on another move); or
             \`minecraft_travel_daily_send_limit\`, the game day's sends to
-            Minecraft are made
+            Minecraft are made, or
+            \`minecraft_travel_daily_legendary_limit\`, no more legendaries
+            today
         `, body: PmdErrorResponse },
         ...throttled('transfer-write'),
         503: { description: '`minecraft_travel_not_configured`: Minecraft travel is not configured', body: PmdErrorResponse },
