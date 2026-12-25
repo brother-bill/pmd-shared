@@ -104,8 +104,12 @@ export type BugReportLogDir = (typeof BUG_REPORT_LOG_DIRS)[number];
 export const BUG_REPORT_TURN_ACCOUNTS = ['signed-in', 'signed-out'] as const;
 export type BugReportTurnAccount = (typeof BUG_REPORT_TURN_ACCOUNTS)[number];
 
-/** How an attempt's TURN credential request ended (`JoinAttemptDiagnostics['turn']`). */
-export const BUG_REPORT_TURN_OUTCOMES = ['ok', 'unconfigured', 'signed-out', 'timeout', 'error'] as const;
+/**
+ * How an attempt's TURN credential request ended (`JoinAttemptDiagnostics['turn']`).
+ * `consent-required`: refused 403 `online_consent_required`, because the
+ * player had not accepted the online-play notice.
+ */
+export const BUG_REPORT_TURN_OUTCOMES = ['ok', 'unconfigured', 'signed-out', 'consent-required', 'timeout', 'error'] as const;
 export type BugReportTurnOutcome = (typeof BUG_REPORT_TURN_OUTCOMES)[number];
 
 /** Why a join attempt failed, as its diagnostics record it (`RecordedJoinFailure`). */
