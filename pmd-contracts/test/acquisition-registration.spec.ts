@@ -25,6 +25,7 @@ import {
     RunNumberSchema,
     SAVE_LIMITS,
     acquisitionBossIn,
+    acquisitionBossOnFloorIn,
     acquisitionCoatOdds,
     acquisitionPitBossIn,
     pmdRegister,
@@ -135,7 +136,7 @@ void describe('a run number', () => {
 
 void describe('receipts', () => {
     void it('are asked for by kind, each with what that kind needs', () => {
-        for (const item of [wild, { ...wild, coatDraw: 0 }, boss, { ...boss, slot: 3, shiny: true }, pit, { ...pit, gender: null }]) {
+        for (const item of [wild, { ...wild, coatDraw: 0 }, boss, { ...boss, slot: 3, shiny: true }, { ...boss, floor: 20 }, pit, { ...pit, gender: null }]) {
             assert.deepEqual(ReceiptRequestItemSchema.parse(item), item);
         }
         for (const bad of [
@@ -148,6 +149,8 @@ void describe('receipts', () => {
             { ...wild, runKey: 'run-1' },
             { ...boss, slot: undefined },
             { ...boss, shiny: undefined },
+            { ...boss, floor: 0 },
+            { ...boss, floor: ACQUISITION_LIMITS.maxFloor + 2 },
             { ...pit, floor: 0 },
         ]) {
             assert.equal(ReceiptRequestItemSchema.safeParse(bad).success, false, JSON.stringify(bad));
@@ -249,6 +252,33 @@ void describe('the catalog\'s bosses, Pit and odds', () => {
         assert.ok(Object.isFrozen(bosses[0]));
     });
 
+    void it('finds a boss on the floor of its dungeon, and of the story descent of it', () => {
+        const descents = ACQUISITION_CATALOG.storyDescents!;
+        assert.equal(descents.length, 8);
+        for (const { dungeonId, floors, crew } of descents) {
+            const own = acquisitionBossIn(ACQUISITION_CATALOG, dungeonId)!;
+            assert.ok(floors < own.floors, dungeonId);
+            assert.equal(acquisitionBossOnFloorIn(ACQUISITION_CATALOG, dungeonId, own.floors + 1), own, dungeonId);
+            assert.deepEqual(
+                acquisitionBossOnFloorIn(ACQUISITION_CATALOG, dungeonId, floors + 1),
+                crew ? undefined : { ...own, floors },
+                dungeonId,
+            );
+            for (const floor of [floors, floors + 2, own.floors, own.floors + 2]) {
+                assert.equal(acquisitionBossOnFloorIn(ACQUISITION_CATALOG, dungeonId, floor), undefined, `${dungeonId} ${floor}`);
+            }
+        }
+        assert.deepEqual(descents.filter(d => d.crew).map(d => d.dungeonId), ['silent-chasm']);
+        // A dungeon with no descent has its one floor.
+        assert.equal(acquisitionBossOnFloorIn(ACQUISITION_CATALOG, 'mt-thunder', 20), undefined);
+    });
+
+    void it('fits every boss floor in a request', () => {
+        for (const { dungeonId, floors } of bosses!) {
+            assert.ok(ReceiptRequestItemSchema.safeParse({ ...boss, floor: floors + 1 }).success, dungeonId);
+        }
+    });
+
     void it('finds the boss of a Pit trial, lap after lap, and none between trials', () => {
         assert.equal(pitSegmentFloors, 5);
         // Floor 50 is the 10th segment's last floor, floor 100 the 20th's.
@@ -276,7 +306,13 @@ void describe('the catalog\'s bosses, Pit and odds', () => {
 
     void it('answers nothing for a catalog without them', () => {
         assert.equal(acquisitionBossIn(old, 'tiny-woods'), undefined);
+        assert.equal(acquisitionBossOnFloorIn(old, 'tiny-woods', 4), undefined);
         assert.equal(acquisitionPitBossIn(old, 100), undefined);
+        // One with bosses and no story descents knows a dungeon's own floor only.
+        const { storyDescents, ...before } = ACQUISITION_CATALOG;
+        const { dungeonId, floors } = storyDescents![0];
+        assert.equal(acquisitionBossOnFloorIn(before, dungeonId, floors + 1), undefined);
+        assert.ok(acquisitionBossOnFloorIn(before, dungeonId, acquisitionBossIn(before, dungeonId)!.floors + 1));
         assert.equal(acquisitionCoatOdds(old, 'wild', 'Whismur'), undefined);
     });
 });

@@ -29,6 +29,7 @@ const generationsPath = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
 const coveragePath = 'src/app/shared/config/sprite-coverage.ts';
 const pitPath = 'src/app/shared/config/pit-config.ts';
 const legendaryPath = 'src/app/shared/lib/pokemon-data/legendary.ts';
+const descentsPath = 'src/app/features/story/config/story-descents.config.ts';
 
 const inputs: Record<string, string> = {
     [registryPath]: `
@@ -69,6 +70,17 @@ const inputs: Record<string, string> = {
         import { pmdGenerations } from './pmd-generations';
         export function isLegendarySpecies(name: string): boolean {
             return (pmdGenerations.get(9).species.get(name)?.tags ?? []).includes('Restricted Legendary');
+        }`,
+    [descentsPath]: `
+        import { DUNGEON_REGISTRY } from '../../../shared/config/dungeon-registry';
+        export const STORY_DESCENTS = [
+            { dungeonId: 'dungeon-3', floors: 3 },
+            { dungeonId: 'dungeon-4', floors: 5, crew: [{ species: 'Chansey' }, { species: 'Onix' }] },
+            { dungeonId: 'dungeon-5', floors: 9 },
+        ];
+        export function storyDescentDungeon(def: (typeof DUNGEON_REGISTRY)[number], descent: (typeof STORY_DESCENTS)[number]) {
+            const floors = Math.min(def.floors, descent.floors - 1);
+            return { ...def, floors, boss: descent.crew ? { ...def.boss, count: 2 } : def.boss };
         }`,
     [adapterPath]: `
         import { pmdGenerations as gens } from './pmd-generations';
@@ -172,16 +184,28 @@ void it('lists every dungeon\'s boss in the registry\'s order, the Pit\'s segmen
     assert.equal(Object.hasOwn(catalog.species, 'Mewtwo'), false);
 });
 
+void it('lists the story descents, each as deep as the game makes it', () => {
+    const { catalog } = readGeneratedCatalog(generate());
+    assert.deepEqual(catalog.storyDescents, [
+        { dungeonId: 'dungeon-3', floors: 2 },
+        { dungeonId: 'dungeon-4', floors: 4, crew: true },
+        // Never deeper than the dungeon.
+        { dungeonId: 'dungeon-5', floors: 5 },
+    ]);
+});
+
 void it('carries a catalog from before the bosses over without inventing them', () => {
     const old = generate()
         .replace(/^ {4}coatOdds: .*\n/m, '')
         .replace(/^ {4}bosses: \[\n(?: {8}.*\n)* {4}\],\n/m, '')
         .replace(/^ {4}pitSegmentFloors: .*\n/m, '')
-        .replace(/^ {4}legendaries: \[\n(?: {8}.*\n)* {4}\],\n/m, '');
+        .replace(/^ {4}legendaries: \[\n(?: {8}.*\n)* {4}\],\n/m, '')
+        .replace(/^ {4}storyDescents: \[\n(?: {8}.*\n)* {4}\],\n/m, '');
     const { catalog } = readGeneratedCatalog(old);
     assert.deepEqual(Object.keys(catalog), ['rareCoatChance', 'dungeons', 'species']);
-    assert.doesNotMatch(renderPreviousCatalog(old), /coatOdds|bosses|pitSegmentFloors|legendaries/);
+    assert.doesNotMatch(renderPreviousCatalog(old), /coatOdds|bosses|pitSegmentFloors|legendaries|storyDescents/);
     assert.match(renderPreviousCatalog(generate()), /bosses: \[/);
+    assert.match(renderPreviousCatalog(generate()), /storyDescents: \[/);
 });
 
 void it('moves the version when any evaluated input or package pin changes, and only then', () => {
@@ -242,6 +266,12 @@ void it('refuses truncated, missing or invalid input instead of a partial catalo
         [replace(registryPath, 'dexNo: 150', 'dexNo: 151'), /Boss of dungeon-3, Mewtwo, is not dex 151/],
         [replace(registryPath, 'count: 2', 'count: 9'), /Invalid boss count/],
         [replace(registryPath, 'boss: [', 'guardian: ['), /Missing boss of dungeon-1/],
+        [replace(descentsPath, 'STORY_DESCENTS =', 'RENAMED ='), /Missing STORY_DESCENTS/],
+        [replace(descentsPath, 'function storyDescentDungeon', 'function renamed'), /Missing storyDescentDungeon/],
+        [replace(descentsPath, "'dungeon-3'", "'dungeon-999'"), /unknown dungeon: dungeon-999/],
+        [replace(descentsPath, "'dungeon-5'", "'dungeon-3'"), /Two story descents of dungeon-3/],
+        [replace(descentsPath, 'floors: 3', 'floors: 1'), /Invalid floors for the story descent of dungeon-3/],
+        [replace(descentsPath, ': def.boss }', ": { species: 'Onix' } }"), /dungeon-3 has another boss/],
         [replace(pitPath, '(floor - 1)', 'floor'), /pitSegmentDef\(5\) is not dungeon-1/],
         [replace(pitPath, 'SEGMENT_FLOORS = 5', 'SEGMENT_FLOORS = 0'), /PIT_SEGMENT_FLOORS/],
         [

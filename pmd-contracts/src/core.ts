@@ -1921,6 +1921,7 @@ export type {
     AcquisitionGender,
     AcquisitionPoolEntry,
     AcquisitionSpecies,
+    AcquisitionStoryDescent,
 } from './acquisition-catalog.generated';
 
 // Wild-recruit acquisition protocol v1 (pmd-online doc 28 §3.1).
@@ -1974,6 +1975,7 @@ export {
     RegisterReceiptResultSchema,
     RegisterReceiptsResponseSchema,
     acquisitionBossIn,
+    acquisitionBossOnFloorIn,
     acquisitionPitBossIn,
     acquisitionCoatOdds,
 } from './acquisition';
