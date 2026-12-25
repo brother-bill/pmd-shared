@@ -14,6 +14,7 @@ import {
     GuildCardSchema,
     GuildDeclineRequestSchema,
     GuildEmblemSchema,
+    GuildHomesResponseSchema,
     GuildNameSchema,
     GuildRollPageSchema,
     GuildSummarySchema,
@@ -157,6 +158,21 @@ async function runTests(): Promise<void> {
             assert.deepEqual(GUILD_LAST_ONLINE, { stepMinutes: 60, keptDays: 90 });
         });
 
+        await it('lists open homes as directory rows that say who may visit, one per member at most, and never a private one', () => {
+            const home = { owner: card, tier: 2, updatedAt: '2026-12-24T18:00:00.000Z', visibility: 'public' };
+            const homes = [home, { ...home, owner: { ...card, userId: 2 }, visibility: 'friends' }];
+            assert.deepEqual(GuildHomesResponseSchema.parse({ homes }), { homes });
+            assert.deepEqual(GuildHomesResponseSchema.parse({ homes: [] }), { homes: [] });
+            for (const bad of [{ ...home, visibility: 'private' }, { ...home, visibility: undefined }, { ...home, owner: undefined }]) {
+                assert.equal(GuildHomesResponseSchema.safeParse({ homes: [bad] }).success, false, JSON.stringify(bad));
+            }
+            // A layout is what a visit answers, never this list.
+            assert.deepEqual(GuildHomesResponseSchema.parse({ homes: [{ ...home, layout: {} }] }), { homes: [home] });
+            const full = Array.from({ length: GUILD_LIMITS.maxMembers }, () => home);
+            assert.equal(GuildHomesResponseSchema.safeParse({ homes: full }).success, true);
+            assert.equal(GuildHomesResponseSchema.safeParse({ homes: [...full, home] }).success, false);
+        });
+
         await it('founds with a valid name, tag and emblem, and declines without asking again by default', () => {
             const body = { name: 'Lamp Bearers', tag: 'LAMP', emblem, openToNewPlayers: false };
             assert.deepEqual(FoundGuildRequestSchema.parse(body), body);
@@ -200,6 +216,7 @@ async function runTests(): Promise<void> {
                 'get /pmd/guilds',
                 'post /pmd/guilds',
                 'get /pmd/guilds/mine',
+                'get /pmd/guilds/mine/homes',
                 'get /pmd/guilds/{id}',
                 'post /pmd/guilds/mine/invites',
                 'post /pmd/guilds/{id}/applications',

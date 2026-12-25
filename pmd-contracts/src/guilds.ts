@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { filterChatText } from './chat-filter';
-import { PlayerBadgeIdSchema, PlayerCardSchema } from './home';
+import { HomeDirectoryEntrySchema, HomeVisibilitySchema, PlayerBadgeIdSchema, PlayerCardSchema } from './home';
 import { pageOf } from './paging';
 
 /**
@@ -352,6 +352,27 @@ export const MyGuildResponseSchema = z.object({
     rejoinAvailableAt: z.iso.datetime().nullable(),
 });
 export type MyGuildResponse = z.infer<typeof MyGuildResponseSchema>;
+
+/**
+ * One open home in the caller's guild: its row of the home directory, and
+ * whether everyone may visit or only its owner's friends. A private home has
+ * no row, so `private` is not a value here.
+ */
+export const GuildHomeSchema = HomeDirectoryEntrySchema.extend({
+    visibility: HomeVisibilitySchema.exclude(['private']),
+});
+export type GuildHome = z.infer<typeof GuildHomeSchema>;
+
+/**
+ * `GET /pmd/guilds/mine/homes`: the homes of the guild's current members that
+ * `pmdVisitHome` would open for the caller, newest-updated first: every
+ * `public` one, a `friends` one whose owner is the caller's friend, and the
+ * caller's own unless it is private.
+ */
+export const GuildHomesResponseSchema = z.object({
+    homes: z.array(GuildHomeSchema).max(GUILD_LIMITS.maxMembers),
+});
+export type GuildHomesResponse = z.infer<typeof GuildHomesResponseSchema>;
 
 /** `POST /pmd/guilds`: found a guild; the caller is its leader and only member. */
 export const FoundGuildRequestSchema = z.object({
