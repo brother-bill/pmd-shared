@@ -100,6 +100,28 @@ export const GUILD_LAMP_DEEDS = ['board', 'rescue', 'raid'] as const;
 export const GuildLampDeedSchema = z.enum(GUILD_LAMP_DEEDS);
 export type GuildLampDeed = z.infer<typeof GuildLampDeedSchema>;
 
+/**
+ * Guild night (pmd-online doc 102 §4, idea 7): one evening a week and one
+ * thing to do, which a guild's leader or an officer picks. It comes round at
+ * the same time on the same weekday by New York's clock, as the raid's week
+ * does. It gives nothing but company.
+ */
+export const GUILD_NIGHT = {
+    /** Hours a night lasts: it is the guild's `next` until they are over, then the following week's is. */
+    hours: 3,
+    /** A night starts on a multiple of this many minutes, which every time zone's whole hours are. */
+    stepMinutes: 15,
+    /** Days ahead a newly picked evening may first be: a week, and room for a change of the clocks. */
+    maxDaysAhead: 8,
+    /** Hours between two changes, stopping included: one a day (409 `night-change-wait`). */
+    changeWaitHours: 24,
+} as const;
+
+/** What a guild may do on its night. A home visit names no home: the guild's `homes` are open to its members. */
+export const GUILD_NIGHT_ACTIVITIES = ['raid', 'cafe', 'fishing', 'colosseum', 'home-visit'] as const;
+export const GuildNightActivitySchema = z.enum(GUILD_NIGHT_ACTIVITIES);
+export type GuildNightActivity = z.infer<typeof GuildNightActivitySchema>;
+
 /** The roles in a guild, highest first. One leader; up to `GUILD_LIMITS.maxOfficers` officers. */
 export const GUILD_ROLES = ['leader', 'officer', 'member'] as const;
 export const GuildRoleSchema = z.enum(GUILD_ROLES);
@@ -393,6 +415,36 @@ export const GuildLampRowSchema = z.object({
 export type GuildLampRow = z.infer<typeof GuildLampRowSchema>;
 
 /**
+ * One guild night, for the guild's own members.
+ *
+ * - `startsAt`: when it starts; it lasts `GUILD_NIGHT.hours`.
+ * - `coming`: the members who said "I'll come" to this one, by `userId`, so
+ *   the order says nothing. Each is a member on the guild's card. The next
+ *   week's night starts with nobody, and nothing tells who did not answer.
+ */
+export const GuildNightSchema = z.object({
+    startsAt: z.iso.datetime(),
+    activity: GuildNightActivitySchema,
+    coming: z.array(z.number().int().min(1)).max(GUILD_LIMITS.maxMembers),
+});
+export type GuildNight = z.infer<typeof GuildNightSchema>;
+
+/**
+ * The guild's night as every member reads it, and as each night route
+ * answers.
+ *
+ * - `next`: the night that is on, else the next one; null when the guild has
+ *   picked none or stopped it.
+ * - `changeAvailableAt`: when the evening or the activity may next be
+ *   changed; null when it may be now.
+ */
+export const GuildNightBoardSchema = z.object({
+    next: GuildNightSchema.nullable(),
+    changeAvailableAt: z.iso.datetime().nullable(),
+});
+export type GuildNightBoard = z.infer<typeof GuildNightBoardSchema>;
+
+/**
  * The caller's place in their guild.
  *
  * - `renameAvailableAt`: when the guild may next be renamed; null when it may
@@ -402,6 +454,7 @@ export type GuildLampRow = z.infer<typeof GuildLampRowSchema>;
  * - `lamps`: this week's row of lamps; null when the guild has none this week
  *   (fewer than `GUILD_LAMPS.minMembers` members when the week started,
  *   founded since included). An older server omits it.
+ * - `night`: the guild's night. An older server omits it.
  */
 export const GuildMembershipSchema = z.object({
     guild: MyGuildCardSchema,
@@ -410,6 +463,7 @@ export const GuildMembershipSchema = z.object({
     renameAvailableAt: z.iso.datetime().nullable(),
     applications: z.array(GuildRequestSchema).max(GUILD_LIMITS.maxPendingPerGuild),
     lamps: GuildLampRowSchema.nullable().optional(),
+    night: GuildNightBoardSchema.optional(),
 });
 export type GuildMembership = z.infer<typeof GuildMembershipSchema>;
 
@@ -567,6 +621,34 @@ export const UpdateGuildSettingsRequestSchema = GuildSettingsSchema.partial().re
 );
 export type UpdateGuildSettingsRequest = z.infer<typeof UpdateGuildSettingsRequestSchema>;
 
+/**
+ * `PUT /pmd/guilds/mine/night`: the guild's evening and what to do on it (its
+ * leader or an officer).
+ *
+ * `startsAt` is the first night, as an instant: the client turns "Friday at
+ * 20:00" in the player's own zone into the next such moment, and each
+ * following week's night is worked out from it.
+ */
+export const SetGuildNightRequestSchema = z.object({
+    startsAt: z.iso.datetime().refine(at => Date.parse(at) % (GUILD_NIGHT.stepMinutes * 60_000) === 0, {
+        error: `not on a multiple of ${GUILD_NIGHT.stepMinutes} minutes`,
+    }),
+    activity: GuildNightActivitySchema,
+});
+export type SetGuildNightRequest = z.infer<typeof SetGuildNightRequestSchema>;
+
+/**
+ * `PUT /pmd/guilds/mine/night/coming`: the caller's "I'll come" to one night,
+ * or taking it back. `startsAt` is the night they were shown
+ * (`GuildNightSchema.startsAt`), so nobody says yes to an evening they have
+ * not seen (409 `night-changed`).
+ */
+export const GuildNightComingRequestSchema = z.object({
+    startsAt: z.iso.datetime(),
+    coming: z.boolean(),
+});
+export type GuildNightComingRequest = z.infer<typeof GuildNightComingRequestSchema>;
+
 /** The refusals a guild route gets, each the error's `message`. */
 export const GUILD_ERROR_CODES = {
     /** 404: no such guild, or it was disbanded. */
@@ -581,11 +663,13 @@ export const GUILD_ERROR_CODES = {
     nameNotAllowed: 'name-not-allowed',
     /** 400: the tag is not 2–4 letters or digits, or the chat filter would change it. */
     tagNotAllowed: 'tag-not-allowed',
+    /** 400: a guild's new evening is not in the next `GUILD_NIGHT.maxDaysAhead` days. */
+    nightOutOfRange: 'night-out-of-range',
     /** 400: the request names the caller (inviting, removing, promoting or demoting themselves). */
     selfTarget: 'self-target',
     /** 403: the account is younger than `GUILD_TIMERS.foundMinAccountAgeDays`. */
     accountTooYoung: 'account-too-young',
-    /** 403: the caller's role may not do this (an officer acts only on members; promote, demote, rename and the settings are the leader's). */
+    /** 403: the caller's role may not do this (an officer acts only on members; promote, demote, rename and the settings are the leader's; guild night the leader's and the officers'). */
     notPermitted: 'not-permitted',
     /** 403: the invited player is not the inviter's mutual friend. */
     notFriends: 'not-friends',
@@ -609,6 +693,10 @@ export const GUILD_ERROR_CODES = {
     rejoinWait: 'rejoin-wait',
     /** 409: the guild was renamed less than `GUILD_TIMERS.renameCooldownDays` ago. */
     renameCooldown: 'rename-cooldown',
+    /** 409: the guild's night was changed less than `GUILD_NIGHT.changeWaitHours` ago. */
+    nightChangeWait: 'night-change-wait',
+    /** 409: `startsAt` is not the guild's `next` night any more: read it again. */
+    nightChanged: 'night-changed',
     /** 409: the leader leaves while others remain: promote an officer to leader first. */
     leaderMustHandOver: 'leader-must-hand-over',
     /** 409: promoting a leader, or demoting a member: no higher or lower role. */
