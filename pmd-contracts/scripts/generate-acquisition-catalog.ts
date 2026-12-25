@@ -44,6 +44,7 @@ export {
  *
  * Beside them, every dungeon's boss with its group size, in the registry's
  * order, which is the Pit's; how many floors the Pit spends on each; the
+ * shorter story descents, whose boss stands on another floor; the
  * legendaries among the species it names; and the coat odds.
  */
 
@@ -55,6 +56,7 @@ const SPECIES_ADAPTER = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts'
 const GENERATIONS = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
 const PIT_CONFIG = 'src/app/shared/config/pit-config.ts';
 const LEGENDARY = 'src/app/shared/lib/pokemon-data/legendary.ts';
+const STORY_DESCENTS = 'src/app/features/story/config/story-descents.config.ts';
 /** pmd-online's own name for this library: pit-config and its imports read it, lazily. */
 const THIS_LIBRARY = '@singularity/pmd-contracts';
 /** The registry holds 104 dungeons; far fewer means a truncated input, not content. */
@@ -85,6 +87,11 @@ interface Boss {
     dexNo: number;
     gender: Gender;
 }
+interface StoryDescent {
+    dungeonId: string;
+    floors: number;
+    crew?: true;
+}
 interface Catalog {
     rareCoatChance: number;
     dungeons: Record<string, { floors: number; pool: PoolEntry[] }>;
@@ -94,6 +101,8 @@ interface Catalog {
     bosses?: Boss[];
     pitSegmentFloors?: number;
     legendaries?: string[];
+    /** Absent from a catalog generated before 2026-12-25. */
+    storyDescents?: StoryDescent[];
 }
 
 /**
@@ -170,6 +179,7 @@ export function evaluateCatalog(
     const { pmdGenerations } = load(GENERATIONS);
     const { PIT_SEGMENT_FLOORS: segmentFloors, pitSegmentDef } = load(PIT_CONFIG);
     const { isLegendarySpecies } = load(LEGENDARY);
+    const { STORY_DESCENTS: descents, storyDescentDungeon } = load(STORY_DESCENTS);
     if (!Array.isArray(registry) || registry.length < MIN_DUNGEONS) {
         throw new Error('DUNGEON_REGISTRY is missing or truncated');
     }
@@ -184,6 +194,8 @@ export function evaluateCatalog(
     if (typeof dex?.get !== 'function') throw new Error('Missing pmdGenerations');
     if (typeof pitSegmentDef !== 'function') throw new Error('Missing pitSegmentDef');
     if (typeof isLegendarySpecies !== 'function') throw new Error('Missing isLegendarySpecies');
+    if (!Array.isArray(descents) || descents.length === 0) throw new Error('Missing STORY_DESCENTS');
+    if (typeof storyDescentDungeon !== 'function') throw new Error('Missing storyDescentDungeon');
     const odds = (name: string): number => {
         const value = (balance as Record<string, unknown> | undefined)?.[name];
         if (typeof value !== 'number' || !(value > 0 && value < 1)) {
@@ -325,6 +337,12 @@ export function evaluateCatalog(
             return legendary;
         })
         .sort(compare);
+    catalog.storyDescents = storyDescents(
+        registry,
+        bosses,
+        descents,
+        storyDescentDungeon as (dungeon: unknown, descent: unknown) => unknown,
+    );
     for (const name of PINNED_PACKAGES) {
         if (!pins.has(name)) throw new Error(`Species data was not read through ${name}`);
     }
@@ -334,6 +352,44 @@ export function evaluateCatalog(
         .update(canonical({ catalog, inputs: Object.fromEntries(inputs) }))
         .digest('hex');
     return render(commit, inputs, version, catalog);
+}
+
+/**
+ * The story descents in pmd-online's order, each as deep as the game's own
+ * `storyDescentDungeon` makes it. Its boss is the dungeon's own, which is held
+ * to here, or a `crew` of several species.
+ */
+function storyDescents(
+    registry: readonly unknown[],
+    bosses: readonly Boss[],
+    descents: readonly unknown[],
+    dungeonOf: (dungeon: unknown, descent: unknown) => unknown,
+): StoryDescent[] {
+    const seen = new Set<string>();
+    return descents.map(value => {
+        const descent = value as { dungeonId?: unknown; crew?: unknown };
+        const dungeonId = catalogKey(descent.dungeonId, 'story descent');
+        const index = bosses.findIndex(boss => boss.dungeonId === dungeonId);
+        if (index < 0) throw new Error(`Story descent of an unknown dungeon: ${dungeonId}`);
+        if (seen.has(dungeonId)) throw new Error(`Two story descents of ${dungeonId}`);
+        seen.add(dungeonId);
+        const own = bosses[index];
+        // `bosses` is the registry's rows in the registry's order.
+        const run = dungeonOf(registry[index], descent) as
+            | { floors?: unknown; boss?: { species?: unknown; count?: unknown } }
+            | undefined;
+        const floors = positiveInteger(
+            run?.floors,
+            `floors for the story descent of ${dungeonId}`,
+            own.floors,
+        );
+        if (Array.isArray(descent.crew) && descent.crew.length > 0)
+            return { dungeonId, floors, crew: true };
+        if (run?.boss?.species !== own.species || (run.boss.count ?? 1) !== own.count) {
+            throw new Error(`The story descent of ${dungeonId} has another boss than the dungeon`);
+        }
+        return { dungeonId, floors };
+    });
 }
 
 function sortedRecord<T>(record: Record<string, T>): Record<string, T> {
@@ -355,7 +411,7 @@ function renderCatalogLiteral(name: string, catalog: Catalog): string[] {
     const json = JSON.stringify;
     const gender = (value: Gender): string =>
         typeof value === 'string' ? json(value) : `{ male: ${json(value.male)} }`;
-    const { coatOdds, bosses, pitSegmentFloors, legendaries } = catalog;
+    const { coatOdds, bosses, pitSegmentFloors, legendaries, storyDescents } = catalog;
     const pool = (entry: PoolEntry): string =>
         `            { species: ${json(entry.species)}, floors: ${
             entry.floors ? `[${entry.floors.join(', ')}]` : 'null'
@@ -401,6 +457,18 @@ function renderCatalogLiteral(name: string, catalog: Catalog): string[] {
         ...(pitSegmentFloors ? [`    pitSegmentFloors: ${pitSegmentFloors},`] : []),
         ...(legendaries
             ? ['    legendaries: [', ...legendaries.map(name => `        ${json(name)},`), '    ],']
+            : []),
+        ...(storyDescents
+            ? [
+                  '    storyDescents: [',
+                  ...storyDescents.map(
+                      ({ dungeonId, floors, crew }) =>
+                          `        { dungeonId: ${json(dungeonId)}, floors: ${floors}${
+                              crew ? ', crew: true' : ''
+                          } },`,
+                  ),
+                  '    ],',
+              ]
             : []),
         '});',
     ];
@@ -453,6 +521,15 @@ function render(
         '    readonly gender: AcquisitionGender;',
         '}',
         '',
+        '/** A dungeon walked for the story: fewer floors, and its boss on the one after them. */',
+        'export interface AcquisitionStoryDescent {',
+        '    readonly dungeonId: string;',
+        "    /** The descent's regular floors; the boss is on the one after them. */",
+        '    readonly floors: number;',
+        "    /** Fought against a crew of several species in the boss's place, none of which joins. */",
+        '    readonly crew?: true;',
+        '}',
+        '',
         "/** The game's shiny odds. */",
         'export interface AcquisitionCoatOdds {',
         '    /** `BALANCE.shinySpawnChance`. */',
@@ -476,6 +553,8 @@ function render(
         '    readonly pitSegmentFloors?: number;',
         '    /** The legendary and mythical species among those the catalog names. */',
         '    readonly legendaries?: readonly string[];',
+        '    /** The story descents. Absent from a catalog generated before 2026-12-25. */',
+        '    readonly storyDescents?: readonly AcquisitionStoryDescent[];',
         '}',
         '',
         `export const ACQUISITION_CATALOG_VERSION = '${version}';`,

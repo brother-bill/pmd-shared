@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     FoundGuildRequestSchema,
+    GUILD_CHAT_SETTING,
     GUILD_EMBLEM_COLORS,
     GUILD_EMBLEM_SHAPES,
     GUILD_EMBLEM_SYMBOLS,
@@ -165,6 +166,21 @@ async function runTests(): Promise<void> {
             // A card anyone may open drops it, whatever the server put there.
             assert.deepEqual(GuildCardSchema.parse({ ...guild, members: [seen] }).members, [member]);
             assert.deepEqual(GUILD_LAST_ONLINE, { stepMinutes: 60, keptDays: 90 });
+        });
+
+        await it('says a member played this week, never that they did not, on the caller\'s own guild only', () => {
+            const mine = (members: unknown[]) => ({
+                membership: { guild: { ...guild, members }, role: 'leader', joinedAt: summary.foundedAt, renameAvailableAt: null, applications: [] },
+                invites: [], applications: [], rejoinAvailableAt: null,
+            });
+            const [member] = guild.members;
+            const played = { ...member, playedThisWeek: true };
+            assert.deepEqual(MyGuildResponseSchema.parse(mine([played, member])).membership?.guild.members, [played, member]);
+            for (const bad of [false, null, '2026-12-24T18:00:00.000Z']) {
+                assert.equal(MyGuildResponseSchema.safeParse(mine([{ ...member, playedThisWeek: bad }])).success, false, String(bad));
+            }
+            assert.deepEqual(GuildCardSchema.parse({ ...guild, members: [played] }).members, [member]);
+            assert.equal(GUILD_CHAT_SETTING, 'guildChat');
         });
 
         await it('carries the week\'s lamps on the caller\'s own membership, absent from an older server', () => {
@@ -346,6 +362,7 @@ async function runTests(): Promise<void> {
                 'put /pmd/guilds/mine/night',
                 'delete /pmd/guilds/mine/night',
                 'put /pmd/guilds/mine/night/coming',
+                'put /pmd/guilds/mine/mark',
                 'post /pmd/admin/guilds/{id}/reset-name',
                 'post /pmd/admin/guilds/{id}/reset-tag',
                 'delete /pmd/admin/guilds/{id}',

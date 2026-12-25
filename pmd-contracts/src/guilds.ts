@@ -1,6 +1,12 @@
 import { z } from 'zod';
-import { filterChatText } from './chat-filter';
 import { HomeDirectoryEntrySchema, HomeVisibilitySchema, PlayerBadgeIdSchema, PlayerCardSchema } from './home';
+import {
+    GUILD_TAG_LIMITS,
+    GuildEmblemSchema,
+    GuildIdSchema,
+    GuildTagSchema,
+    passesChatFilter,
+} from './guild-mark';
 import { pageOf } from './paging';
 import { RaidWeekKeySchema, RaidWeekSchema } from './raid-gen';
 
@@ -11,7 +17,8 @@ import { RaidWeekKeySchema, RaidWeekSchema } from './raid-gen';
  * is where every player guild is registered, and its roll lists them. A guild
  * is a name, a tag, an emblem and a roster. api-time holds it (`/pmd/guilds/*`,
  * `http/pmd-guilds/routes.ts`) and nothing else does: there is no shared
- * storage, no guild bank, no guild chat. A guild's card shows only facts the
+ * storage and no guild bank. The Guild channel (doc 102) is the town relay's
+ * (`world.ts`), and nothing said in it is kept. A guild's card shows only facts the
  * server already holds: its roster, how many members hold each badge, the
  * board rescues its members were paid for, the raid claims they made and the
  * pennants of its finished weeks (`GUILD_LAMPS`).
@@ -20,14 +27,29 @@ import { RaidWeekKeySchema, RaidWeekSchema } from './raid-gen';
  * field must not break an older client.
  */
 
+// The emblem, the tag and the id live in `guild-mark.ts`, which the player
+// card and the world wire read too; import them from here.
+export {
+    GUILD_EMBLEM_COLORS,
+    GUILD_EMBLEM_SHAPES,
+    GUILD_EMBLEM_SYMBOLS,
+    GuildEmblemColorSchema,
+    GuildEmblemSchema,
+    GuildEmblemShapeSchema,
+    GuildEmblemSymbolSchema,
+    GuildIdSchema,
+    GuildTagSchema,
+} from './guild-mark';
+export type { GuildEmblem, GuildEmblemColor, GuildEmblemShape, GuildEmblemSymbol } from './guild-mark';
+
 /** Bounds on a guild, enforced by api-time. */
 export const GUILD_LIMITS = {
     /** A name's length, in UTF-16 code units (`GuildNameSchema`). */
     nameMinChars: 3,
     nameMaxChars: 24,
     /** A tag's length: letters or digits only (`GuildTagSchema`). */
-    tagMinChars: 2,
-    tagMaxChars: 4,
+    tagMinChars: GUILD_TAG_LIMITS.minChars,
+    tagMaxChars: GUILD_TAG_LIMITS.maxChars,
     /** Members, the leader and officers included (409 `guild-full` past it). */
     maxMembers: 30,
     /** Officers, the leader not counted (409 `officer-limit` past it). */
@@ -76,6 +98,15 @@ export const GUILD_LAST_ONLINE = {
     /** Days the server keeps the time for; a member not seen for longer has none. */
     keptDays: 90,
 } as const;
+
+/**
+ * The save setting that is a player's Guild channel switch (doc 102 §4, idea
+ * 3), `profile.settings.guildChat`: `true` is on, anything else (absent, as in
+ * every save before it) is off. The client writes it, sends it to the relay as
+ * the `friends` frame's `guild`, and api-time reads it off the stored save for
+ * `MyGuildMemberSchema.playedThisWeek`.
+ */
+export const GUILD_CHAT_SETTING = 'guildChat';
 
 /**
  * The week's lamps (pmd-online doc 102 §4, idea 2). A guild's row of lamps
@@ -127,69 +158,8 @@ export const GUILD_ROLES = ['leader', 'officer', 'member'] as const;
 export const GuildRoleSchema = z.enum(GUILD_ROLES);
 export type GuildRole = z.infer<typeof GuildRoleSchema>;
 
-/**
- * The emblem is assembled from part ids, never an image: a guild uploads
- * nothing, and the client draws every part from its own art. A shape (the
- * outline), a symbol drawn on it, and two colors from the brand palette: the
- * shape's fill (`primary`) and the symbol's (`secondary`).
- *
- * No part id may equal a market item id: @singularity/contracts' spec keeps
- * item ids out of the published document, which regenerates with the item
- * catalogue (hence `pennant`, not `banner`, and `beacon`, not `lamp`).
- */
-export const GUILD_EMBLEM_SHAPES = ['shield', 'circle', 'diamond', 'hexagon', 'star', 'pennant', 'crest', 'lantern'] as const;
-export const GUILD_EMBLEM_SYMBOLS = [
-    'beacon',
-    'flame',
-    'leaf',
-    'drop',
-    'bolt',
-    'star',
-    'moon',
-    'sun',
-    'wing',
-    'paw',
-    'gem',
-    'compass',
-] as const;
-/** The brand palette's color ids, as the client names its own swatches. */
-export const GUILD_EMBLEM_COLORS = [
-    'gold',
-    'amber',
-    'ember',
-    'crimson',
-    'rose',
-    'violet',
-    'navy',
-    'sky',
-    'teal',
-    'meadow',
-    'slate',
-    'ivory',
-] as const;
-export const GuildEmblemShapeSchema = z.enum(GUILD_EMBLEM_SHAPES);
-export const GuildEmblemSymbolSchema = z.enum(GUILD_EMBLEM_SYMBOLS);
-export const GuildEmblemColorSchema = z.enum(GUILD_EMBLEM_COLORS);
-export type GuildEmblemShape = z.infer<typeof GuildEmblemShapeSchema>;
-export type GuildEmblemSymbol = z.infer<typeof GuildEmblemSymbolSchema>;
-export type GuildEmblemColor = z.infer<typeof GuildEmblemColorSchema>;
-
-/** A guild's emblem: part ids only. `primary` and `secondary` may be the same color. */
-export const GuildEmblemSchema = z.object({
-    shape: GuildEmblemShapeSchema,
-    symbol: GuildEmblemSymbolSchema,
-    primary: GuildEmblemColorSchema,
-    secondary: GuildEmblemColorSchema,
-});
-export type GuildEmblem = z.infer<typeof GuildEmblemSchema>;
-
 /** Letters, digits, spaces and `' - . &`, starting and ending with a letter or digit, no two spaces together. */
 const GUILD_NAME_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{N}'\-.&]| (?! ))*$/u;
-
-/** True when the chat filter leaves `text` as it is: no word in it is a filtered one. */
-function passesChatFilter(text: string): boolean {
-    return filterChatText(text) === text;
-}
 
 /**
  * Is this a name a guild may take? Its length, its characters (`GuildNameSchema`)
@@ -226,12 +196,6 @@ export function guildNameKey(name: string): string {
     return name.normalize('NFKC').toLowerCase();
 }
 
-/** A guild's tag: 2–4 ASCII letters or digits, shown as written, and passing the chat filter. Not unique. */
-export const GuildTagSchema = z
-    .string()
-    .regex(new RegExp(`^[A-Za-z0-9]{${GUILD_LIMITS.tagMinChars},${GUILD_LIMITS.tagMaxChars}}$`))
-    .refine(passesChatFilter, { error: 'not an allowed guild tag' });
-
 /**
  * The name an admin's reset gives a guild (`pmdAdminResetGuildName`): neutral,
  * unique by its id, and one the leader may rename at once.
@@ -246,9 +210,6 @@ export function guildPlaceholderName(guildId: number): string {
  * as tags are not unique.
  */
 export const GUILD_PLACEHOLDER_TAG = 'GLD';
-
-/** A guild's id: api-time's ids are Postgres `int4`. */
-export const GuildIdSchema = z.number().int().min(1).max(2_147_483_647);
 
 /**
  * One guild on the roll, and what an invite or application names: enough to
@@ -351,9 +312,17 @@ export type GuildCard = z.infer<typeof GuildCardSchema>;
  *   2026-12-01, so before 2027-03-01 absent can mean fewer days than that. An
  *   older server omits it for every member, which says nothing about any of
  *   them.
+ * - `playedThisWeek`: they have the Guild channel on (`GUILD_CHAT_SETTING`)
+ *   and their stored save moved since the week began (`gameWeekKey`). The word
+ *   for a member who is not in the relay's `guildAround`. Only ever `true`,
+ *   and only to a caller who has the channel on too, with no block between the
+ *   two: absent covers all of those, an older server and a member who has not
+ *   played, so it must never be shown as "has not played". The caller's own
+ *   row never has it.
  */
 export const MyGuildMemberSchema = GuildMemberSchema.extend({
     lastOnlineAt: z.iso.datetime().optional(),
+    playedThisWeek: z.literal(true).optional(),
 });
 export type MyGuildMember = z.infer<typeof MyGuildMemberSchema>;
 
@@ -455,6 +424,9 @@ export type GuildNightBoard = z.infer<typeof GuildNightBoardSchema>;
  *   (fewer than `GUILD_LAMPS.minMembers` members when the week started,
  *   founded since included). An older server omits it.
  * - `night`: the guild's night. An older server omits it.
+ * - `markShown`: whether other players see the caller's guild on their player
+ *   card and by their name in town (`pmdSetGuildMark`); true until the member
+ *   turns it off. An older server omits it, and then there is no switch.
  */
 export const GuildMembershipSchema = z.object({
     guild: MyGuildCardSchema,
@@ -464,6 +436,7 @@ export const GuildMembershipSchema = z.object({
     applications: z.array(GuildRequestSchema).max(GUILD_LIMITS.maxPendingPerGuild),
     lamps: GuildLampRowSchema.nullable().optional(),
     night: GuildNightBoardSchema.optional(),
+    markShown: z.boolean().optional(),
 });
 export type GuildMembership = z.infer<typeof GuildMembershipSchema>;
 
@@ -648,6 +621,12 @@ export const GuildNightComingRequestSchema = z.object({
     coming: z.boolean(),
 });
 export type GuildNightComingRequest = z.infer<typeof GuildNightComingRequestSchema>;
+
+/** `PUT /pmd/guilds/mine/mark`: show or hide the caller's own guild mark (`GuildMembershipSchema.markShown`). */
+export const SetGuildMarkRequestSchema = z.object({
+    shown: z.boolean(),
+});
+export type SetGuildMarkRequest = z.infer<typeof SetGuildMarkRequestSchema>;
 
 /** The refusals a guild route gets, each the error's `message`. */
 export const GUILD_ERROR_CODES = {

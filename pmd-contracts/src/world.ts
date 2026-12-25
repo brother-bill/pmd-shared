@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { utf8 } from './canonical-json';
 import { BLOCK_LIMITS, FRIEND_LIMITS } from './friend-limits';
+import { WorldGuildMarkSchema } from './guild-mark';
 import { RANK_TIER_RP } from './register';
 
 /**
@@ -44,8 +45,9 @@ import { RANK_TIER_RP } from './register';
  *    know costs that entry or that word, never the whole frame. So adding a
  *    room, a refuse reason or a bye reason needs no version bump.
  *
- * A new frame kind (`report`, `cafe`, `card`, `notice`, and Friends chat's
- * `friends`, `dm`, `dmRe` and `friendsOnline`) needs no bump either, and
+ * A new frame kind (`report`, `cafe`, `card`, `notice`, Friends chat's
+ * `friends`, `dm`, `dmRe` and `friendsOnline`, and the Guild channel's
+ * `guild`, `guildRe` and `guildAround`) needs no bump either, and
  * ships relay first: a relay older than a client frame strikes it as
  * malformed, so the client sends one only once the relay that reads it is
  * deployed, while an older client's `parseWorldServerFrame` returns `null`
@@ -255,6 +257,10 @@ export const WORLD_PRESENCE_KEYS = [
     // ticket's `helper` claim says so, and a relay that reads it writes it
     // over this key, as `alias` overwrites `name`. A 1 grants nothing.
     'helper',
+    // The guild mark by the player's name (`WORLD_GUILD_MARK_KEY`, pmd-online
+    // doc 102 §4, idea 5): the ticket's `gm`, or '' for none. The relay
+    // writes it as it writes `helper`; a client never sends it.
+    'gm',
     // A region map's room (pmd-online doc 68 §5): `zoneId` is the room key
     // (`region:<id>`) and `placeKey` the region id, both '' outside a region.
     // Any other zone's (`guild-hall`) is dropped: it is in no room.
@@ -262,6 +268,13 @@ export const WORLD_PRESENCE_KEYS = [
     'placeKey',
 ] as const;
 export type WorldPresenceKey = (typeof WORLD_PRESENCE_KEYS)[number];
+
+/**
+ * The presence key, and the world ticket's claim, of a player's guild mark:
+ * `WORLD_GUILD_MARK_RE`'s string, `''` for none. No mark reads the same
+ * whether the player is in no guild or hides theirs.
+ */
+export const WORLD_GUILD_MARK_KEY = 'gm' satisfies WorldPresenceKey;
 
 /**
  * Where a presence record says its peer is: pmd-online's `PresenceLocation`
@@ -389,6 +402,7 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     tm: z.string().regex(WORLD_TOWN_MEGA_RE),
     pt: WorldPartyTagSchema,
     helper: presenceBit,
+    gm: WorldGuildMarkSchema,
     zoneId: z.union([z.literal(''), z.enum(WORLD_REGION_ROOMS)]),
     placeKey: z.union([z.literal(''), z.enum(WORLD_REGION_IDS)]),
 } as const satisfies Record<WorldPresenceKey, z.ZodType>;
@@ -515,7 +529,9 @@ export const WorldPeerIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
  * An account id as the relay's tokens carry it: api-time's user id, as a
  * string (a world ticket's `sub`). The world wire names one only between
  * mutual friends (Friends chat, doc 84), who already see each other's
- * `userId` on their player card; a stranger's never appears on it.
+ * `userId` on their player card, and between members of one guild (the Guild
+ * channel, doc 102), who already see it on the guild's roster; a stranger's
+ * never appears on it.
  */
 export const WorldAccountIdSchema = z.string().min(1).max(64);
 
@@ -592,14 +608,16 @@ export const WorldClientMsgFrameSchema = z.object({
  * with exactly one of:
  *
  *  - `peer`: a line said in a room, the `from` of the `msg`;
- *  - `from`: a line a friend sent in a direct message (Friends chat, doc 84),
- *    the account id that is the `from` of the server's `dm`.
+ *  - `from`: a line a friend sent in a direct message (Friends chat, doc 84)
+ *    or a guildmate said in the Guild channel (doc 102), the account id that
+ *    is the `from` of the server's `dm` or `guild`. The relay tells the two
+ *    apart by which of them carried the line.
  *
  * `line` is its `d.t` as received or as shown, since the relay trims and
  * filters both the same way before comparing. Never relayed and never
  * answered. The relay looks the line up among what that peer sent in the
  * last `WORLD_REPORT_WINDOW_MS` (with `from`: among what that account sent
- * the reporter in a `dm`) and logs the reporter's and the sender's account
+ * the reporter in a `dm` or a `guild`) and logs the reporter's and the sender's account
  * ids and a hash of the line, never the line itself.
  *
  * A relay older than this frame strikes it as malformed, so the client sends
@@ -617,7 +635,7 @@ export const WorldReportFrameSchema = z
         line: z.string().min(1).max(WORLD_CHAT_TEXT_MAX_CHARS),
     })
     .refine(report => (report.peer === undefined) !== (report.from === undefined), {
-        error: 'a report names exactly one of peer (a room line) or from (a direct message)',
+        error: 'a report names exactly one of peer (a room line) or from (a direct message or a Guild line)',
     });
 export type WorldReportFrame = z.infer<typeof WorldReportFrameSchema>;
 
@@ -840,9 +858,10 @@ export type WorldCafeClientFrame = z.infer<typeof WorldCafeClientFrameSchema>;
  * friends a `dm` would reach right now, and nobody else, so a player with
  * `open: 0` sees no friend online and is seen online by none.
  *
- * Account ids (`WorldAccountIdSchema`) ride these frames, and only these:
- * between mutual friends, who already see each other's `userId` on their
- * player card. A stranger's account id is never on the wire.
+ * Account ids (`WorldAccountIdSchema`) ride these frames and the Guild
+ * channel's, and only these: between mutual friends, who already see each
+ * other's `userId` on their player card. A stranger's account id is never on
+ * the wire.
  *
  * Deploy order as `report` and `card` (header): every frame here is a new
  * `t`, so a relay deploys first, then a client sends them; an older client
@@ -885,11 +904,17 @@ export const WorldFriendsTokenSchema = z.string().min(1).max(WORLD_FRIENDS_TOKEN
  * live and its `sub` is the session's own (a world ticket's `sub`);
  * otherwise it drops the frame, and the player is unreachable until a good
  * one. It answers with `friendsOnline`.
+ *
+ * `guild` is the player's own Guild channel switch (doc 102), off by default
+ * and apart from `open`: a player may have either without the other. Absent
+ * reads as 0. A relay older than the channel strips it, so it is always safe
+ * to send; with it at 1, a relay that has the channel answers `guildAround`.
  */
 export const WorldFriendsClientFrameSchema = z.object({
     t: z.literal('friends'),
     token: WorldFriendsTokenSchema,
     open: presenceBit,
+    guild: presenceBit.optional(),
 });
 export type WorldFriendsClientFrame = z.infer<typeof WorldFriendsClientFrameSchema>;
 
@@ -926,6 +951,73 @@ export const WorldDmClientFrameSchema = z.object({
 });
 export type WorldDmClientFrame = z.infer<typeof WorldDmClientFrameSchema>;
 
+// ── The Guild channel (doc 102) ──────────────────────────────────────────────
+
+/**
+ * The Guild channel, and who is around (pmd-online doc 102 §4, idea 3; owner
+ * 2026-12-24): a line to every guildmate who is in Zosma, whichever world or
+ * room they are in, or out in a dungeon. Built on Friends chat: live through
+ * the relay, no history kept anywhere, and off until the player turns it on.
+ *
+ * Which guild a player is in is api-time's to say, in the same friends token
+ * (`WorldFriendsTokenClaimsSchema`, `g`), and their switch is the `friends`
+ * frame's `guild`. So a player who left or was removed stops hearing the
+ * guild when their token ends, `WORLD_FRIENDS_TOKEN_TTL_S` at the latest, and
+ * at once when their client sends the next one.
+ *
+ * Who hears whom, all on the relay: a `guild` line from A reaches B only while
+ *
+ *  - both are connected and have each sent a `friends` frame with a token
+ *    still live and `guild: 1`;
+ *  - both tokens name the same guild (`g`);
+ *  - neither lists the other in their token's `bl`.
+ *
+ * `guildAround` is the same rule seen from the other end: the guildmates a
+ * line would reach right now, each with a word for where they are. A player
+ * with the channel off sees nobody and is seen by nobody, and a guildmate who
+ * is missing may be offline, have it off or be blocked either way: the player
+ * is never told which, nor when anyone was last here.
+ *
+ * Deploy order as Friends chat's. `guild` is a new `t`, which a relay older
+ * than it strikes as malformed, so a client sends one only on a connection
+ * that has had a `guildAround`.
+ */
+
+/**
+ * The most guildmates one `guildAround` names: twice `GUILD_LIMITS.maxMembers`
+ * (the specs hold it there). The relay knows a guild by its members' tokens,
+ * so for one token's life it may hold someone who has left beside whoever
+ * took their place.
+ */
+export const WORLD_GUILD_AROUND_MAX = 60;
+
+/**
+ * Where a guildmate is, as a word and never more exactly than this:
+ *
+ *  - `square`: the town square (the `hub` room);
+ *  - `town`: another town room;
+ *  - `out`: exploring, on a region map or in a dungeon;
+ *  - `around`: in no room (at home or in the guild hall, which the relay
+ *    cannot tell apart).
+ */
+export const WORLD_GUILD_PLACES = ['square', 'town', 'out', 'around'] as const;
+export const WorldGuildPlaceSchema = z.enum(WORLD_GUILD_PLACES);
+export type WorldGuildPlace = z.infer<typeof WorldGuildPlaceSchema>;
+
+/**
+ * A line to the player's guild, with a direct message's payload and its
+ * rules (`WorldDmPayloadSchema`): Quick Chat or free text, never an emote.
+ * It names no guild: the relay sends it to the one the sender's token names.
+ * Delivered as the server's `guild`, or answered `guildRe` when it reached
+ * nobody. Never kept: a guildmate who is not there when it is said never
+ * sees it.
+ */
+export const WorldGuildClientFrameSchema = z.object({
+    t: z.literal('guild'),
+    d: WorldDmPayloadSchema,
+});
+export type WorldGuildClientFrame = z.infer<typeof WorldGuildClientFrameSchema>;
+
 export const WorldClientFrameSchema = z.discriminatedUnion('t', [
     WorldHelloFrameSchema,
     WorldRoomFrameSchema,
@@ -936,6 +1028,7 @@ export const WorldClientFrameSchema = z.discriminatedUnion('t', [
     WorldCardClientFrameSchema,
     WorldFriendsClientFrameSchema,
     WorldDmClientFrameSchema,
+    WorldGuildClientFrameSchema,
 ]);
 export type WorldClientFrame = z.infer<typeof WorldClientFrameSchema>;
 
@@ -1257,6 +1350,62 @@ export const WorldFriendsOnlineFrameSchema = z.object({
 });
 export type WorldFriendsOnlineFrame = z.infer<typeof WorldFriendsOnlineFrameSchema>;
 
+/**
+ * A line in the Guild channel (doc 102) from the guildmate whose account id
+ * is `from`, to each guildmate it reaches. `d` is as its sender's `guild` had
+ * it, free text through the relay's word filter. A line in it is reported
+ * with `report { from }`. The client names the sender from the guild's
+ * roster, and reads the roster again when it does not know them.
+ */
+export const WorldGuildServerFrameSchema = z.object({
+    t: z.literal('guild'),
+    from: WorldAccountIdSchema,
+    d: WorldDmPayloadSchema,
+});
+export type WorldGuildServerFrame = z.infer<typeof WorldGuildServerFrameSchema>;
+
+/** Why a `guild` line was not delivered. One reason only, for `WORLD_DM_REFUSALS`' reason. */
+export const WORLD_GUILD_REFUSALS = ['unheard'] as const;
+export const WorldGuildRefusalSchema = z.enum(WORLD_GUILD_REFUSALS);
+export type WorldGuildRefusal = z.infer<typeof WorldGuildRefusalSchema>;
+
+/**
+ * A `guild` line reached nobody (`r`), to its sender alone: no guildmate is
+ * around, or the sender has the channel off, is in no guild or holds no live
+ * token. Nothing answers a line at least one guildmate heard, and nothing
+ * says how many did.
+ */
+export const WorldGuildReplyFrameSchema = z.object({
+    t: z.literal('guildRe'),
+    r: WorldGuildRefusalSchema,
+});
+export type WorldGuildReplyFrame = z.infer<typeof WorldGuildReplyFrameSchema>;
+
+/** A guildmate who is around, and the word for where. */
+export const WorldGuildMateSchema = z.object({
+    id: WorldAccountIdSchema,
+    at: WorldGuildPlaceSchema,
+});
+export type WorldGuildMate = z.infer<typeof WorldGuildMateSchema>;
+
+/**
+ * The guildmates a `guild` line would reach right now, by account id and
+ * without the player themself: the whole list each time it or a word in it
+ * changes, coalesced onto the tick, and after every `friends` frame with
+ * `guild: 1` (empty when the player is in no guild). Never sent to anyone who
+ * has not turned the channel on; empty once, when it goes off.
+ */
+export const WorldGuildAroundFrameSchema = z.object({
+    t: z.literal('guildAround'),
+    mates: z
+        .array(WorldGuildMateSchema)
+        .max(WORLD_GUILD_AROUND_MAX)
+        .refine(mates => new Set(mates.map(mate => mate.id)).size === mates.length, {
+            error: 'guildAround names each guildmate once',
+        }),
+});
+export type WorldGuildAroundFrame = z.infer<typeof WorldGuildAroundFrameSchema>;
+
 export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldWelcomeFrameSchema,
     WorldRefuseFrameSchema,
@@ -1272,6 +1421,9 @@ export const WorldServerFrameSchema = z.discriminatedUnion('t', [
     WorldDmServerFrameSchema,
     WorldDmReplyFrameSchema,
     WorldFriendsOnlineFrameSchema,
+    WorldGuildServerFrameSchema,
+    WorldGuildReplyFrameSchema,
+    WorldGuildAroundFrameSchema,
 ]);
 export type WorldServerFrame = z.infer<typeof WorldServerFrameSchema>;
 
@@ -1322,6 +1474,8 @@ export const WORLD_UNKNOWN_BYE_REASON = 'moved' satisfies WorldByeReason;
  *    deltas apply.
  *  - `recent.lines`: a line that does not parse is skipped; the rest show.
  *  - `dmRe`: an unknown reason becomes `unreachable`, the only one there is.
+ *  - `guildRe`: likewise `unheard`.
+ *  - `guildAround`: a place this build has no word for becomes `around`.
  *
  * Everything else is as strict as before: an unknown `t`, a `peers.room`
  * (the relay only ever answers the room the client asked for), `welcome`,
@@ -1349,6 +1503,20 @@ function lenientServerFrame(raw: unknown): unknown {
                 : { ...raw, reason: WORLD_UNKNOWN_BYE_REASON };
         case 'dmRe':
             return WorldDmRefusalSchema.safeParse(raw['r']).success ? raw : { ...raw, r: 'unreachable' };
+        case 'guildRe':
+            return WorldGuildRefusalSchema.safeParse(raw['r']).success ? raw : { ...raw, r: 'unheard' };
+        case 'guildAround': {
+            const mates = raw['mates'];
+            if (!Array.isArray(mates)) return raw;
+            return {
+                ...raw,
+                mates: mates.map((mate: unknown) =>
+                    isPlainRecord(mate) && !WorldGuildPlaceSchema.safeParse(mate['at']).success
+                        ? { ...mate, at: 'around' }
+                        : mate,
+                ),
+            };
+        }
         case 'roster': {
             const { kept, gone } = splitEntries(raw['set'], WorldRosterEntrySchema);
             return { ...raw, set: kept, drop: withIds(raw['drop'], gone) };
@@ -1451,6 +1619,11 @@ export const WorldTicketClaimsSchema = z
         // ticket from an api-time that does not mint it, and a relay that
         // does not read it, are unaffected.
         helper: z.literal(1).optional(),
+        // The mark of the guild the player is in (`WORLD_GUILD_MARK_KEY`),
+        // which the relay writes over presence `gm` as it does `helper`.
+        // api-time leaves it out both for a player in no guild and for one
+        // who hides their mark. Optional, as `helper` is.
+        gm: WorldGuildMarkSchema.optional(),
     })
     .refine(claims => claims.exp > claims.iat, { error: 'exp must be after iat' });
 export type WorldTicketClaims = z.infer<typeof WorldTicketClaimsSchema>;
@@ -1508,7 +1681,12 @@ export type WorldCardTokenClaims = z.infer<typeof WorldCardTokenClaimsSchema>;
  *    it only from the session whose ticket had the same `sub`.
  *  - `fr`: that account's mutual friends' account ids when it was minted.
  *  - `bl`: the accounts it has blocked (`GET /pmd/friends/blocks`). A block
- *    ends a friendship, so the two lists never share an id.
+ *    ends a friendship, so the two lists never share an id. It holds in the
+ *    Guild channel too, where the two need not have been friends.
+ *  - `g`: the guild it is in (doc 102), as its id in a string; absent when it
+ *    is in none. The relay only compares it, for the Guild channel. Optional,
+ *    so a token from an api-time that does not mint it, and a relay that does
+ *    not read it, are unaffected.
  *
  * Live as a card token is, `iat - WORLD_TICKET_CLOCK_LEEWAY_S <= now <
  * exp + WORLD_TICKET_CLOCK_LEEWAY_S`, and `exp - iat` is at most
@@ -1526,6 +1704,7 @@ export const WorldFriendsTokenClaimsSchema = z
         sub: WorldAccountIdSchema,
         fr: z.array(WorldAccountIdSchema).max(FRIEND_LIMITS.maxFriends),
         bl: z.array(WorldAccountIdSchema).max(BLOCK_LIMITS.maxBlocked),
+        g: z.string().min(1).max(32).optional(),
         iat: z.number().int().nonnegative(),
         exp: z.number().int().nonnegative(),
     })
@@ -1541,6 +1720,43 @@ export const WorldFriendsTokenClaimsSchema = z
         { error: 'fr and bl name each account once, never sub, and never the same account in both' },
     );
 export type WorldFriendsTokenClaims = z.infer<typeof WorldFriendsTokenClaimsSchema>;
+
+/** A guild mark token's `aud`: it passes as no other token, nor any other as it. */
+export const WORLD_GUILD_MARK_TOKEN_AUDIENCE = 'pmd-world-guild-mark';
+
+/** The longest a guild mark token lives, `exp - iat`, in seconds. */
+export const WORLD_GUILD_MARK_TOKEN_TTL_S = 60;
+
+/**
+ * The claims of a guild mark token: an HS256 JWT api-time signs with
+ * `PMD_WORLD_TICKET_SECRET` and posts to the relay (`POST /guild-marks`) when
+ * a guild's tag or emblem changes, so players already in town wear the new
+ * mark without a new ticket.
+ *
+ *  - `g`: the guild, as its id in a string.
+ *  - `gm`: its mark now (`WORLD_GUILD_MARK_RE`), naming that same guild; `''`
+ *    when the guild is gone.
+ *
+ * It changes the mark of a player who wears that guild's and of nobody else,
+ * so it never says who is in the guild or who hides their mark. Live as a
+ * card token is, with at most `WORLD_GUILD_MARK_TOKEN_TTL_S` to live.
+ */
+export const WorldGuildMarkTokenClaimsSchema = z
+    .object({
+        aud: z.literal(WORLD_GUILD_MARK_TOKEN_AUDIENCE),
+        g: z.string().regex(/^[1-9]\d{0,9}$/),
+        gm: WorldGuildMarkSchema,
+        iat: z.number().int().nonnegative(),
+        exp: z.number().int().nonnegative(),
+    })
+    .refine(claims => claims.exp > claims.iat, { error: 'exp must be after iat' })
+    .refine(claims => claims.exp - claims.iat <= WORLD_GUILD_MARK_TOKEN_TTL_S, {
+        error: `a guild mark token lives at most ${WORLD_GUILD_MARK_TOKEN_TTL_S} s`,
+    })
+    .refine(claims => claims.gm === '' || claims.gm.startsWith(`${claims.g}:`), {
+        error: 'gm must be the mark of the guild g names',
+    });
+export type WorldGuildMarkTokenClaims = z.infer<typeof WorldGuildMarkTokenClaimsSchema>;
 
 /** One row of the public `GET /worlds` (doc 50 §4): "Zosma 23/50". */
 export const WorldDirectoryEntrySchema = z.object({

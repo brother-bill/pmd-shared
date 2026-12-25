@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GuildMarkSchema } from './guild-mark';
 import { pageOf } from './paging';
 
 /**
@@ -653,6 +654,15 @@ export const PlayerCardSchema = z.object({
      * homes, visits and the world card.
      */
     badges: z.array(PlayerBadgeIdSchema).max(PLAYER_BADGES_MAX).optional(),
+    /**
+     * The guild the player wears (pmd-online doc 102 §4, idea 5). api-time
+     * puts it on the world card (`pmdGetWorldPlayerCard`) only. Absent for a
+     * player who is in no guild and for one who hides their mark, with
+     * nothing to tell the two apart, and from an older api-time. One this
+     * build cannot read (an emblem part added later) costs the mark, never
+     * the card.
+     */
+    guild: GuildMarkSchema.optional().catch(undefined),
 });
 export type PlayerCard = z.infer<typeof PlayerCardSchema>;
 
