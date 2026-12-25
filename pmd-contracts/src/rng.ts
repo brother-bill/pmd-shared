@@ -26,6 +26,18 @@ export function mulberry32(seed: number): () => number {
     };
 }
 
+/**
+ * Mix a 32-bit seed with a small integer into a stable sub-seed: a floor of a
+ * run, a round of a match. pmd-online's `mixSeed` (`shared/lib/util/rng.ts`),
+ * bit for bit.
+ */
+export function mixSeed(seed: number, n: number): number {
+    let h = 2166136261 ^ seed;
+    h = Math.imul(h ^ n, 16777619);
+    h = Math.imul(h ^ (h >>> 13), 16777619);
+    return h | 0;
+}
+
 export function pick<T>(rng: () => number, list: readonly T[]): T {
     return list[Math.floor(rng() * list.length)];
 }
