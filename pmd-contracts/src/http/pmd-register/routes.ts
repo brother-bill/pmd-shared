@@ -15,11 +15,19 @@ import {
     MintResponseSchema,
     MintStarterRequestSchema,
     OpenAcquisitionRunRequestSchema,
+    REGISTRATION_CONFIG,
+    ReceiptPageSchema,
     RedeemAcquisitionRequestSchema,
+    RegisterReceiptsRequestSchema,
+    RegisterReceiptsResponseSchema,
     RegisterOriginSchema,
     RegisterStatusSchema,
     ReleaseResponseSchema,
+    RequestReceiptsRequestSchema,
+    RequestReceiptsResponseSchema,
     ReserveAcquisitionSlotRequestSchema,
+    RunNumberRequestSchema,
+    RunNumberSchema,
 } from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, idempotencyKeyHeader, pageQuery, session, signedIn, throttled, uuidParam } from '../pmd-common/schemas';
@@ -306,7 +314,9 @@ export const pmdOpenAcquisitionRun = defineRoute({
         client's deploy caught up. \`acquisition.catalog-mismatch\` means
         \`catalogVersion\` is neither; its body
         (\`AcquisitionCatalogMismatchRefusalSchema\`) carries the key as both
-        \`code\` and \`message\`, and the server's CURRENT \`catalogVersion\`.
+        \`code\` and \`message\`, and the server's CURRENT \`catalogVersion\`;
+        \`pending: true\` in it says the server has not got the request's
+        catalog yet, so ask again later.
         The dungeon is looked up in the catalog the request names, and the
         run grant echoes that \`catalogVersion\`: the run stays under the
         catalog it was opened with.
@@ -319,6 +329,10 @@ export const pmdOpenAcquisitionRun = defineRoute({
         entry) opens a loadout-only run: any activity id, no catalog check,
         no recruit slots, counted against
         \`ACQUISITION_CONFIG.loadoutRunsPerDay\` instead.
+
+        A run started with a run number (\`pmdCreateRunNumber\`, its own or
+        its party host's) names it as \`numberKey\`; the grant's
+        \`numberKey\` is the one the run was opened with.
     `,
     headers: idempotencyKeyHeader(),
     body: OpenAcquisitionRunRequestSchema,
@@ -440,6 +454,127 @@ export const pmdRedeemAcquisition = defineRoute({
     },
 });
 
+export const pmdCreateRunNumber = defineRoute({
+    operationId: 'pmdCreateRunNumber',
+    method: 'post',
+    path: '/pmd/registry/acquisition/numbers',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Get a run\'s number before its first floor',
+    description: doc`
+        A key for one run of one dungeon, and the coat number its coats are
+        rolled from (\`wildCoatRoll\`, \`bossCoatRoll\`). A party's host asks
+        and sends both with the run start; every member then opens a run of
+        their own with the \`numberKey\` (\`pmdOpenAcquisitionRun\`). A run
+        may also start without one.
+
+        A retry under the same \`Idempotency-Key\` returns the same number;
+        the same key with a different body is a 422
+        \`idempotency-mismatch\`.
+    `,
+    headers: idempotencyKeyHeader(),
+    body: RunNumberRequestSchema,
+    responses: {
+        201: { description: 'The run number (or, on a retry, the one already given under the key)', body: RunNumberSchema },
+        400: { description: 'Not a valid body; no `Idempotency-Key` uuid (`idempotency-required`); or `acquisition.protocol-unsupported`', body: PmdErrorResponse },
+        ...signedIn,
+        409: { description: '`acquisition.run-day-cap`: no more run numbers this game day', body: PmdErrorResponse },
+        422: { description: '`idempotency-mismatch`: the key was used for a different request', body: PmdErrorResponse },
+        ...throttled('acquisition-write'),
+    },
+});
+
+export const pmdRequestReceipts = defineRoute({
+    operationId: 'pmdRequestReceipts',
+    method: 'post',
+    path: '/pmd/registry/acquisition/receipts',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Get a receipt for each Pokémon that joined on a run',
+    description: doc`
+        Up to ${REGISTRATION_CONFIG.receiptsPerRequest} Pokémon at once, from any of the caller's runs: a wild
+        one, a dungeon's boss or a Pit trial's prize. A receipt says the
+        Pokémon joined on this account, and can be registered
+        (\`pmdRegisterReceipts\`) until its \`registerBy\`. Nothing is
+        registered yet.
+
+        Each item is answered on its own, in the request's order:
+        \`issued\` with the receipt, or \`refused\` with a \`code\`
+        (\`REGISTRATION_ERRORS\`): \`acquisition.run-unknown\`,
+        \`acquisition.not-eligible\`, or \`acquisition.try-later\` (keep the
+        item and send it again later). Treat a code you do not know as
+        \`acquisition.try-later\`.
+
+        No \`Idempotency-Key\`: the same Pokémon sent again gets the receipt
+        it already has. That receipt's own \`entryId\` may be another
+        device's.
+    `,
+    body: RequestReceiptsRequestSchema,
+    responses: {
+        201: { description: 'One result per item, in the request\'s order', body: RequestReceiptsResponseSchema },
+        400: { description: 'Not a valid body, or `acquisition.protocol-unsupported`', body: PmdErrorResponse },
+        ...signedIn,
+        ...throttled('acquisition-write'),
+    },
+});
+
+export const pmdListReceipts = defineRoute({
+    operationId: 'pmdListReceipts',
+    method: 'get',
+    path: '/pmd/registry/acquisition/receipts',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Your open receipts, newest first, and the places left today',
+    description: doc`
+        The signed-in player's receipts that are neither registered nor past
+        their \`registerBy\`, from every run, keyset-paged newest first.
+        \`places\` is the same on every page: how many Pokémon can still be
+        registered this game day. Reads only.
+    `,
+    query: z.object(pageQuery()),
+    responses: {
+        200: { description: 'The page, the cursor to the next one, and the places left today', body: ReceiptPageSchema },
+        400: { description: 'Not a valid query', body: PmdErrorResponse },
+        ...signedIn,
+        ...throttled('registry-read'),
+    },
+});
+
+export const pmdRegisterReceipts = defineRoute({
+    operationId: 'pmdRegisterReceipts',
+    method: 'post',
+    path: '/pmd/registry/acquisition/register',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Register the Pokémon of the receipts you pick',
+    description: doc`
+        Up to ${REGISTRATION_CONFIG.registersPerRequest} receipts at once, taken in the request's order. Each
+        becomes a register row with origin \`recruit\`, as the Pokémon was
+        when it joined; an evolution since then reaches the row with the next
+        save, as for every registered Pokémon.
+
+        Each receipt is answered on its own: \`registered\` with the row, or
+        \`refused\` with a \`code\` (\`REGISTRATION_ERRORS\`).
+        \`acquisition.receipt-unknown\` and \`acquisition.receipt-expired\`
+        are final. After \`acquisition.day-cap\`,
+        \`acquisition.boss-day-cap\`, \`acquisition.roster-cap\`,
+        \`acquisition.save-first\` (save the game, then ask again) or
+        \`acquisition.try-later\` the receipt stays open. Treat a code you do
+        not know as \`acquisition.try-later\`.
+
+        No \`Idempotency-Key\`: a receipt already registered answers with
+        its row and \`alreadyRegistered: true\`.
+    `,
+    body: RegisterReceiptsRequestSchema,
+    responses: {
+        201: { description: 'One result per receipt, in the request\'s order, and the places left today', body: RegisterReceiptsResponseSchema },
+        400: { description: 'Not a valid body, or `acquisition.protocol-unsupported`', body: PmdErrorResponse },
+        ...signedIn,
+        403: { description: 'This account cannot register now; nothing changed', body: PmdErrorResponse },
+        ...throttled('acquisition-write'),
+    },
+});
+
 export const pmdRegisterRoutes = [
     pmdListRegistry,
     pmdGetAttestation,
@@ -452,4 +587,8 @@ export const pmdRegisterRoutes = [
     pmdOpenAcquisitionRun,
     pmdReserveAcquisitionSlot,
     pmdRedeemAcquisition,
+    pmdCreateRunNumber,
+    pmdRequestReceipts,
+    pmdListReceipts,
+    pmdRegisterReceipts,
 ] as const;

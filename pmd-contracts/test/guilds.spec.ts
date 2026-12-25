@@ -6,17 +6,24 @@ import {
     GUILD_EMBLEM_SHAPES,
     GUILD_EMBLEM_SYMBOLS,
     GUILD_ERROR_CODES,
+    GUILD_LAMPS,
+    GUILD_LAMP_DEEDS,
+    GUILD_LAST_ONLINE,
     GUILD_LIMITS,
+    GUILD_PLACEHOLDER_TAG,
     GUILD_ROLES,
     GUILD_TIMERS,
     GuildCardSchema,
     GuildDeclineRequestSchema,
     GuildEmblemSchema,
+    GuildHomesResponseSchema,
     GuildNameSchema,
     GuildRollPageSchema,
+    GuildSummarySchema,
     GuildTagSchema,
     MyGuildResponseSchema,
     PmdErrorResponse,
+    UpdateGuildSettingsRequestSchema,
     guildNameKey,
     guildPlaceholderName,
     isGuildNameAllowed,
@@ -93,6 +100,10 @@ async function runTests(): Promise<void> {
             assert.equal(isGuildNameAllowed(guildPlaceholderName(1)), true);
             assert.equal(isGuildNameAllowed(guildPlaceholderName(2_147_483_647)), true);
         });
+
+        await it('reset a tag to one that is itself allowed', () => {
+            assert.equal(GuildTagSchema.safeParse(GUILD_PLACEHOLDER_TAG).success, true);
+        });
     });
 
     await describe('the guild wire', async () => {
@@ -107,6 +118,18 @@ async function runTests(): Promise<void> {
             assert.deepEqual(Object.keys(parsed.stats).sort(), ['confirmedRescues', 'membersByBadge', 'raidClaims']);
         });
 
+        await it('says on a summary whether anyone joins without asking, absent from an older server', () => {
+            for (const joinWithoutAsking of [true, false]) {
+                const row = { ...summary, joinWithoutAsking };
+                assert.deepEqual(GuildSummarySchema.parse(row), row);
+                assert.deepEqual(GuildCardSchema.parse({ ...guild, joinWithoutAsking }), { ...guild, joinWithoutAsking });
+            }
+            assert.equal('joinWithoutAsking' in GuildSummarySchema.parse(summary), false);
+            for (const bad of ['yes', 1, null]) {
+                assert.equal(GuildSummarySchema.safeParse({ ...summary, joinWithoutAsking: bad }).success, false, String(bad));
+            }
+        });
+
         await it('answers the caller with no guild as a null membership', () => {
             const none = { membership: null, invites: [], applications: [], rejoinAvailableAt: null };
             assert.deepEqual(MyGuildResponseSchema.parse(none), none);
@@ -119,13 +142,97 @@ async function runTests(): Promise<void> {
             assert.deepEqual(MyGuildResponseSchema.parse({ ...none, invites: [request] }).invites, [request]);
         });
 
+        await it('says when each member was last online on the caller\'s own guild only', () => {
+            const seenAt = '2026-12-24T18:00:00.000Z';
+            const mine = (members: unknown[]) => ({
+                membership: { guild: { ...guild, members }, role: 'leader', joinedAt: summary.foundedAt, renameAvailableAt: null, applications: [] },
+                invites: [], applications: [], rejoinAvailableAt: null,
+            });
+            const [member] = guild.members;
+            const seen = { ...member, lastOnlineAt: seenAt };
+            // Absent for a member not seen within the days kept, and for all of them from an older server.
+            assert.deepEqual(MyGuildResponseSchema.parse(mine([seen, member])).membership?.guild.members, [seen, member]);
+            for (const bad of ['yesterday', 0, null]) {
+                assert.equal(MyGuildResponseSchema.safeParse(mine([{ ...member, lastOnlineAt: bad }])).success, false, String(bad));
+            }
+            // A card anyone may open drops it, whatever the server put there.
+            assert.deepEqual(GuildCardSchema.parse({ ...guild, members: [seen] }).members, [member]);
+            assert.deepEqual(GUILD_LAST_ONLINE, { stepMinutes: 60, keptDays: 90 });
+        });
+
+        await it('carries the week\'s lamps on the caller\'s own membership, absent from an older server', () => {
+            assert.deepEqual(GUILD_LAMPS, { minSize: 2, maxSize: 5, activeDays: 14, minMembers: 2 });
+            const mine = (lamps: object | undefined) => ({
+                membership: {
+                    guild, role: 'leader', joinedAt: summary.foundedAt, renameAvailableAt: null, applications: [],
+                    ...(lamps === undefined ? {} : { lamps }),
+                },
+                invites: [], applications: [], rejoinAvailableAt: null,
+            });
+            // The last lamp's member has since left the guild.
+            const lamps = {
+                weekKey: '2026-W53', size: 3, mayLight: false,
+                lit: [{ deed: 'board', userId: 1 }, { deed: 'raid', userId: 2 }, { deed: 'rescue' }],
+            };
+            assert.deepEqual(MyGuildResponseSchema.parse(mine(lamps)).membership?.lamps, lamps);
+            const none = mine(undefined);
+            assert.equal('lamps' in (MyGuildResponseSchema.parse(none).membership ?? {}), false);
+            assert.equal(MyGuildResponseSchema.parse({ ...none, membership: { ...none.membership, lamps: null } }).membership?.lamps, null);
+            for (const bad of [{ size: 1 }, { size: 6 }, { lit: [{ deed: 'coin' }] }, { mayLight: undefined }]) {
+                assert.equal(MyGuildResponseSchema.safeParse(mine({ ...lamps, ...bad })).success, false, JSON.stringify(bad));
+            }
+            assert.deepEqual(GUILD_LAMP_DEEDS, ['board', 'rescue', 'raid']);
+        });
+
+        await it('hangs a guild\'s pennants on its card, absent from an older server', () => {
+            const pennants = [{ boss: 'Rayquaza', dexNo: 384, weekKey: '2026-W53' }];
+            assert.deepEqual(GuildCardSchema.parse({ ...guild, pennants }), { ...guild, pennants });
+            assert.equal('pennants' in GuildCardSchema.parse(guild), false);
+            // This week's lamps name members and what they did: never on a card anyone may open.
+            assert.equal('lamps' in GuildCardSchema.parse({ ...guild, lamps: { size: 2 } }), false);
+        });
+
+        await it('lists open homes as directory rows that say who may visit, one per member at most, and never a private one', () => {
+            const home = { owner: card, tier: 2, updatedAt: '2026-12-24T18:00:00.000Z', visibility: 'public' };
+            const homes = [home, { ...home, owner: { ...card, userId: 2 }, visibility: 'friends' }];
+            assert.deepEqual(GuildHomesResponseSchema.parse({ homes }), { homes });
+            assert.deepEqual(GuildHomesResponseSchema.parse({ homes: [] }), { homes: [] });
+            for (const bad of [{ ...home, visibility: 'private' }, { ...home, visibility: undefined }, { ...home, owner: undefined }]) {
+                assert.equal(GuildHomesResponseSchema.safeParse({ homes: [bad] }).success, false, JSON.stringify(bad));
+            }
+            // A layout is what a visit answers, never this list.
+            assert.deepEqual(GuildHomesResponseSchema.parse({ homes: [{ ...home, layout: {} }] }), { homes: [home] });
+            const full = Array.from({ length: GUILD_LIMITS.maxMembers }, () => home);
+            assert.equal(GuildHomesResponseSchema.safeParse({ homes: full }).success, true);
+            assert.equal(GuildHomesResponseSchema.safeParse({ homes: [...full, home] }).success, false);
+        });
+
         await it('founds with a valid name, tag and emblem, and declines without asking again by default', () => {
             const body = { name: 'Lamp Bearers', tag: 'LAMP', emblem, openToNewPlayers: false };
             assert.deepEqual(FoundGuildRequestSchema.parse(body), body);
+            // Joining without asking is a setting for later, never asked when founding.
+            assert.deepEqual(FoundGuildRequestSchema.parse({ ...body, joinWithoutAsking: true }), body);
             assert.equal(FoundGuildRequestSchema.safeParse({ ...body, name: 'ab' }).success, false);
             assert.equal(FoundGuildRequestSchema.safeParse({ ...body, tag: 'TOOLONG' }).success, false);
             assert.deepEqual(GuildDeclineRequestSchema.parse({}), { dontAskAgain: false });
             assert.deepEqual(GuildDeclineRequestSchema.parse({ dontAskAgain: true }), { dontAskAgain: true });
+        });
+
+        await it('changes any of the settings, leaving out what stays, and never none', () => {
+            const all = { tag: 'LAMP', emblem, openToNewPlayers: false, joinWithoutAsking: true };
+            assert.deepEqual(UpdateGuildSettingsRequestSchema.parse(all), all);
+            for (const one of [{ tag: 'LB' }, { emblem }, { openToNewPlayers: false }, { joinWithoutAsking: true }, { joinWithoutAsking: false }]) {
+                assert.deepEqual(UpdateGuildSettingsRequestSchema.parse(one), one);
+            }
+            // The name has its own route; a setting this version does not know is stripped.
+            assert.deepEqual(UpdateGuildSettingsRequestSchema.parse({ tag: 'LB', name: 'Lamp Bearers' }), { tag: 'LB' });
+            for (const bad of [
+                {}, { name: 'Lamp Bearers' }, { tag: undefined }, { tag: 'TOOLONG' }, { tag: null },
+                { emblem: { shape: 'shield' } }, { openToNewPlayers: 'yes' },
+                { joinWithoutAsking: 'yes' }, { joinWithoutAsking: 1 }, { joinWithoutAsking: null },
+            ]) {
+                assert.equal(UpdateGuildSettingsRequestSchema.safeParse(bad).success, false, JSON.stringify(bad));
+            }
         });
 
         await it('has error codes that are unique kebab-case keys', () => {
@@ -138,11 +245,12 @@ async function runTests(): Promise<void> {
     await describe('the guild routes', async () => {
         const { pmdGuildsRoutes, pmdGuildPlayerRoutes, pmdGuildAdminRoutes } = pmdGuilds;
 
-        await it('are the roll, founding, joining, running a guild and the admin pair, each a PMD route tagged PmdGuilds', () => {
+        await it('are the roll, founding, joining, running a guild and the admin routes, each a PMD route tagged PmdGuilds', () => {
             assert.deepEqual(pmdGuildsRoutes.map(route => `${route.method} ${route.path}`), [
                 'get /pmd/guilds',
                 'post /pmd/guilds',
                 'get /pmd/guilds/mine',
+                'get /pmd/guilds/mine/homes',
                 'get /pmd/guilds/{id}',
                 'post /pmd/guilds/mine/invites',
                 'post /pmd/guilds/{id}/applications',
@@ -153,7 +261,9 @@ async function runTests(): Promise<void> {
                 'post /pmd/guilds/mine/members/{userId}/promote',
                 'post /pmd/guilds/mine/members/{userId}/demote',
                 'put /pmd/guilds/mine/name',
+                'patch /pmd/guilds/mine/settings',
                 'post /pmd/admin/guilds/{id}/reset-name',
+                'post /pmd/admin/guilds/{id}/reset-tag',
                 'delete /pmd/admin/guilds/{id}',
             ]);
             for (const route of pmdGuildsRoutes) {
@@ -161,6 +271,13 @@ async function runTests(): Promise<void> {
                 assert.deepEqual(route.tags, ['PmdGuilds'], route.operationId);
                 assert.deepEqual(route.security, [{ cookieAuth: [] }], route.operationId);
             }
+        });
+
+        await it('say that applying may join at once, and where the client reads which it was', () => {
+            const { pmdApplyToGuild, pmdUpdateGuildSettings } = pmdGuilds;
+            assert.match(pmdApplyToGuild.description, /`joinWithoutAsking`/);
+            assert.match(pmdApplyToGuild.description, /`GET \/pmd\/guilds\/mine`/);
+            assert.match(pmdUpdateGuildSettings.description, /`joinWithoutAsking`/);
         });
 
         await it('name each refusal by its error code', () => {
@@ -176,8 +293,8 @@ async function runTests(): Promise<void> {
             }
         });
 
-        await it('keep the admin pair behind admin:access, answering 403 to anyone else', () => {
-            assert.equal(pmdGuildAdminRoutes.length, 2);
+        await it('keep the admin routes behind admin:access, answering 403 to anyone else', () => {
+            assert.equal(pmdGuildAdminRoutes.length, 3);
             for (const route of pmdGuildAdminRoutes) {
                 assert.ok(route.path.startsWith('/pmd/admin/guilds/'), route.operationId);
                 assert.match(route.description, /admin:access/);

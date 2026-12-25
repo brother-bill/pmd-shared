@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: eb6fa44255c57202b83d9b8258de428ebb77eb16
+// Canonical PMD origin/main commit: a4bcbad906dc9b3c50c45a22c7515f0df3782c05
 // Regenerate: pnpm run generate:acquisition-catalog --source <canonical-pmd-checkout>
 // Wild-recruit acquisition catalog (pmd-online doc 28 §3.1.8). Every evaluated runtime
 // input (SHA-256) and pinned package (version and lockfile integrity); the version hashes
@@ -7,11 +7,15 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: 0c2ae7a9d4922b0ad76dbe4d9f7f5397534135d7b5672874a7b60e1e1ad86bf0
-// src/app/shared/config/balance.config.ts: 4005201221fe6dd2381f78346cd0935ffa319b6360443dec31cd69527f199656
-// src/app/shared/config/dungeon-registry.ts: 95b5bd87830706b986f15b2acad0b3fd7ccfa5ebe0fbd74e073c72b9a1c2da32
-// src/app/shared/config/sprite-coverage.ts: 320a5887008629b22b87e9d5421152b6048345407ddd204c6b0cb08f72c0b7d4
+// src/app/shared/config/balance.config.ts: 388dee69878f1a4548781607f7d447257dd4bd444adc421e390c18572c433c5c
+// src/app/shared/config/dungeon-registry.ts: 4e61187ca4845173d740e8ea94737551e9fb586582c694b0afe6f7295337fee4
+// src/app/shared/config/pit-config.ts: e7ab867971896a57bd5f0ff7eaf1001ada47d85fc047ddedcefd573f6f6ed191
+// src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
+// src/app/shared/lib/pokemon-data/legendary.ts: a75943b6d49bae38a2cc4a9cde1672858bcdd4d8a34cf37f454661b48cd35548
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
-// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 5a1a63a67a73ba0157ece571a338e7244b4de2773dbe81236145e5d8f79cbc6c
+// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 09a774b731f74d181704b9fc537599380657c9c698ea750c1846c3a5725b4f92
+// src/app/shared/lib/sprites/substitute-doll.ts: 127e47f5ed8058b26637afcc1f709e9ae020763726d6d1ede79d86e179bdb088
+// src/app/shared/lib/util/rng.ts: 400b6bf4e8f18785276ef017d769fe17ec80294f92112c0e17fd3494afbb86bd
 // src/app/shared/types/pokemon.ts: 5d659c8d46dc473bfe7861731c537312eab017520a8a53292cf0e4b3d3098cd3
 
 /** A floor-pool entry: `floors` is the inclusive band it spawns on, null for every floor. */
@@ -34,14 +38,44 @@ export interface AcquisitionSpecies {
     readonly gender: AcquisitionGender;
 }
 
+/** A dungeon's boss. */
+export interface AcquisitionBoss {
+    readonly dungeonId: string;
+    /** The dungeon's regular floors; the boss is on the one after them. */
+    readonly floors: number;
+    readonly species: string;
+    /** How many stand on the floor: 1, or more for a boss that fights as a group. */
+    readonly count: number;
+    readonly dexNo: number;
+    readonly gender: AcquisitionGender;
+}
+
+/** The game's shiny odds. */
+export interface AcquisitionCoatOdds {
+    /** `BALANCE.shinySpawnChance`. */
+    readonly wild: number;
+    /** `BALANCE.shinyBossChance`. */
+    readonly boss: number;
+    /** `BALANCE.legendaryShinyChance`: a legendary, wild or a boss. */
+    readonly legendary: number;
+}
+
 export interface AcquisitionCatalog {
     /** The base shiny rate, `BALANCE.shinySpawnChance`. */
     readonly rareCoatChance: number;
     readonly dungeons: Readonly<Record<string, AcquisitionDungeon>>;
     readonly species: Readonly<Record<string, AcquisitionSpecies>>;
+    // The rest is absent from a catalog generated before 2026-12-24.
+    readonly coatOdds?: AcquisitionCoatOdds;
+    /** Every dungeon's boss, in the registry's order, which is the Pit's. */
+    readonly bosses?: readonly AcquisitionBoss[];
+    /** How many Pit floors each dungeon of `bosses` lasts. */
+    readonly pitSegmentFloors?: number;
+    /** The legendary and mythical species among those the catalog names. */
+    readonly legendaries?: readonly string[];
 }
 
-export const ACQUISITION_CATALOG_VERSION = '461f64d6bd26a80009c18367c246fdf9cfd2dd2360b9cc0ec5aaa2cc1db17ed5';
+export const ACQUISITION_CATALOG_VERSION = '7c30aabcfd96ac7aec84df50f4604d9efd0d8b39ac0e04bc61c7c3bb1b3805cf';
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -4765,6 +4799,211 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Zubat": { dexNo: 41, gender: { male: 0.5 } },
         "Zweilous": { dexNo: 634, gender: { male: 0.5 } },
     },
+    coatOdds: { wild: 0.0009765625, boss: 0.00390625, legendary: 0.0009765625 },
+    bosses: [
+        { dungeonId: "tiny-woods", floors: 3, species: "Bidoof", count: 2, dexNo: 399, gender: { male: 0.5 } },
+        { dungeonId: "frosty-forest", floors: 4, species: "Articuno", count: 1, dexNo: 144, gender: "N" },
+        { dungeonId: "mt-thunder", floors: 5, species: "Zapdos", count: 1, dexNo: 145, gender: "N" },
+        { dungeonId: "mt-blaze", floors: 5, species: "Moltres", count: 1, dexNo: 146, gender: "N" },
+        { dungeonId: "western-cave", floors: 5, species: "Mewtwo", count: 1, dexNo: 150, gender: "N" },
+        { dungeonId: "buried-relic", floors: 6, species: "Mew", count: 1, dexNo: 151, gender: "N" },
+        { dungeonId: "lightning-field", floors: 7, species: "Raikou", count: 1, dexNo: 243, gender: "N" },
+        { dungeonId: "deep-dark-crater", floors: 8, species: "Entei", count: 1, dexNo: 244, gender: "N" },
+        { dungeonId: "northwind-field", floors: 9, species: "Suicune", count: 1, dexNo: 245, gender: "N" },
+        { dungeonId: "surrounded-sea", floors: 10, species: "Lugia", count: 1, dexNo: 249, gender: "N" },
+        { dungeonId: "mt-faraway", floors: 11, species: "Ho-Oh", count: 1, dexNo: 250, gender: "N" },
+        { dungeonId: "purity-forest", floors: 12, species: "Celebi", count: 1, dexNo: 251, gender: "N" },
+        { dungeonId: "aegis-cave-rock", floors: 8, species: "Regirock", count: 1, dexNo: 377, gender: "N" },
+        { dungeonId: "aegis-cave-ice", floors: 9, species: "Regice", count: 1, dexNo: 378, gender: "N" },
+        { dungeonId: "aegis-cave-steel", floors: 10, species: "Registeel", count: 1, dexNo: 379, gender: "N" },
+        { dungeonId: "pitfall-valley", floors: 14, species: "Latias", count: 1, dexNo: 380, gender: "F" },
+        { dungeonId: "northern-range", floors: 16, species: "Latios", count: 1, dexNo: 381, gender: "M" },
+        { dungeonId: "stormy-sea", floors: 17, species: "Kyogre", count: 1, dexNo: 382, gender: "N" },
+        { dungeonId: "magma-cavern", floors: 22, species: "Groudon", count: 1, dexNo: 383, gender: "N" },
+        { dungeonId: "sky-tower", floors: 24, species: "Rayquaza", count: 1, dexNo: 384, gender: "N" },
+        { dungeonId: "wish-cave", floors: 15, species: "Jirachi", count: 1, dexNo: 385, gender: "N" },
+        { dungeonId: "meteor-cave", floors: 19, species: "Deoxys", count: 1, dexNo: 386, gender: "N" },
+        { dungeonId: "foggy-forest", floors: 13, species: "Uxie", count: 1, dexNo: 480, gender: "N" },
+        { dungeonId: "quicksand-cave", floors: 11, species: "Mesprit", count: 1, dexNo: 481, gender: "N" },
+        { dungeonId: "crystal-crossing", floors: 13, species: "Azelf", count: 1, dexNo: 482, gender: "N" },
+        { dungeonId: "temporal-tower", floors: 23, species: "Dialga", count: 1, dexNo: 483, gender: "N" },
+        { dungeonId: "spacial-rift", floors: 23, species: "Palkia", count: 1, dexNo: 484, gender: "N" },
+        { dungeonId: "magma-cavern-pit", floors: 18, species: "Heatran", count: 1, dexNo: 485, gender: { male: 0.5 } },
+        { dungeonId: "concealed-ruins", floors: 22, species: "Regigigas", count: 1, dexNo: 486, gender: "N" },
+        { dungeonId: "world-abyss", floors: 24, species: "Giratina", count: 1, dexNo: 487, gender: "N" },
+        { dungeonId: "the-nightmare", floors: 17, species: "Cresselia", count: 1, dexNo: 488, gender: "F" },
+        { dungeonId: "miracle-sea", floors: 12, species: "Phione", count: 1, dexNo: 489, gender: "N" },
+        { dungeonId: "waterfall-pond", floors: 12, species: "Manaphy", count: 1, dexNo: 490, gender: "N" },
+        { dungeonId: "dark-crater", floors: 26, species: "Darkrai", count: 1, dexNo: 491, gender: "N" },
+        { dungeonId: "sky-peak-summit", floors: 25, species: "Shaymin", count: 1, dexNo: 492, gender: "N" },
+        { dungeonId: "hidden-land", floors: 23, species: "Arceus", count: 1, dexNo: 493, gender: "N" },
+        { dungeonId: "final-maze", floors: 24, species: "Victini", count: 1, dexNo: 494, gender: "N" },
+        { dungeonId: "mt-steel-depths", floors: 18, species: "Cobalion", count: 1, dexNo: 638, gender: "N" },
+        { dungeonId: "great-canyon", floors: 19, species: "Terrakion", count: 1, dexNo: 639, gender: "N" },
+        { dungeonId: "lush-prairie", floors: 20, species: "Virizion", count: 1, dexNo: 640, gender: "N" },
+        { dungeonId: "sky-peak-pass", floors: 25, species: "Tornadus", count: 1, dexNo: 641, gender: "M" },
+        { dungeonId: "amp-plains", floors: 22, species: "Thundurus", count: 1, dexNo: 642, gender: "M" },
+        { dungeonId: "wyvern-hill", floors: 27, species: "Reshiram", count: 1, dexNo: 643, gender: "N" },
+        { dungeonId: "far-amp-plains", floors: 24, species: "Zekrom", count: 1, dexNo: 644, gender: "N" },
+        { dungeonId: "northern-desert", floors: 25, species: "Landorus", count: 1, dexNo: 645, gender: "M" },
+        { dungeonId: "vast-ice-mountain", floors: 26, species: "Kyurem", count: 1, dexNo: 646, gender: "N" },
+        { dungeonId: "craggy-coast", floors: 20, species: "Keldeo", count: 1, dexNo: 647, gender: "N" },
+        { dungeonId: "mystifying-forest", floors: 22, species: "Meloetta", count: 1, dexNo: 648, gender: "N" },
+        { dungeonId: "darknight-relic", floors: 28, species: "Genesect", count: 1, dexNo: 649, gender: "N" },
+        { dungeonId: "treeshroud-forest", floors: 24, species: "Xerneas", count: 1, dexNo: 716, gender: "N" },
+        { dungeonId: "dark-wasteland", floors: 26, species: "Yveltal", count: 1, dexNo: 717, gender: "N" },
+        { dungeonId: "southern-cavern", floors: 28, species: "Zygarde", count: 1, dexNo: 718, gender: "N" },
+        { dungeonId: "crystal-cave", floors: 25, species: "Diancie", count: 1, dexNo: 719, gender: "N" },
+        { dungeonId: "deep-sealed-ruin", floors: 27, species: "Hoopa", count: 1, dexNo: 720, gender: "N" },
+        { dungeonId: "steam-cave", floors: 28, species: "Volcanion", count: 1, dexNo: 721, gender: "N" },
+        { dungeonId: "electric-maze", floors: 30, species: "Tapu Koko", count: 1, dexNo: 785, gender: "N" },
+        { dungeonId: "joyous-tower", floors: 34, species: "Tapu Lele", count: 1, dexNo: 786, gender: "N" },
+        { dungeonId: "grass-maze", floors: 30, species: "Tapu Bulu", count: 1, dexNo: 787, gender: "N" },
+        { dungeonId: "water-maze", floors: 30, species: "Tapu Fini", count: 1, dexNo: 788, gender: "N" },
+        { dungeonId: "sky-peak-7th-pass", floors: 34, species: "Cosmog", count: 1, dexNo: 789, gender: "N" },
+        { dungeonId: "spacial-cliffs", floors: 32, species: "Cosmoem", count: 1, dexNo: 790, gender: "N" },
+        { dungeonId: "solar-cave", floors: 33, species: "Solgaleo", count: 1, dexNo: 791, gender: "N" },
+        { dungeonId: "moonlit-courtyard", floors: 35, species: "Lunala", count: 1, dexNo: 792, gender: "N" },
+        { dungeonId: "poison-maze", floors: 30, species: "Nihilego", count: 1, dexNo: 793, gender: "N" },
+        { dungeonId: "southern-jungle", floors: 31, species: "Buzzwole", count: 1, dexNo: 794, gender: "N" },
+        { dungeonId: "mystery-jungle", floors: 32, species: "Pheromosa", count: 1, dexNo: 795, gender: "N" },
+        { dungeonId: "thunderwave-cave", floors: 36, species: "Xurkitree", count: 1, dexNo: 796, gender: "N" },
+        { dungeonId: "hidden-highland", floors: 38, species: "Celesteela", count: 1, dexNo: 797, gender: "N" },
+        { dungeonId: "treeshroud-thicket", floors: 38, species: "Kartana", count: 1, dexNo: 798, gender: "N" },
+        { dungeonId: "murky-cave", floors: 40, species: "Guzzlord", count: 1, dexNo: 799, gender: "N" },
+        { dungeonId: "dark-hill", floors: 41, species: "Necrozma", count: 1, dexNo: 800, gender: "N" },
+        { dungeonId: "buried-relic-vault", floors: 42, species: "Magearna", count: 1, dexNo: 801, gender: "N" },
+        { dungeonId: "murky-forest", floors: 42, species: "Marshadow", count: 1, dexNo: 802, gender: "N" },
+        { dungeonId: "chasm-cave", floors: 43, species: "Poipole", count: 1, dexNo: 803, gender: "N" },
+        { dungeonId: "chasm-cave-depths", floors: 45, species: "Naganadel", count: 1, dexNo: 804, gender: "N" },
+        { dungeonId: "rock-maze", floors: 44, species: "Stakataka", count: 1, dexNo: 805, gender: "N" },
+        { dungeonId: "dark-hill-summit", floors: 46, species: "Blacephalon", count: 1, dexNo: 806, gender: "N" },
+        { dungeonId: "northern-range-peak", floors: 47, species: "Zeraora", count: 1, dexNo: 807, gender: "N" },
+        { dungeonId: "mt-steel", floors: 46, species: "Meltan", count: 4, dexNo: 808, gender: "N" },
+        { dungeonId: "deep-boulder-quarry", floors: 48, species: "Melmetal", count: 1, dexNo: 809, gender: "N" },
+        { dungeonId: "howling-forest", floors: 48, species: "Zacian", count: 1, dexNo: 888, gender: "N" },
+        { dungeonId: "howling-forest-depths", floors: 50, species: "Zamazenta", count: 1, dexNo: 889, gender: "N" },
+        { dungeonId: "barren-valley", floors: 52, species: "Eternatus", count: 1, dexNo: 890, gender: "N" },
+        { dungeonId: "mt-travail", floors: 40, species: "Kubfu", count: 1, dexNo: 891, gender: { male: 0.875 } },
+        { dungeonId: "mt-horn", floors: 42, species: "Urshifu", count: 1, dexNo: 892, gender: { male: 0.875 } },
+        { dungeonId: "mystery-jungle-depths", floors: 52, species: "Zarude", count: 1, dexNo: 893, gender: "N" },
+        { dungeonId: "sealed-ruin", floors: 54, species: "Regieleki", count: 1, dexNo: 894, gender: "N" },
+        { dungeonId: "southern-cavern-pit", floors: 56, species: "Regidrago", count: 1, dexNo: 895, gender: "N" },
+        { dungeonId: "snow-path", floors: 54, species: "Glastrier", count: 1, dexNo: 896, gender: "N" },
+        { dungeonId: "dusk-forest", floors: 56, species: "Spectrier", count: 1, dexNo: 897, gender: "N" },
+        { dungeonId: "apple-woods", floors: 58, species: "Calyrex", count: 1, dexNo: 898, gender: "N" },
+        { dungeonId: "tiny-meadow", floors: 55, species: "Enamorus", count: 1, dexNo: 905, gender: "F" },
+        { dungeonId: "deep-dusk-forest", floors: 60, species: "Wo-Chien", count: 1, dexNo: 1001, gender: "N" },
+        { dungeonId: "ice-maze", floors: 60, species: "Chien-Pao", count: 1, dexNo: 1002, gender: "N" },
+        { dungeonId: "desert-region", floors: 62, species: "Ting-Lu", count: 1, dexNo: 1003, gender: "N" },
+        { dungeonId: "golden-chamber", floors: 64, species: "Chi-Yu", count: 1, dexNo: 1004, gender: "N" },
+        { dungeonId: "deep-limestone-cavern", floors: 68, species: "Koraidon", count: 1, dexNo: 1007, gender: "N" },
+        { dungeonId: "future-temporal-tower", floors: 72, species: "Miraidon", count: 1, dexNo: 1008, gender: "N" },
+        { dungeonId: "rock-path", floors: 74, species: "Okidogi", count: 1, dexNo: 1014, gender: "M" },
+        { dungeonId: "side-path", floors: 76, species: "Munkidori", count: 1, dexNo: 1015, gender: "M" },
+        { dungeonId: "forest-path", floors: 80, species: "Fezandipiti", count: 1, dexNo: 1016, gender: "M" },
+        { dungeonId: "uproar-forest", floors: 84, species: "Ogerpon", count: 1, dexNo: 1017, gender: "F" },
+        { dungeonId: "crystal-cave-depths", floors: 90, species: "Terapagos", count: 1, dexNo: 1024, gender: { male: 0.5 } },
+        { dungeonId: "silent-chasm", floors: 98, species: "Pecharunt", count: 1, dexNo: 1025, gender: "N" },
+    ],
+    pitSegmentFloors: 5,
+    legendaries: [
+        "Arceus",
+        "Articuno",
+        "Azelf",
+        "Calyrex",
+        "Celebi",
+        "Chi-Yu",
+        "Chien-Pao",
+        "Cobalion",
+        "Cosmoem",
+        "Cosmog",
+        "Cresselia",
+        "Darkrai",
+        "Deoxys",
+        "Deoxys-Attack",
+        "Deoxys-Defense",
+        "Deoxys-Speed",
+        "Dialga",
+        "Diancie",
+        "Enamorus",
+        "Entei",
+        "Eternatus",
+        "Fezandipiti",
+        "Genesect",
+        "Giratina",
+        "Glastrier",
+        "Groudon",
+        "Heatran",
+        "Ho-Oh",
+        "Hoopa",
+        "Jirachi",
+        "Keldeo",
+        "Koraidon",
+        "Kubfu",
+        "Kyogre",
+        "Kyurem",
+        "Landorus",
+        "Latias",
+        "Latios",
+        "Lugia",
+        "Lunala",
+        "Magearna",
+        "Manaphy",
+        "Marshadow",
+        "Melmetal",
+        "Meloetta",
+        "Meltan",
+        "Mesprit",
+        "Mew",
+        "Mewtwo",
+        "Miraidon",
+        "Moltres",
+        "Munkidori",
+        "Necrozma",
+        "Ogerpon",
+        "Okidogi",
+        "Palkia",
+        "Pecharunt",
+        "Phione",
+        "Raikou",
+        "Rayquaza",
+        "Regice",
+        "Regidrago",
+        "Regieleki",
+        "Regigigas",
+        "Regirock",
+        "Registeel",
+        "Reshiram",
+        "Shaymin",
+        "Solgaleo",
+        "Spectrier",
+        "Suicune",
+        "Tapu Bulu",
+        "Tapu Fini",
+        "Tapu Koko",
+        "Tapu Lele",
+        "Terapagos",
+        "Terrakion",
+        "Thundurus",
+        "Ting-Lu",
+        "Tornadus",
+        "Urshifu",
+        "Uxie",
+        "Victini",
+        "Virizion",
+        "Volcanion",
+        "Wo-Chien",
+        "Xerneas",
+        "Yveltal",
+        "Zacian",
+        "Zamazenta",
+        "Zapdos",
+        "Zarude",
+        "Zekrom",
+        "Zeraora",
+        "Zygarde",
+    ],
 });
 
 // Own keys only: an id such as `constructor` or `__proto__` is never a catalog entry.

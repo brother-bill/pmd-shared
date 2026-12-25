@@ -33,15 +33,19 @@ import {
  *   TM/HM, tutor) and what only an event, Dream World or transfer gave. The
  *   gift learnsets (gift-learnsets.generated.ts) cover only the species the
  *   gift catalogue renders; this covers every species a save can name.
- * - **Guardians**: the main quest's dungeons in order, each with the boss a
- *   revisit can recruit (`DUNGEON_REGISTRY`). A guardian joins only on a
- *   revisit, so its dungeon's first clear is what makes it obtainable, in
- *   its own coat or, on the revisit's roll, a shiny one.
+ * - **Guardians**: the main quest's dungeons in order, each with its boss
+ *   (`DUNGEON_REGISTRY`). A plain guardian joins on a revisit and a shiny one
+ *   on any clear, so its dungeon's first clear is what makes it obtainable. A
+ *   boss that fights as a group (`count` > 1) has only shiny members join.
  * - **The Pit and the raid**: both open once `SPECIALS_OPEN_AFTER` is cleared
  *   (gate-rows.ts). The Pit cycles through the registry a segment of
  *   `PIT_SEGMENT_FLOORS` floors at a time (`pitSegmentDef`), and each boss
  *   arena's prize is its segment's guardian, always shiny; the raid's prize
  *   is always shiny too.
+ * - **The Pit's mini bosses** (pmd-online doc 103 §2.2): each segment's
+ *   strongest wild Pokémon on its last floor, by base stats and never a
+ *   legendary, read from the spawn tables through `pitFloorInBand`. Which
+ *   floors have one is the library's rule (`isPitMiniBossFloor`), not data.
  * - **The pond**: its shinies (`fishShinyChance`) come once the town's pond
  *   opens, `isFeatureRemembered` of `TOWN_FEATURES`' pond row: its beat, its
  *   unlock gate or its slow path (town-features.ts).
@@ -58,6 +62,7 @@ const SPECIES_ADAPTER = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts'
 const GENERATIONS = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
 const REGISTRY = 'src/app/shared/config/dungeon-registry.ts';
 const PIT_CONFIG = 'src/app/shared/config/pit-config.ts';
+const SPAWN_TABLES = 'src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts';
 const LEGENDARY = 'src/app/shared/lib/pokemon-data/legendary.ts';
 const TOWN_FEATURES = 'src/app/shared/config/town/town-features.ts';
 /** Not evaluated (it imports the game's UI layer); `SPECIALS_OPEN_AFTER` is read from its syntax. */
@@ -81,6 +86,10 @@ const LEARNABLE_SOURCES = new Set(['L', 'E', 'M', 'T']);
 const EVENT_SOURCES = new Set(['S', 'D', 'V', 'R']);
 /** `<gen><letter>`, with the level after L and the event index after S. */
 const LEARN_SOURCE = /^[1-9](?:L\d+|S\d+|[EMTDVR])$/;
+/** A mini boss is one of this many strongest wild Pokémon of its floor (doc 103 §2.2). */
+const MINI_BOSS_CHOICES = 3;
+/** pmd-online's sprite id for a species it cannot draw, which never spawns. */
+const NO_SPRITE_ID = '0000';
 const DUNGEON_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const OUTPUT = resolve(__dirname, '../../src/legality-table.generated.ts');
@@ -89,8 +98,8 @@ const ROOT = resolve(__dirname, '../../../../..');
 interface Guardian {
     dungeon: string;
     species: string;
-    /** A swarm (`count` > 1) is never recruited. */
-    recruitable: boolean;
+    /** The coats it joins in: a group boss's members (`count` > 1) join only as shinies. */
+    joins: 'any' | 'shiny';
 }
 /** pmd-online's `Gate` (progression-gate/gate.ts), as data. */
 export type Gate =
@@ -109,7 +118,7 @@ interface Table {
     learnsets: Record<string, { learnable: number[]; event: number[] }>;
     guardians: Guardian[];
     legendaries: string[];
-    pit: { segmentFloors: number };
+    pit: { segmentFloors: number; miniBosses: string[][] };
     opens: { pit: Gate; raid: Gate; pond: Gate };
 }
 
@@ -119,6 +128,7 @@ interface DexSpecies {
     forme?: unknown;
     battleOnly?: unknown;
     tags?: unknown;
+    baseStats?: unknown;
 }
 interface DexMove {
     id?: unknown;
@@ -235,6 +245,26 @@ export function gateOf(value: unknown, what: string, dungeons: ReadonlySet<strin
     }
 }
 
+/** A species' base stat total, all six stats. */
+function baseStatTotal(data: DexSpecies | undefined, species: string): number {
+    const stats = Object.values((data?.baseStats ?? {}) as Record<string, unknown>);
+    if (stats.length !== 6 || !stats.every(stat => typeof stat === 'number' && Number.isInteger(stat) && stat > 0)) {
+        throw new Error(`Invalid base stats for ${species}`);
+    }
+    return (stats as number[]).reduce((sum, stat) => sum + stat, 0);
+}
+
+/**
+ * The `MINI_BOSS_CHOICES` strongest of `totals` (species → base stat total),
+ * strongest first. Everyone level with the last of them is in, so the list
+ * holds whichever of them the game picks.
+ */
+export function strongestOf(totals: ReadonlyMap<string, number>): string[] {
+    const ranked = [...totals].sort(([a, x], [b, y]) => y - x || compare(a, b));
+    const last = ranked[Math.min(MINI_BOSS_CHOICES, ranked.length) - 1]?.[1] ?? 0;
+    return ranked.filter(([, total]) => total >= last).map(([species]) => species);
+}
+
 /** Evaluate all runtime imports; exported for deterministic input-integrity tests. */
 export async function evaluateTable(
     commit: string,
@@ -267,7 +297,8 @@ export async function evaluateTable(
     const { getPMDSpriteInfo } = load(SPECIES_ADAPTER);
     const { pmdGenerations } = load(GENERATIONS);
     const { DUNGEON_REGISTRY: registry } = load(REGISTRY);
-    const { PIT_SEGMENT_FLOORS: segmentFloors, pitSegmentDef } = load(PIT_CONFIG);
+    const { PIT_SEGMENT_FLOORS: segmentFloors, pitSegmentDef, pitFloorInBand } = load(PIT_CONFIG);
+    const { DUNGEON_SPAWN_TABLES: spawnTables } = load(SPAWN_TABLES);
     const { isLegendarySpecies } = load(LEGENDARY);
     const { getTownFeature } = load(TOWN_FEATURES);
     const gateRows = read(GATE_ROWS);
@@ -277,6 +308,8 @@ export async function evaluateTable(
 
     if (typeof getPMDSpriteInfo !== 'function') throw new Error('Missing getPMDSpriteInfo');
     if (typeof pitSegmentDef !== 'function') throw new Error('Missing pitSegmentDef');
+    if (typeof pitFloorInBand !== 'function') throw new Error('Missing pitFloorInBand');
+    if (!spawnTables || typeof spawnTables !== 'object') throw new Error('Missing DUNGEON_SPAWN_TABLES');
     if (typeof isLegendarySpecies !== 'function') throw new Error('Missing isLegendarySpecies');
     if (typeof getTownFeature !== 'function') throw new Error('Missing getTownFeature');
     if (!Number.isInteger(segmentFloors) || (segmentFloors as number) < 1) {
@@ -383,7 +416,7 @@ export async function evaluateTable(
         if (sprite?.name !== boss) throw new Error(`Boss of ${id} does not render as itself: ${boss}`);
         const count = dungeon.boss?.count ?? 1;
         if (!Number.isInteger(count) || (count as number) < 1) throw new Error(`Invalid boss count in ${id}`);
-        guardians.push({ dungeon: id, species: boss, recruitable: count === 1 });
+        guardians.push({ dungeon: id, species: boss, joins: count === 1 ? 'any' : 'shiny' });
     });
     if (!seen.has(specialsOpenAfter)) {
         throw new Error(`SPECIALS_OPEN_AFTER names no dungeon: ${specialsOpenAfter}`);
@@ -397,6 +430,44 @@ export async function evaluateTable(
         const expected = guardians[Math.floor((floor - 1) / floors) % guardians.length].dungeon;
         if (def?.id !== expected) throw new Error(`pitSegmentDef(${floor}) is not ${expected}`);
     }
+
+    // The Pit's mini bosses: per segment, the strongest wild Pokémon of its
+    // last floor. A rest floor (doc 97) in the segment leaves one fighting
+    // floor fewer to lay the spawn bands onto (`pitSegmentSlot`), which can
+    // let more species onto the last one, so both readings count.
+    const inBand = pitFloorInBand as (
+        floor: number,
+        band: readonly [number, number] | undefined,
+        dungeonFloors: number,
+        slot: { at: number; of: number },
+    ) => unknown;
+    const miniBosses = guardians.map(({ dungeon }, segment) => {
+        const table = Object.hasOwn(spawnTables, dungeon) ? (spawnTables as Record<string, unknown>)[dungeon] : undefined;
+        if (!Array.isArray(table) || table.length === 0) throw new Error(`No spawn table for ${dungeon}`);
+        const dungeonFloors = (registry[segment] as { floors?: unknown }).floors;
+        if (!Number.isInteger(dungeonFloors) || (dungeonFloors as number) < 1) {
+            throw new Error(`Invalid floors for ${dungeon}`);
+        }
+        const lastFloor = (segment + 1) * floors;
+        const candidates = new Set<string>();
+        for (const fighting of new Set([floors, Math.max(1, floors - 1)])) {
+            const totals = new Map<string, number>();
+            for (const raw of table as unknown[]) {
+                const entry = raw as { species?: unknown; floors?: [number, number] };
+                const wild = name(entry.species, `species in ${dungeon}`, MAX_SPECIES_NAME);
+                const on = inBand(lastFloor, entry.floors, dungeonFloors as number, { at: fighting, of: fighting });
+                if (typeof on !== 'boolean') throw new Error(`Invalid pitFloorInBand(${lastFloor}) for ${wild}`);
+                if (!on || (isLegendarySpecies as (name: string) => unknown)(wild)) continue;
+                const drawn = (getPMDSpriteInfo as (name: string) => { spriteId?: unknown } | undefined)(wild);
+                if (drawn?.spriteId === NO_SPRITE_ID) continue;
+                if (!Object.hasOwn(learnsets, wild)) throw new Error(`Wild ${wild} in ${dungeon} is not a species`);
+                totals.set(wild, baseStatTotal(generation(9).species.get(wild), wild));
+            }
+            for (const species of strongestOf(totals)) candidates.add(species);
+        }
+        if (candidates.size === 0) throw new Error(`No mini boss for ${dungeon}`);
+        return [...candidates].sort(compare);
+    });
 
     // The pond: `isFeatureRemembered`, its beat or either gate.
     const pond = (getTownFeature as (id: string) => unknown)('pond') as
@@ -421,7 +492,7 @@ export async function evaluateTable(
         learnsets: Object.fromEntries(Object.entries(learnsets).sort(([a], [b]) => compare(a, b))),
         guardians,
         legendaries: legendaries.sort(compare),
-        pit: { segmentFloors: floors },
+        pit: { segmentFloors: floors, miniBosses },
         opens: { pit: specials, raid: specials, pond: pondGate },
     };
     const inputs = [...hashes, ...parsed, ...pins].sort(([a], [b]) => compare(a, b));
@@ -478,12 +549,12 @@ function render(
         '    readonly event: readonly string[];',
         '}',
         '',
-        '/** A main-quest dungeon and the boss a revisit can recruit there. */',
+        '/** A main-quest dungeon and the boss that can join there. */',
         'export interface LegalGuardian {',
         '    readonly dungeon: string;',
         '    readonly species: string;',
-        '    /** False for a swarm, which never joins. */',
-        '    readonly recruitable: boolean;',
+        '    /** The coats it joins in: `shiny` for a boss that fights as a group, whose plain members never join. */',
+        "    readonly joins: 'any' | 'shiny';",
         '}',
         '',
         '/** pmd-online\'s progression `Gate` (progression-gate/gate.ts), as data. */',
@@ -502,14 +573,22 @@ function render(
         '    readonly moves: readonly string[];',
         '    /**',
         '     * The main quest\'s dungeons in order (`DUNGEON_REGISTRY`), each with its',
-        '     * guardian. A guardian joins only on a revisit, so it is obtainable, in',
-        '     * either coat, once its dungeon is cleared.',
+        '     * guardian, obtainable in the coats it `joins` in once its dungeon is',
+        '     * cleared.',
         '     */',
         '    readonly guardians: readonly LegalGuardian[];',
         '    /** Every species pmd-online\'s `isLegendarySpecies` names, sorted. */',
         '    readonly legendaries: readonly string[];',
         '    /** The Pit: floor f is dungeon ⌊(f − 1) / segmentFloors⌋ mod n\'s segment (`pitSegmentDef`). */',
-        '    readonly pit: { readonly segmentFloors: number };',
+        '    readonly pit: {',
+        '        readonly segmentFloors: number;',
+        '        /**',
+        '         * By segment, in `guardians`\' order: who a mini boss on its last floor can',
+        '         * be. The three strongest wild Pokémon there by base stats, ties for third',
+        '         * included, never a legendary (`pitMiniBossesOn`).',
+        '         */',
+        '        readonly miniBosses: readonly (readonly string[])[];',
+        '    };',
         '    /**',
         '     * When each source past the guardians opens: the Pit and the weekly raid',
         '     * (`SPECIALS_OPEN_AFTER`, both always shiny), and the pond, whose catches',
@@ -538,13 +617,20 @@ function render(
         '    guardians: [',
         ...table.guardians.map(
             g =>
-                `        { dungeon: ${json(g.dungeon)}, species: ${json(g.species)}, recruitable: ${g.recruitable} },`,
+                `        { dungeon: ${json(g.dungeon)}, species: ${json(g.species)}, joins: ${json(g.joins)} },`,
         ),
         '    ],',
         '    legendaries: [',
         ...table.legendaries.map(species => `        ${json(species)},`),
         '    ],',
-        `    pit: { segmentFloors: ${table.pit.segmentFloors} },`,
+        '    pit: {',
+        `        segmentFloors: ${table.pit.segmentFloors},`,
+        '        miniBosses: [',
+        ...table.pit.miniBosses.map(
+            (species, i) => `            [${species.map(s => json(s)).join(', ')}], // ${table.guardians[i].dungeon}`,
+        ),
+        '        ],',
+        '    },',
         '    opens: {',
         ...(['pit', 'raid', 'pond'] as const).map(key => `        ${key}: ${renderGate(table.opens[key])},`),
         '    },',

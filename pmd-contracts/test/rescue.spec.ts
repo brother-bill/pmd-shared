@@ -148,7 +148,15 @@ async function runTests(): Promise<void> {
         assert.deepEqual(RescueJobsListResponseSchema.parse({ jobs: [boardRowWithRescuers] }),
             { jobs: [boardRowWithRescuers] });
 
+        // A board row says whether a guildmate posted it; an older server's row does not.
+        assert.equal(Object.hasOwn(RescueJobSchema.parse(boardRow), 'fromGuildmate'), false);
+        for (const fromGuildmate of [true, false]) {
+            const row = { ...boardRow, fromGuildmate };
+            assert.deepEqual(RescueJobsListResponseSchema.parse({ jobs: [row] }), { jobs: [row] });
+        }
+
         for (const [field, bad] of [
+            ['fromGuildmate', null], ['fromGuildmate', 'true'], ['fromGuildmate', 1],
             ['rewardClaimed', null], ['rewardClaimed', 'true'], ['rewardWon', null], ['rewardWon', 1], ['rpWon', null], ['rpWon', 'false'],
             ['rescuedAt', 42], ['closesAt', true], ['rescuersOnTheWay', -1], ['rescuersOnTheWay', 1.5],
             ['rescuersOnTheWay', null], ['rescuersOnTheWay', '2'],

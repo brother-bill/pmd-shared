@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { filterChatText } from './chat-filter';
-import { PlayerBadgeIdSchema, PlayerCardSchema } from './home';
+import { HomeDirectoryEntrySchema, HomeVisibilitySchema, PlayerBadgeIdSchema, PlayerCardSchema } from './home';
 import { pageOf } from './paging';
 
 /**
@@ -12,7 +12,8 @@ import { pageOf } from './paging';
  * `http/pmd-guilds/routes.ts`) and nothing else does: there is no shared
  * storage, no guild bank, no guild chat. A guild's card shows only facts the
  * server already holds: its roster, how many members hold each badge, the
- * board rescues its members were paid for and the raid claims they made.
+ * board rescues its members were paid for, the raid claims they made and the
+ * pennants of its finished weeks (`GUILD_LAMPS`).
  *
  * `z.object` strips unknown keys, as in `world.ts`: a newer server adding a
  * field must not break an older client.
@@ -59,6 +60,44 @@ export const GUILD_TIMERS = {
      */
     youngAccountDays: 14,
 } as const;
+
+/**
+ * What a member's last online time can say (`MyGuildMemberSchema.lastOnlineAt`).
+ */
+export const GUILD_LAST_ONLINE = {
+    /**
+     * Minutes the time is rounded down to: a whole UTC hour. A game being
+     * played reports to the server only on its first request at least 30
+     * minutes after the last report, so a finer time would claim more than
+     * the server knows.
+     */
+    stepMinutes: 60,
+    /** Days the server keeps the time for; a member not seen for longer has none. */
+    keptDays: 90,
+} as const;
+
+/**
+ * The week's lamps (pmd-online doc 102 §4, idea 2). A guild's row of lamps
+ * goes up when the raid's week starts (`gameWeekKey`: Monday 02:00 New York
+ * time) and its size stays as it was then: half the members active in the
+ * last `activeDays` days, rounded down, from `minSize` to `maxSize`. A guild
+ * with fewer than `minMembers` members then has no row.
+ */
+export const GUILD_LAMPS = {
+    minSize: 2,
+    maxSize: 5,
+    activeDays: 14,
+    minMembers: 2,
+} as const;
+
+/**
+ * What lights a member's one lamp of the week, done while they are a member:
+ * a job turned in from the daily board, an SOS from the rescue board answered,
+ * or the week's raid prize claimed.
+ */
+export const GUILD_LAMP_DEEDS = ['board', 'rescue', 'raid'] as const;
+export const GuildLampDeedSchema = z.enum(GUILD_LAMP_DEEDS);
+export type GuildLampDeed = z.infer<typeof GuildLampDeedSchema>;
 
 /** The roles in a guild, highest first. One leader; up to `GUILD_LIMITS.maxOfficers` officers. */
 export const GUILD_ROLES = ['leader', 'officer', 'member'] as const;
@@ -178,6 +217,13 @@ export function guildPlaceholderName(guildId: number): string {
     return `Guild ${guildId}`;
 }
 
+/**
+ * The tag an admin's reset gives a guild (`pmdAdminResetGuildTag`): neutral,
+ * and one the leader may change at once. Every reset guild has the same one,
+ * as tags are not unique.
+ */
+export const GUILD_PLACEHOLDER_TAG = 'GLD';
+
 /** A guild's id: api-time's ids are Postgres `int4`. */
 export const GuildIdSchema = z.number().int().min(1).max(2_147_483_647);
 
@@ -187,6 +233,9 @@ export const GuildIdSchema = z.number().int().min(1).max(2_147_483_647);
  *
  * - `openToNewPlayers`: the leader welcomes players new to the game. A young
  *   account (`GUILD_TIMERS.youngAccountDays`) sees these first on the roll.
+ * - `joinWithoutAsking`: applying joins at once while there is room
+ *   (`GuildSettingsSchema`, `pmdApplyToGuild`). An older server omits it,
+ *   meaning false.
  */
 export const GuildSummarySchema = z.object({
     id: GuildIdSchema,
@@ -195,6 +244,7 @@ export const GuildSummarySchema = z.object({
     emblem: GuildEmblemSchema,
     memberCount: z.number().int().min(1).max(GUILD_LIMITS.maxMembers),
     openToNewPlayers: z.boolean(),
+    joinWithoutAsking: z.boolean().optional(),
     foundedAt: z.iso.datetime(),
 });
 export type GuildSummary = z.infer<typeof GuildSummarySchema>;
@@ -239,12 +289,56 @@ export const GuildStatsSchema = z.object({
 });
 export type GuildStats = z.infer<typeof GuildStatsSchema>;
 
-/** `GET /pmd/guilds/{id}`: a guild's card, its roster leader first, then officers, then members, each oldest first. */
+/**
+ * A pennant under a guild's banner: the raid boss of a week whose lamps were
+ * all lit. A picture, for good; it gives nothing.
+ *
+ * - `boss`, `dexNo`: that week's raid boss, as `RaidWeekSchema` names it.
+ * - `weekKey`: the week it went up, e.g. `2026-W53`.
+ */
+export const GuildPennantSchema = z.object({
+    boss: z.string(),
+    dexNo: z.number().int().min(1),
+    weekKey: z.string(),
+});
+export type GuildPennant = z.infer<typeof GuildPennantSchema>;
+
+/**
+ * `GET /pmd/guilds/{id}`: a guild's card, its roster leader first, then
+ * officers, then members, each oldest first.
+ *
+ * - `pennants`: one for each raid boss, from the first week of theirs whose
+ *   lamps were all lit, oldest first. An older server omits it.
+ */
 export const GuildCardSchema = GuildSummarySchema.extend({
     members: z.array(GuildMemberSchema).min(1).max(GUILD_LIMITS.maxMembers),
     stats: GuildStatsSchema,
+    pennants: z.array(GuildPennantSchema).optional(),
 });
 export type GuildCard = z.infer<typeof GuildCardSchema>;
+
+/**
+ * A member as the guild's own members see them (`GET /pmd/guilds/mine`
+ * only): never on a card anyone may open.
+ *
+ * - `lastOnlineAt`: when the account was last online on any device, rounded
+ *   down to `GUILD_LAST_ONLINE.stepMinutes`, so never later than it was. A
+ *   member playing now can show a time nearly two hours old. Absent for a
+ *   member not seen within `GUILD_LAST_ONLINE.keptDays`; the times begin on
+ *   2026-12-01, so before 2027-03-01 absent can mean fewer days than that. An
+ *   older server omits it for every member, which says nothing about any of
+ *   them.
+ */
+export const MyGuildMemberSchema = GuildMemberSchema.extend({
+    lastOnlineAt: z.iso.datetime().optional(),
+});
+export type MyGuildMember = z.infer<typeof MyGuildMemberSchema>;
+
+/** The caller's own guild's card: `GuildCardSchema`, its members as fellow members see them. */
+export const MyGuildCardSchema = GuildCardSchema.extend({
+    members: z.array(MyGuildMemberSchema).min(1).max(GUILD_LIMITS.maxMembers),
+});
+export type MyGuildCard = z.infer<typeof MyGuildCardSchema>;
 
 /**
  * Who asked whom: an `invite` is a guild's leader or officer asking a friend
@@ -269,19 +363,52 @@ export const GuildRequestSchema = z.object({
 export type GuildRequest = z.infer<typeof GuildRequestSchema>;
 
 /**
+ * One lit lamp: what lit it, and the member it carries the name of. `userId`
+ * is a member on the guild's card; absent once they are not in the guild,
+ * and the lamp stays lit.
+ */
+export const GuildLampSchema = z.object({
+    deed: GuildLampDeedSchema,
+    userId: z.number().int().min(1).optional(),
+});
+export type GuildLamp = z.infer<typeof GuildLampSchema>;
+
+/**
+ * This week's row of lamps, for the guild's own members.
+ *
+ * - `size`: how many lamps the row has, fixed for the week (`GUILD_LAMPS`).
+ * - `lit`: the lit ones, in the order they were lit; `size` of them, and the
+ *   week's pennant is up.
+ * - `mayLight`: whether the caller's next deed (`GUILD_LAMP_DEEDS`) lights
+ *   one: false once they lit theirs this week, in this guild or another, or
+ *   the row is full.
+ */
+export const GuildLampRowSchema = z.object({
+    weekKey: z.string(),
+    size: z.number().int().min(GUILD_LAMPS.minSize).max(GUILD_LAMPS.maxSize),
+    lit: z.array(GuildLampSchema).max(GUILD_LAMPS.maxSize),
+    mayLight: z.boolean(),
+});
+export type GuildLampRow = z.infer<typeof GuildLampRowSchema>;
+
+/**
  * The caller's place in their guild.
  *
  * - `renameAvailableAt`: when the guild may next be renamed; null when it may
  *   be now.
  * - `applications`: the applications pending to the guild, for its leader and
  *   officers to answer; always empty for a member.
+ * - `lamps`: this week's row of lamps; null when the guild has none this week
+ *   (fewer than `GUILD_LAMPS.minMembers` members when the week started,
+ *   founded since included). An older server omits it.
  */
 export const GuildMembershipSchema = z.object({
-    guild: GuildCardSchema,
+    guild: MyGuildCardSchema,
     role: GuildRoleSchema,
     joinedAt: z.iso.datetime(),
     renameAvailableAt: z.iso.datetime().nullable(),
     applications: z.array(GuildRequestSchema).max(GUILD_LIMITS.maxPendingPerGuild),
+    lamps: GuildLampRowSchema.nullable().optional(),
 });
 export type GuildMembership = z.infer<typeof GuildMembershipSchema>;
 
@@ -303,6 +430,27 @@ export const MyGuildResponseSchema = z.object({
     rejoinAvailableAt: z.iso.datetime().nullable(),
 });
 export type MyGuildResponse = z.infer<typeof MyGuildResponseSchema>;
+
+/**
+ * One open home in the caller's guild: its row of the home directory, and
+ * whether everyone may visit or only its owner's friends. A private home has
+ * no row, so `private` is not a value here.
+ */
+export const GuildHomeSchema = HomeDirectoryEntrySchema.extend({
+    visibility: HomeVisibilitySchema.exclude(['private']),
+});
+export type GuildHome = z.infer<typeof GuildHomeSchema>;
+
+/**
+ * `GET /pmd/guilds/mine/homes`: the homes of the guild's current members that
+ * `pmdVisitHome` would open for the caller, newest-updated first: every
+ * `public` one, a `friends` one whose owner is the caller's friend, and the
+ * caller's own unless it is private.
+ */
+export const GuildHomesResponseSchema = z.object({
+    homes: z.array(GuildHomeSchema).max(GUILD_LIMITS.maxMembers),
+});
+export type GuildHomesResponse = z.infer<typeof GuildHomesResponseSchema>;
 
 /** `POST /pmd/guilds`: found a guild; the caller is its leader and only member. */
 export const FoundGuildRequestSchema = z.object({
@@ -336,6 +484,36 @@ export const RenameGuildRequestSchema = z.object({
 });
 export type RenameGuildRequest = z.infer<typeof RenameGuildRequestSchema>;
 
+/**
+ * What a guild's leader may change after founding, apart from its name
+ * (`RenameGuildRequestSchema`, which has a wait of its own). A new setting is
+ * a field here.
+ *
+ * - `joinWithoutAsking`: anyone who applies joins at once while there is room,
+ *   except a player the guild declined or removed, whose application waits for
+ *   an answer (pmd-online doc 87 §6.5). Not asked when founding: a new guild
+ *   starts with it off.
+ */
+export const GuildSettingsSchema = z.object({
+    tag: GuildTagSchema,
+    emblem: GuildEmblemSchema,
+    openToNewPlayers: z.boolean(),
+    joinWithoutAsking: z.boolean(),
+});
+export type GuildSettings = z.infer<typeof GuildSettingsSchema>;
+
+/**
+ * `PATCH /pmd/guilds/mine/settings`: change the caller's guild (its leader
+ * only). A setting left out stays as it is, so a client that does not know a
+ * newer setting never changes it; the emblem is sent whole. At least one
+ * setting this server knows must be named.
+ */
+export const UpdateGuildSettingsRequestSchema = GuildSettingsSchema.partial().refine(
+    settings => Object.values<unknown>(settings).some(value => value !== undefined),
+    { error: 'name at least one setting to change' },
+);
+export type UpdateGuildSettingsRequest = z.infer<typeof UpdateGuildSettingsRequestSchema>;
+
 /** The refusals a guild route gets, each the error's `message`. */
 export const GUILD_ERROR_CODES = {
     /** 404: no such guild, or it was disbanded. */
@@ -354,7 +532,7 @@ export const GUILD_ERROR_CODES = {
     selfTarget: 'self-target',
     /** 403: the account is younger than `GUILD_TIMERS.foundMinAccountAgeDays`. */
     accountTooYoung: 'account-too-young',
-    /** 403: the caller's role may not do this (an officer acts only on members; promote, demote and rename are the leader's). */
+    /** 403: the caller's role may not do this (an officer acts only on members; promote, demote, rename and the settings are the leader's). */
     notPermitted: 'not-permitted',
     /** 403: the invited player is not the inviter's mutual friend. */
     notFriends: 'not-friends',

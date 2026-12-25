@@ -12,13 +12,16 @@ import {
     FoundGuildRequestSchema,
     GUILD_ERROR_CODES as E,
     GUILD_LIMITS,
+    GUILD_PLACEHOLDER_TAG,
     GUILD_TIMERS,
     GuildCardSchema,
     GuildDeclineRequestSchema,
+    GuildHomesResponseSchema,
     GuildInviteRequestSchema,
     GuildRollPageSchema,
     MyGuildResponseSchema,
     RenameGuildRequestSchema,
+    UpdateGuildSettingsRequestSchema,
 } from '../../core';
 import { z } from 'zod';
 import { PmdErrorResponse, pageQuery, session, signedIn } from '../pmd-common/schemas';
@@ -119,14 +122,41 @@ export const pmdGetMyGuild = defineRoute({
     security: session,
     summary: 'The caller\'s guild, and their pending invites and applications',
     description: doc`
-        The caller's membership (null when they belong to no guild), with the
-        applications pending to their guild when they lead it or are an
-        officer; the invites pending to them; their own pending applications;
-        and when they may next join or found a guild.
+        The caller's membership (null when they belong to no guild), with each
+        member's \`lastOnlineAt\` and the guild's lamps this week (both on this
+        route only) and the applications pending to their guild when they
+        lead it or are an officer; the
+        invites pending to them; their own pending applications; and when they
+        may next join or found a guild.
     `,
     responses: {
         200: { description: 'The caller\'s guild standing', body: MyGuildResponseSchema },
         ...signedIn,
+        ...guildsThrottled('guilds-read'),
+    },
+});
+
+export const pmdListGuildHomes = defineRoute({
+    operationId: 'pmdListGuildHomes',
+    method: 'get',
+    path: '/pmd/guilds/mine/homes',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'The homes in the caller\'s guild that are open to the caller',
+    description: doc`
+        One row per current member whose home \`GET /pmd/homes/{userId}\` would
+        open for the caller, newest-updated first: every \`public\` home, and
+        a \`friends\` home when its owner is the caller's friend. The caller's
+        own home is a row too, unless it is private. A member with a private
+        home or none, and one whose \`friends\` home is closed to the caller,
+        is left out, and nothing in the answer says so. At most
+        ${GUILD_LIMITS.maxMembers} rows (\`GUILD_LIMITS.maxMembers\`), so
+        there is no paging.
+    `,
+    responses: {
+        200: { description: 'The open homes; empty when none is open to the caller', body: GuildHomesResponseSchema },
+        ...signedIn,
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
         ...guildsThrottled('guilds-read'),
     },
 });
@@ -140,8 +170,8 @@ export const pmdGetGuild = defineRoute({
     summary: 'A guild\'s card',
     description: doc`
         A guild's card: its summary, its roster (leader, officers, members,
-        each oldest first) and its server facts: members by badge, confirmed
-        rescues and raid claims. Refused 404 \`${E.guildGone}\`.
+        each oldest first), its server facts (members by badge, confirmed
+        rescues and raid claims) and its pennants. Refused 404 \`${E.guildGone}\`.
     `,
     params: guildIdParams,
     responses: {
@@ -203,6 +233,17 @@ export const pmdApplyToGuild = defineRoute({
         When the guild already has an invite pending to the caller, this
         accepts it instead.
 
+        With the guild's \`joinWithoutAsking\` on, applying joins at once
+        while there is room: no application is stored, and a caller whose
+        application was already waiting joins by applying again. A player this
+        guild declined or removed is the exception: until somebody in the
+        guild lets them in, their application waits for an answer, as if the
+        setting were off. A full guild refuses with \`${E.guildFull}\` either
+        way.
+
+        A 204 means either: the caller is a member, or their application
+        waits. Read \`GET /pmd/guilds/mine\` to tell which.
+
         Refused, with the code as the \`message\`: 404 \`${E.guildGone}\`; 409
         \`${E.alreadyInGuild}\`, \`${E.rejoinWait}\`, \`${E.guildFull}\`,
         \`${E.requestPending}\`, \`${E.requestLimit}\` or
@@ -211,7 +252,7 @@ export const pmdApplyToGuild = defineRoute({
     `,
     params: guildIdParams,
     responses: {
-        204: { description: 'Applied, or the guild\'s invite accepted' },
+        204: { description: 'Applied, or a member at once: the guild\'s invite accepted, or `joinWithoutAsking` on' },
         400: { description: '`id` is not a positive integer', body: PmdErrorResponse },
         ...signedIn,
         404: { description: `\`${E.guildGone}\``, body: PmdErrorResponse },
@@ -403,6 +444,40 @@ export const pmdRenameGuild = defineRoute({
     },
 });
 
+export const pmdUpdateGuildSettings = defineRoute({
+    operationId: 'pmdUpdateGuildSettings',
+    method: 'patch',
+    path: '/pmd/guilds/mine/settings',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Change the tag, the emblem, "Open to new players" and joining without asking of the caller\'s guild',
+    description: doc`
+        The leader only, at any time: there is no wait between two changes.
+        A setting left out of the body stays as it is; the emblem is sent
+        whole. The name has its own route (\`pmdRenameGuild\`).
+
+        \`joinWithoutAsking\` lets anyone who applies join at once while there
+        is room, except a player the guild declined or removed
+        (\`pmdApplyToGuild\`). Turning it on lets in nobody already waiting,
+        and turning it off removes nobody. A server that does not store it yet
+        leaves it off the card it answers: the setting is not on, and every
+        application waits.
+
+        Refused, with the code as the \`message\`: 400
+        \`${E.tagNotAllowed}\`; 403 \`${E.notPermitted}\`; 404
+        \`${E.notInGuild}\`.
+    `,
+    body: UpdateGuildSettingsRequestSchema,
+    responses: {
+        200: { description: 'Changed: the guild\'s card', body: GuildCardSchema },
+        400: { description: `Not a valid body, one that names no setting, or \`${E.tagNotAllowed}\``, body: PmdErrorResponse },
+        ...signedIn,
+        403: { description: `\`${E.notPermitted}\`: only the leader changes the settings`, body: PmdErrorResponse },
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
 // ── admin ───────────────────────────────────────────────────────────────────
 
 export const pmdAdminResetGuildName = defineRoute({
@@ -417,6 +492,29 @@ export const pmdAdminResetGuildName = defineRoute({
         \`guildPlaceholderName(id)\` and clears the rename wait, so its leader
         may choose a new one at once. For a name that got past the filter or
         a report (reason \`guild\`). Refused 404 \`${E.guildGone}\`.
+    `,
+    params: guildIdParams,
+    responses: {
+        200: { description: 'Reset: the guild\'s card', body: GuildCardSchema },
+        400: { description: '`id` is not a positive integer', body: PmdErrorResponse },
+        ...signedIn,
+        ...adminOnly,
+        404: { description: `\`${E.guildGone}\``, body: PmdErrorResponse },
+    },
+});
+
+export const pmdAdminResetGuildTag = defineRoute({
+    operationId: 'pmdAdminResetGuildTag',
+    method: 'post',
+    path: '/pmd/admin/guilds/{id}/reset-tag',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Admin: reset a guild\'s tag',
+    description: doc`
+        Needs \`admin:access\`. Replaces the guild's tag with
+        \`${GUILD_PLACEHOLDER_TAG}\` (\`GUILD_PLACEHOLDER_TAG\`) and leaves its
+        name and emblem alone; its leader may choose a new tag at once. For a
+        report (reason \`guild\`). Refused 404 \`${E.guildGone}\`.
     `,
     params: guildIdParams,
     responses: {
@@ -455,6 +553,7 @@ export const pmdGuildPlayerRoutes = [
     pmdListGuilds,
     pmdFoundGuild,
     pmdGetMyGuild,
+    pmdListGuildHomes,
     pmdGetGuild,
     pmdInviteToGuild,
     pmdApplyToGuild,
@@ -465,9 +564,10 @@ export const pmdGuildPlayerRoutes = [
     pmdPromoteGuildMember,
     pmdDemoteGuildMember,
     pmdRenameGuild,
+    pmdUpdateGuildSettings,
 ] as const;
 
 /** The admin guild routes (`admin:access`). */
-export const pmdGuildAdminRoutes = [pmdAdminResetGuildName, pmdAdminDisbandGuild] as const;
+export const pmdGuildAdminRoutes = [pmdAdminResetGuildName, pmdAdminResetGuildTag, pmdAdminDisbandGuild] as const;
 
 export const pmdGuildsRoutes = [...pmdGuildPlayerRoutes, ...pmdGuildAdminRoutes] as const;
