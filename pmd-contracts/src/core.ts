@@ -303,6 +303,7 @@ export {
     BOARD_DEEP_FLOORS_FROM_DAY,
     BOARD_FLOOR_RULE_FROM_DAY,
     BOARD_VARIANTS_FROM_DAY,
+    DAILY_POOLS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
     MIN_BOARD_TARGET_FLOOR,
     MIN_ESCORT_FLOOR,
@@ -366,6 +367,19 @@ export {
     rollDeepTargetFloor,
     rollTargetFloor,
 } from './board-gen';
+
+// The day's jobs from a pool per dungeon, from `DAILY_POOLS_FROM_DAY` on.
+export {
+    DAILY_JOBS_MAX,
+    DAILY_JOBS_PER_DUNGEON,
+    checkDailyJob,
+    dailyJobPayLimit,
+    dailyJobsFor,
+    dungeonDailyJobs,
+    findDailyJob,
+    parseDailyJobId,
+} from './daily-pool';
+export type { DailyJobCheck, DailyJobId, DailyJobRefusal } from './daily-pool';
 
 // What a notice pays. Exported so the client can explain the curve (and a
 // spec can assert it) without re-deriving the numbers api-time validates against.
@@ -1765,11 +1779,15 @@ export {
     GUILD_LAMP_DEEDS,
     GUILD_LAST_ONLINE,
     GUILD_LIMITS,
+    GUILD_NIGHT,
+    GUILD_NIGHT_ACTIVITIES,
     GUILD_PLACEHOLDER_TAG,
     GUILD_REQUEST_KINDS,
     GUILD_ROLES,
     GUILD_TIMERS,
     GuildBadgeCountSchema,
+    GuildBookPageSchema,
+    GuildBookQuerySchema,
     GuildCardSchema,
     GuildDeclineRequestSchema,
     GuildEmblemColorSchema,
@@ -1786,6 +1804,10 @@ export {
     GuildMemberSchema,
     GuildMembershipSchema,
     GuildNameSchema,
+    GuildNightActivitySchema,
+    GuildNightBoardSchema,
+    GuildNightComingRequestSchema,
+    GuildNightSchema,
     GuildPennantSchema,
     GuildRequestKindSchema,
     GuildRequestSchema,
@@ -1799,6 +1821,7 @@ export {
     MyGuildMemberSchema,
     MyGuildResponseSchema,
     RenameGuildRequestSchema,
+    SetGuildNightRequestSchema,
     UpdateGuildSettingsRequestSchema,
     guildNameKey,
     guildPlaceholderName,
@@ -1807,6 +1830,8 @@ export {
 export type {
     FoundGuildRequest,
     GuildBadgeCount,
+    GuildBookPage,
+    GuildBookQuery,
     GuildCard,
     GuildDeclineRequest,
     GuildEmblem,
@@ -1822,6 +1847,10 @@ export type {
     GuildLampRow,
     GuildMember,
     GuildMembership,
+    GuildNight,
+    GuildNightActivity,
+    GuildNightBoard,
+    GuildNightComingRequest,
     GuildPennant,
     GuildRequest,
     GuildRequestKind,
@@ -1834,6 +1863,7 @@ export type {
     MyGuildMember,
     MyGuildResponse,
     RenameGuildRequest,
+    SetGuildNightRequest,
     UpdateGuildSettingsRequest,
 } from './guilds';
 export {

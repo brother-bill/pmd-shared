@@ -115,10 +115,14 @@ void it('lists every item an admin may gift into the bag: the items minus key it
         assert.equal(isGiftPlainItem(item), true, item);
     }
     // Key items, eggs, exclusive items and the held ribbons are not, nor the
-    // currency; a ribbon is still a held item a gifted Pokémon may hold.
+    // currency; a ribbon is still a held item a gifted Pokémon may hold. Nor
+    // are the items the game has withdrawn: the three retired Gracidea flowers.
     const excluded = GIFT_CATALOG.items.filter(item => !isGiftPlainItem(item));
     const named = [
         'egg',
+        'flowers_gracidea_1',
+        'flowers_gracidea_2',
+        'flowers_gracidea_wild',
         'joy_ribbon',
         'keepsake_kite_string',
         'keepsake_m_shell',

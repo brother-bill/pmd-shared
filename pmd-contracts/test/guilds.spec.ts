@@ -11,19 +11,26 @@ import {
     GUILD_LAMP_DEEDS,
     GUILD_LAST_ONLINE,
     GUILD_LIMITS,
+    GUILD_NIGHT,
+    GUILD_NIGHT_ACTIVITIES,
     GUILD_PLACEHOLDER_TAG,
     GUILD_ROLES,
     GUILD_TIMERS,
+    GuildBookPageSchema,
+    GuildBookQuerySchema,
     GuildCardSchema,
     GuildDeclineRequestSchema,
     GuildEmblemSchema,
     GuildHomesResponseSchema,
     GuildNameSchema,
+    GuildNightBoardSchema,
+    GuildNightComingRequestSchema,
     GuildRollPageSchema,
     GuildSummarySchema,
     GuildTagSchema,
     MyGuildResponseSchema,
     PmdErrorResponse,
+    SetGuildNightRequestSchema,
     UpdateGuildSettingsRequestSchema,
     guildNameKey,
     guildPlaceholderName,
@@ -223,6 +230,79 @@ async function runTests(): Promise<void> {
             assert.equal(GuildHomesResponseSchema.safeParse({ homes: [...full, home] }).success, false);
         });
 
+        await it('names a book page by a week its year has, or by none', () => {
+            for (const query of [{}, { week: '2026-W52' }, { week: '2026-W53' }]) {
+                assert.deepEqual(GuildBookQuerySchema.parse(query), query);
+            }
+            for (const week of ['', '2025-W53', '2026-W54', '2026-W00', '2026-W5', '2026-12-21', ['2026-W52', '2026-W51']]) {
+                assert.equal(GuildBookQuerySchema.safeParse({ week }).success, false, JSON.stringify(week));
+            }
+        });
+
+        await it('tells a week of the book in days, never a time, and only what was done', () => {
+            const empty = {
+                weekKey: '2026-W51', firstWeekKey: '2026-W50', thisWeekKey: '2026-W52',
+                joined: [], rescues: [], raid: null, lamps: null,
+            };
+            assert.deepEqual(GuildBookPageSchema.parse(empty), empty);
+            const deed = { day: '2026-12-15', userId: 1 };
+            const page = {
+                ...empty,
+                joined: [deed],
+                rescues: [{ ...deed, count: 2 }],
+                raid: { boss: 'Rayquaza', dexNo: 384, cleared: [deed] },
+                lamps: { boss: 'Rayquaza', dexNo: 384, day: '2026-12-16', size: 5 },
+            };
+            assert.deepEqual(GuildBookPageSchema.parse(page), page);
+            const timed = '2026-12-15T18:00:00.000Z';
+            for (const bad of [
+                { joined: [{ ...deed, day: timed }] },
+                { rescues: [{ ...deed, count: 0 }] },
+                { raid: { ...page.raid, cleared: [] } },
+                { lamps: { ...page.lamps, day: timed } },
+            ]) {
+                assert.equal(GuildBookPageSchema.safeParse({ ...page, ...bad }).success, false, JSON.stringify(bad));
+            }
+        });
+
+        await it('picks a night on any zone\'s whole hour, with one of the fixed activities', () => {
+            // 20:00 in New York, in Kolkata (+05:30) and in Kathmandu (+05:45).
+            for (const startsAt of ['2027-01-02T01:00:00.000Z', '2027-01-01T14:30:00Z', '2027-01-01T14:15:00.000Z']) {
+                for (const activity of GUILD_NIGHT_ACTIVITIES) {
+                    assert.deepEqual(SetGuildNightRequestSchema.parse({ startsAt, activity }), { startsAt, activity });
+                }
+            }
+            const good = { startsAt: '2027-01-02T01:00:00.000Z', activity: 'raid' };
+            for (const bad of [
+                { startsAt: '2027-01-02T01:05:00.000Z' }, { startsAt: '2027-01-02T01:00:00.001Z' }, { startsAt: '2027-01-02' },
+                { startsAt: null }, { activity: 'market' }, { activity: undefined },
+            ]) {
+                assert.equal(SetGuildNightRequestSchema.safeParse({ ...good, ...bad }).success, false, JSON.stringify(bad));
+            }
+        });
+
+        await it('tells the next night and who is coming, or that there is none', () => {
+            const next = { startsAt: '2027-01-02T01:00:00.000Z', activity: 'home-visit', coming: [1, 4] };
+            for (const board of [
+                { next, changeAvailableAt: '2027-01-01T01:00:00.000Z' }, { next: { ...next, coming: [] }, changeAvailableAt: null },
+                { next: null, changeAvailableAt: null },
+            ]) {
+                assert.deepEqual(GuildNightBoardSchema.parse(board), board);
+            }
+            const everyone = Array.from({ length: GUILD_LIMITS.maxMembers }, (_, i) => i + 1);
+            assert.equal(GuildNightBoardSchema.safeParse({ next: { ...next, coming: everyone }, changeAvailableAt: null }).success, true);
+            assert.equal(GuildNightBoardSchema.safeParse({ next: { ...next, coming: [...everyone, 31] }, changeAvailableAt: null }).success, false);
+            assert.equal(GUILD_NIGHT.changeWaitHours, 24);
+        });
+
+        await it('answers for the night that was shown, never for none', () => {
+            const answer = { startsAt: '2027-01-02T01:00:00.000Z', coming: true };
+            assert.deepEqual(GuildNightComingRequestSchema.parse(answer), answer);
+            for (const bad of [{ coming: true }, { startsAt: answer.startsAt }, { ...answer, coming: 'yes' }]) {
+                assert.equal(GuildNightComingRequestSchema.safeParse(bad).success, false, JSON.stringify(bad));
+            }
+        });
+
         await it('founds with a valid name, tag and emblem, and declines without asking again by default', () => {
             const body = { name: 'Lamp Bearers', tag: 'LAMP', emblem, openToNewPlayers: false };
             assert.deepEqual(FoundGuildRequestSchema.parse(body), body);
@@ -267,6 +347,7 @@ async function runTests(): Promise<void> {
                 'post /pmd/guilds',
                 'get /pmd/guilds/mine',
                 'get /pmd/guilds/mine/homes',
+                'get /pmd/guilds/mine/book',
                 'get /pmd/guilds/{id}',
                 'post /pmd/guilds/mine/invites',
                 'post /pmd/guilds/{id}/applications',
@@ -278,6 +359,9 @@ async function runTests(): Promise<void> {
                 'post /pmd/guilds/mine/members/{userId}/demote',
                 'put /pmd/guilds/mine/name',
                 'patch /pmd/guilds/mine/settings',
+                'put /pmd/guilds/mine/night',
+                'delete /pmd/guilds/mine/night',
+                'put /pmd/guilds/mine/night/coming',
                 'post /pmd/admin/guilds/{id}/reset-name',
                 'post /pmd/admin/guilds/{id}/reset-tag',
                 'delete /pmd/admin/guilds/{id}',

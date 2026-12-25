@@ -12,15 +12,21 @@ import {
     FoundGuildRequestSchema,
     GUILD_ERROR_CODES as E,
     GUILD_LIMITS,
+    GUILD_NIGHT,
     GUILD_PLACEHOLDER_TAG,
     GUILD_TIMERS,
+    GuildBookPageSchema,
+    GuildBookQuerySchema,
     GuildCardSchema,
     GuildDeclineRequestSchema,
     GuildHomesResponseSchema,
     GuildInviteRequestSchema,
+    GuildNightBoardSchema,
+    GuildNightComingRequestSchema,
     GuildRollPageSchema,
     MyGuildResponseSchema,
     RenameGuildRequestSchema,
+    SetGuildNightRequestSchema,
     UpdateGuildSettingsRequestSchema,
 } from '../../core';
 import { z } from 'zod';
@@ -124,10 +130,10 @@ export const pmdGetMyGuild = defineRoute({
     description: doc`
         The caller's membership (null when they belong to no guild), with each
         member's \`lastOnlineAt\`, \`playedThisWeek\` for the members who share
-        it with them, and the guild's lamps this week (all on this route
-        only) and the applications pending to their guild when they
-        lead it or are an officer; the
-        invites pending to them; their own pending applications; and when they
+        it with them, the guild's lamps this week and its guild night (all
+        for its members only) and the applications pending to their guild
+        when they lead it or are an officer; the invites pending to them;
+        their own pending applications; and when they
         may next join or found a guild.
     `,
     responses: {
@@ -156,6 +162,31 @@ export const pmdListGuildHomes = defineRoute({
     `,
     responses: {
         200: { description: 'The open homes; empty when none is open to the caller', body: GuildHomesResponseSchema },
+        ...signedIn,
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-read'),
+    },
+});
+
+export const pmdGetGuildBook = defineRoute({
+    operationId: 'pmdGetGuildBook',
+    method: 'get',
+    path: '/pmd/guilds/mine/book',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'A week of the caller\'s guild\'s book',
+    description: doc`
+        What the guild's current members did in one week of the raid's clock
+        (Monday 02:00 New York time): who joined, the SOSes they answered, who
+        cleared the raid, and the week's lamps once all were lit. Days only,
+        never a time, and nothing about what was not done. The page of the
+        week it is now is the week so far. A week before the guild was
+        founded, or one still to come, has an empty page.
+    `,
+    query: z.object(GuildBookQuerySchema.shape),
+    responses: {
+        200: { description: 'The week\'s page', body: GuildBookPageSchema },
+        400: { description: 'The query is not valid: not a week key, or a week its year does not have', body: PmdErrorResponse },
         ...signedIn,
         404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
         ...guildsThrottled('guilds-read'),
@@ -479,6 +510,100 @@ export const pmdUpdateGuildSettings = defineRoute({
     },
 });
 
+// ── guild night ─────────────────────────────────────────────────────────────
+
+export const pmdSetGuildNight = defineRoute({
+    operationId: 'pmdSetGuildNight',
+    method: 'put',
+    path: '/pmd/guilds/mine/night',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Pick the evening of the caller\'s guild night, and what to do on it',
+    description: doc`
+        The leader or an officer. The night comes round every week at the
+        weekday and time of \`startsAt\` by New York's clock, and lasts
+        ${GUILD_NIGHT.hours} hours. \`GET /pmd/guilds/mine\` tells every
+        member the next one (\`GuildMembership.night\`).
+
+        It may be changed once every ${GUILD_NIGHT.changeWaitHours} hours,
+        stopping it (\`pmdStopGuildNight\`) included. Sending the evening and
+        the activity it already has changes nothing and is never refused for
+        the wait. A new evening starts with nobody coming; a new activity on
+        the same evening keeps who said they would come.
+
+        Refused, with the code as the \`message\`: 400
+        \`${E.nightOutOfRange}\` (a new evening that is past, or more than
+        ${GUILD_NIGHT.maxDaysAhead} days ahead); 403 \`${E.notPermitted}\`;
+        404 \`${E.notInGuild}\`; 409 \`${E.nightChangeWait}\`.
+    `,
+    body: SetGuildNightRequestSchema,
+    responses: {
+        200: { description: 'Picked: the guild\'s night', body: GuildNightBoardSchema },
+        400: {
+            description: `Not a valid body (\`startsAt\` is on a multiple of ${GUILD_NIGHT.stepMinutes} minutes), or \`${E.nightOutOfRange}\``,
+            body: PmdErrorResponse,
+        },
+        ...signedIn,
+        403: { description: `\`${E.notPermitted}\`: only the leader and officers pick it`, body: PmdErrorResponse },
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        409: { description: `\`${E.nightChangeWait}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
+export const pmdStopGuildNight = defineRoute({
+    operationId: 'pmdStopGuildNight',
+    method: 'delete',
+    path: '/pmd/guilds/mine/night',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Stop the caller\'s guild night',
+    description: doc`
+        The leader or an officer: the guild has no night until one is picked
+        again. This is a change like any other, once every
+        ${GUILD_NIGHT.changeWaitHours} hours. With no night it does nothing.
+
+        Refused, with the code as the \`message\`: 403
+        \`${E.notPermitted}\`; 404 \`${E.notInGuild}\`; 409
+        \`${E.nightChangeWait}\`.
+    `,
+    responses: {
+        200: { description: 'Stopped: `next` is null', body: GuildNightBoardSchema },
+        ...signedIn,
+        403: { description: `\`${E.notPermitted}\`: only the leader and officers stop it`, body: PmdErrorResponse },
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        409: { description: `\`${E.nightChangeWait}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
+export const pmdAnswerGuildNight = defineRoute({
+    operationId: 'pmdAnswerGuildNight',
+    method: 'put',
+    path: '/pmd/guilds/mine/night/coming',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Say "I\'ll come" to the guild\'s next night, or take it back',
+    description: doc`
+        Any member, for the night they were shown, until it is over. The
+        answer is for that night only: the next week's starts with nobody.
+        Saying the same thing twice changes nothing.
+
+        Refused, with the code as the \`message\`: 404 \`${E.notInGuild}\`;
+        409 \`${E.nightChanged}\` (\`startsAt\` is not the guild's next night:
+        it was changed, stopped or is over).
+    `,
+    body: GuildNightComingRequestSchema,
+    responses: {
+        200: { description: 'Answered: the guild\'s night', body: GuildNightBoardSchema },
+        400: { description: 'Not a valid body', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        409: { description: `\`${E.nightChanged}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
 // ── admin ───────────────────────────────────────────────────────────────────
 
 export const pmdAdminResetGuildName = defineRoute({
@@ -555,6 +680,7 @@ export const pmdGuildPlayerRoutes = [
     pmdFoundGuild,
     pmdGetMyGuild,
     pmdListGuildHomes,
+    pmdGetGuildBook,
     pmdGetGuild,
     pmdInviteToGuild,
     pmdApplyToGuild,
@@ -566,6 +692,9 @@ export const pmdGuildPlayerRoutes = [
     pmdDemoteGuildMember,
     pmdRenameGuild,
     pmdUpdateGuildSettings,
+    pmdSetGuildNight,
+    pmdStopGuildNight,
+    pmdAnswerGuildNight,
 ] as const;
 
 /** The admin guild routes (`admin:access`). */

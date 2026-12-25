@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 43a72e6801fe6f49200243abda1b6b5c074d20b5
+// Canonical PMD origin/main commit: cfb20dde2dd15217a5863d65023836e10dbbfc80
 // Regenerate: pnpm run generate:legality-table --source <canonical-pmd-checkout>
 // Legality table (parent #5690): every species' learnable moves, the main quest's
 // guardians in order, the legendaries, and when the Pit, the raid and the pond open.
@@ -9,9 +9,9 @@
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: 0c2ae7a9d4922b0ad76dbe4d9f7f5397534135d7b5672874a7b60e1e1ad86bf0
 // src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts: 88b9a4cf61f844d62551ccd2b4474a4254980865817acda5fb600f4c52099bfe
-// src/app/shared/config/balance.config.ts: 68d905803d03ce97e9f51f89d08b7db348add8a21d4b3756fdfad9107c230c52
-// src/app/shared/config/dungeon-registry.ts: 4e61187ca4845173d740e8ea94737551e9fb586582c694b0afe6f7295337fee4
-// src/app/shared/config/pit-config.ts: e7ab867971896a57bd5f0ff7eaf1001ada47d85fc047ddedcefd573f6f6ed191
+// src/app/shared/config/balance.config.ts: 6c8b48dc50e798d55fef24c4ef6293c2c17b437fdedcd5d908d7e80bdd94c312
+// src/app/shared/config/dungeon-registry.ts: 25b31125f1894152bf0d057ab26cdfcc56fcfd8a070e5969d8e97a4a5614de7f
+// src/app/shared/config/pit-config.ts: 854b47355250bf5dd07573e6017795832cd9e99cd1ca683df8213ef3863a6680
 // src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
 // src/app/shared/config/town/town-features.ts: 10b6ff9fa5bd06a05b1b38c6beb80ae057d0abd815dfc246fc6e2d9407087109
 // src/app/shared/lib/pokemon-data/legendary.ts: a75943b6d49bae38a2cc4a9cde1672858bcdd4d8a34cf37f454661b48cd35548
@@ -78,10 +78,10 @@ export interface LegalityTable {
     readonly opens: { readonly pit: LegalGate; readonly raid: LegalGate; readonly pond: LegalGate };
 }
 
-export const LEGALITY_TABLE_VERSION = 'f2aadac73f4149489c1435751ff5d59e2ef0c6a20a9ae4a9ecd94d2069c5932d';
+export const LEGALITY_TABLE_VERSION = '67c76df774a51bf3daa688d6de91e426359b55bda664c167e5747478eb36362e';
 
 /** The PMD commit this table was last written from, and its committer date (UTC). Ignored by `--check`. */
-export const LEGALITY_TABLE_SOURCE = { commit: '43a72e6801fe6f49200243abda1b6b5c074d20b5', committedAt: '2026-12-24T21:58:51.000Z' } as const;
+export const LEGALITY_TABLE_SOURCE = { commit: 'cfb20dde2dd15217a5863d65023836e10dbbfc80', committedAt: '2026-12-25T18:20:48.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {

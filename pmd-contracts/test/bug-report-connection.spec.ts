@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
     BUG_REPORT_CONNECTION_LIMITS,
     BUG_REPORT_LOCATIONS,
+    BUG_REPORT_TURN_OUTCOMES,
     BugReportConnectionSchema,
     BugReportDiagnosticsSchema,
     BugReportRequestSchema,
@@ -318,17 +319,38 @@ async function runTests(): Promise<void> {
             }
         });
 
+        await it('takes each way a TURN request ends, the online-play notice not accepted included', () => {
+            const turn = (value: unknown) => ok(edited(CONNECTION, ['attempts', 0, 'turn'], () => value));
+            assert.deepEqual(BUG_REPORT_TURN_OUTCOMES, ['ok', 'unconfigured', 'signed-out', 'consent-required', 'timeout', 'error']);
+            for (const outcome of BUG_REPORT_TURN_OUTCOMES) assert.equal(turn(outcome), true, outcome);
+            assert.equal(turn(null), true);
+            assert.equal(turn('online_consent_required'), false);
+        });
+
         await it('takes counts and measurements only as non-negative integers', () => {
             const value = (path: Path, next: unknown) => ok(edited(CONNECTION, path, () => next));
             assert.equal(value(['hostChanges'], -1), false);
             assert.equal(value(['links', 0, 'medianMs'], 48.5), false);
             assert.equal(value(['log', 'sessionMs'], Number.POSITIVE_INFINITY), false);
             assert.equal(value(['party', 'size'], 0), false);
-            assert.equal(value(['floor'], 1000), false);
+            assert.equal(value(['party', 'size'], 1000), false);
+            for (const path of [['floor'], ['round', 'floor']]) {
+                assert.equal(value(path, 100_000), true, pathName(path));
+                assert.equal(value(path, 100_001), false, pathName(path));
+            }
             assert.equal(value(['attempts', 0, 'ordinal'], 0), false);
             assert.equal(value(['health', 'rates', 0, 'sendPerS'], -0.5), false);
             assert.equal(value(['health', 'rates', 0, 'sendPerS'], 0.25), true);
             assert.equal(value(['attempts', 0, 'startedAt'], 1765965600000), false);
+        });
+
+        await it('takes a report from Pit floor 1,500 with its floor and its connection section', () => {
+            const connection = { ...CONNECTION, floor: 1500, round: { ...CONNECTION.round, floor: 1500 } };
+            const report = {
+                kind: 'bug',
+                diagnostics: { ...DIAGNOSTICS, run: { ...DIAGNOSTICS.run, dungeonId: 'the-pit', floor: 1500 }, connection },
+            };
+            assert.deepEqual(BugReportRequestSchema.parse(report), report);
         });
 
         await it('is a component of the PMD document', () => {

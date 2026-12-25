@@ -80,8 +80,9 @@ async function runTests(): Promise<void> {
             assert.equal(BugReportDiagnosticsSchema.safeParse(device({ formFactor: 'watch' })).success, false);
             assert.equal(BugReportDiagnosticsSchema.safeParse(device({ viewport: { w: 1.5, h: 1 } })).success, false);
             const run = (patch: object) => ({ ...DIAGNOSTICS, run: { ...DIAGNOSTICS.run, ...patch } });
-            assert.equal(BugReportDiagnosticsSchema.safeParse(run({ floor: 999 })).success, true);
-            assert.equal(BugReportDiagnosticsSchema.safeParse(run({ floor: 1000 })).success, false);
+            assert.equal(BugReportDiagnosticsSchema.safeParse(run({ floor: 100_000 })).success, true);
+            assert.equal(BugReportDiagnosticsSchema.safeParse(run({ floor: 100_001 })).success, false);
+            assert.equal(BugReportDiagnosticsSchema.safeParse(run({ itemsCarried: 1000 })).success, false);
             assert.equal(BugReportDiagnosticsSchema.safeParse(run({ itemsCarried: -1 })).success, false);
             const sync = { ...DIAGNOSTICS.sync, lastUploadAt: 'yesterday' };
             assert.equal(BugReportDiagnosticsSchema.safeParse({ ...DIAGNOSTICS, sync }).success, false);

@@ -25,13 +25,20 @@ export const pmdGetBoard = defineRoute({
     path: '/pmd/board',
     tags: ['PmdDaily'],
     security: [],
-    summary: 'The day\'s deterministic mission board',
+    summary: 'The day\'s deterministic daily jobs',
     description: doc`
-        The mission board for one game day: the same pure function
-        (\`generateDailyBoard\`) the client runs offline, answered here
-        because only the server's clock is one every player agrees on. Absent
-        \`date\` is today's game day (\`pmdToday\`; the game day starts at
-        02:00 America/New_York), and the answer says which day it is.
+        The daily jobs of one game day: the same pure functions the client
+        runs offline, answered here because only the server's clock is one
+        every player agrees on. Absent \`date\` is today's game day
+        (\`pmdToday\`; the game day starts at 02:00 America/New_York), and
+        the answer says which day it is.
+
+        Before 2027-01-04 (\`DAILY_POOLS_FROM_DAY\`) that is the day's one
+        board of 8 to 12 jobs (\`generateDailyBoard\`). From that day on it
+        is every dungeon's pool, three jobs each, in the order of the dungeon
+        list (\`dungeonDailyJobs\`). Which of them one team's board shows
+        follows from the dungeons it has reached, and the client picks them
+        (\`dailyJobsFor\`).
 
         Public: the answer is the same for everybody, and guests play. Under
         the \`clock-read\` throttle, keyed by account for a signed-in caller
@@ -44,7 +51,7 @@ export const pmdGetBoard = defineRoute({
         ` }),
     }),
     responses: {
-        200: { description: 'The board for that game day', body: BoardResponseSchema },
+        200: { description: 'The daily jobs of that game day', body: BoardResponseSchema },
         400: { description: '`date` is not `YYYY-MM-DD`', body: PmdErrorResponse },
         ...throttled('clock-read'),
     },
@@ -158,11 +165,18 @@ export const pmdCompleteBoardMission = defineRoute({
     security: session,
     summary: 'Record a daily mission completion (idempotent)',
     description: doc`
-        Records one notice from a day's board as completed, by its id, and
-        answers what it paid; a fresh completion also mints its vault Poké.
-        \`postCredit\` says how much, or why none (\`POST_CREDIT_REASONS\`):
-        the notice still completes and pays its own reward. Absent from an
-        older server.
+        Records one of a day's jobs as completed, by its id, and answers what
+        it paid; a fresh completion also mints its vault Poké. \`postCredit\`
+        says how much, or why none (\`POST_CREDIT_REASONS\`): the job still
+        completes and pays its own reward. Absent from an older server.
+
+        Any job of the day in a dungeon the player has reached can be
+        completed, whether or not this device's board showed it. For one
+        \`boardDate\` from 2027-01-04 (\`DAILY_POOLS_FROM_DAY\`) on, at most
+        eight are paid (\`dailyJobPayLimit\`). One more is answered 201 with
+        \`rpAwarded\` and \`moneyAwarded\` 0, \`alreadyCompleted: false\` and
+        \`postCredit\` \`{ paid: 0, reason: 'daily-cap' }\`: nothing is
+        recorded or paid here, and sending it again is answered the same.
 
         \`boardDate\` must be today's game day or yesterday's (the day of
         grace keeps a board accepted just before a rollover completable after
@@ -170,17 +184,18 @@ export const pmdCompleteBoardMission = defineRoute({
         anything is read. Idempotent per (player, \`boardDate\`,
         \`missionId\`): a replay, concurrent or not, returns the stored
         outcome with \`alreadyCompleted: true\` and pays nothing again.
-        Refused with 404 when \`missionId\` is not on that day's board, and
-        with 403 when the mission's dungeon is beyond the player's synced
-        unlocks (the save's highest unlocked dungeon).
+        Refused with 404 when \`missionId\` is not one of that day's jobs (an
+        id of the old board, \`daily-<date>-<index>\`, is none from
+        2027-01-04 on), and with 403 when the job's dungeon is beyond the
+        player's synced unlocks (the save's highest unlocked dungeon).
     `,
     body: CompleteBoardMissionRequestSchema,
     responses: {
-        201: { description: 'What the completion paid; `alreadyCompleted` replays pay nothing', body: CompleteBoardMissionResponseSchema },
+        201: { description: 'What the completion paid; an `alreadyCompleted` replay, or a job past the day\'s limit, pays nothing', body: CompleteBoardMissionResponseSchema },
         400: { description: 'Not a valid completion, or `boardDate` is neither today\'s game day nor yesterday\'s', body: PmdErrorResponse },
         ...signedIn,
-        403: { description: 'The mission\'s dungeon is beyond the player\'s synced unlocks', body: PmdErrorResponse },
-        404: { description: '`missionId` is not on that day\'s board', body: PmdErrorResponse },
+        403: { description: 'The job\'s dungeon is beyond the player\'s synced unlocks', body: PmdErrorResponse },
+        404: { description: '`missionId` is not one of that day\'s jobs', body: PmdErrorResponse },
         ...throttled('board-complete'),
     },
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RUN_LOADOUT_LIMITS } from './run-loadout';
 import { WORLD_PRESENCE_LOCATIONS } from './world';
 
 /**
@@ -103,8 +104,12 @@ export type BugReportLogDir = (typeof BUG_REPORT_LOG_DIRS)[number];
 export const BUG_REPORT_TURN_ACCOUNTS = ['signed-in', 'signed-out'] as const;
 export type BugReportTurnAccount = (typeof BUG_REPORT_TURN_ACCOUNTS)[number];
 
-/** How an attempt's TURN credential request ended (`JoinAttemptDiagnostics['turn']`). */
-export const BUG_REPORT_TURN_OUTCOMES = ['ok', 'unconfigured', 'signed-out', 'timeout', 'error'] as const;
+/**
+ * How an attempt's TURN credential request ended (`JoinAttemptDiagnostics['turn']`).
+ * `consent-required`: refused 403 `online_consent_required`, because the
+ * player had not accepted the online-play notice.
+ */
+export const BUG_REPORT_TURN_OUTCOMES = ['ok', 'unconfigured', 'signed-out', 'consent-required', 'timeout', 'error'] as const;
 export type BugReportTurnOutcome = (typeof BUG_REPORT_TURN_OUTCOMES)[number];
 
 /** Why a join attempt failed, as its diagnostics record it (`RecordedJoinFailure`). */
@@ -246,8 +251,8 @@ const KIND = /^[A-Za-z][A-Za-z0-9_.:-]{0,47}$/;
 const CountSchema = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
 /** A measurement not taken is null, never zero. */
 const MeasureSchema = CountSchema.nullable();
-/** A floor, as the game shows it (`B12F`). */
-const FloorSchema = z.int().min(0).max(999);
+/** A floor, as the game shows it (`B12F`), to the same bound as the report's own `run.floor`. */
+const FloorSchema = z.int().min(0).max(RUN_LOADOUT_LIMITS.maxFloor);
 /** An instant, as `Date.prototype.toISOString` writes it. */
 const InstantSchema = z.iso.datetime().max(32);
 /** Messages per second, to two places. */
