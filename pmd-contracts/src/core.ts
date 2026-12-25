@@ -1388,6 +1388,9 @@ export {
     WORLD_FRIENDS_TOKEN_MAX_CHARS,
     WORLD_FRIENDS_TOKEN_TTL_S,
     WORLD_GUILD_AROUND_MAX,
+    WORLD_GUILD_MARK_KEY,
+    WORLD_GUILD_MARK_TOKEN_AUDIENCE,
+    WORLD_GUILD_MARK_TOKEN_TTL_S,
     WORLD_GUILD_PLACES,
     WORLD_GUILD_REFUSALS,
     WORLD_HELLO_TIMEOUT_MS,
@@ -1445,6 +1448,7 @@ export {
     WorldFriendsTokenSchema,
     WorldGuildAroundFrameSchema,
     WorldGuildClientFrameSchema,
+    WorldGuildMarkTokenClaimsSchema,
     WorldGuildMateSchema,
     WorldGuildPlaceSchema,
     WorldGuildRefusalSchema,
@@ -1503,6 +1507,7 @@ export type {
     WorldFriendsTokenClaims,
     WorldGuildAroundFrame,
     WorldGuildClientFrame,
+    WorldGuildMarkTokenClaims,
     WorldGuildMate,
     WorldGuildPlace,
     WorldGuildRefusal,
@@ -1531,16 +1536,20 @@ export type {
 // bodies of the two probes. libs/contracts builds pmd-world's OpenAPI
 // document from them; the relay's served-routes spec holds it to them.
 export {
+    WORLD_GUILD_MARK_BODY_MAX_BYTES,
+    WorldGuildMarkUpdateSchema,
     WorldHealthSchema,
     WorldHealthWorldSchema,
+    WorldHttpErrorSchema,
     WorldVersionSchema,
     getWorldDirectoryRoute,
     getWorldHealthRoute,
     getWorldPopulationRoute,
     getWorldVersionRoute,
+    updateWorldGuildMarkRoute,
     worldHttpRoutes,
 } from './world-http';
-export type { WorldHealth, WorldVersion } from './world-http';
+export type { WorldGuildMarkUpdate, WorldHealth, WorldVersion } from './world-http';
 
 // The chat word filter, shared by the client and the world relay (audit WORLD-03).
 export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-filter';
@@ -1821,6 +1830,7 @@ export {
     MyGuildMemberSchema,
     MyGuildResponseSchema,
     RenameGuildRequestSchema,
+    SetGuildMarkRequestSchema,
     SetGuildNightRequestSchema,
     UpdateGuildSettingsRequestSchema,
     guildNameKey,
@@ -1863,9 +1873,20 @@ export type {
     MyGuildMember,
     MyGuildResponse,
     RenameGuildRequest,
+    SetGuildMarkRequest,
     SetGuildNightRequest,
     UpdateGuildSettingsRequest,
 } from './guilds';
+// The mark a member wears (doc 102 §4, idea 5): the guild on the player card, and presence `gm`.
+export {
+    GuildMarkSchema,
+    TownGuildMarkSchema,
+    WORLD_GUILD_MARK_RE,
+    WorldGuildMarkSchema,
+    decodeTownGuildMark,
+    encodeTownGuildMark,
+} from './guild-mark';
+export type { GuildMark, TownGuildMark } from './guild-mark';
 export {
     FRIEND_PLOT_CONFIG,
     FRIEND_PLOT_ERROR_CODES,

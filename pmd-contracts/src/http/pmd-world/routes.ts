@@ -28,6 +28,9 @@ export const pmdMintWorldTicket = defineRoute({
         An HS256 JWT carrying \`sub\` (the account id, as a string), the
         player pseudonym as \`alias\`, \`aud: pmd-world\`, a random \`jti\` and,
         when the account's creation time is known, \`ca\` (it, in unix seconds).
+        \`helper\` is there for a Helper, and \`gm\` for a member whose guild
+        mark is shown (\`pmdSetGuildMark\`): the world server puts both on the
+        player, never what a client sends.
         It is presented to the world server, never the session itself; the
         client treats it as opaque. \`expiresIn\` is 60: long enough to open a
         socket. The world server admits each \`jti\` once, so a ticket captured

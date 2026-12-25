@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { utf8 } from './canonical-json';
 import { BLOCK_LIMITS, FRIEND_LIMITS } from './friend-limits';
+import { WorldGuildMarkSchema } from './guild-mark';
 import { RANK_TIER_RP } from './register';
 
 /**
@@ -256,6 +257,10 @@ export const WORLD_PRESENCE_KEYS = [
     // ticket's `helper` claim says so, and a relay that reads it writes it
     // over this key, as `alias` overwrites `name`. A 1 grants nothing.
     'helper',
+    // The guild mark by the player's name (`WORLD_GUILD_MARK_KEY`, pmd-online
+    // doc 102 §4, idea 5): the ticket's `gm`, or '' for none. The relay
+    // writes it as it writes `helper`; a client never sends it.
+    'gm',
     // A region map's room (pmd-online doc 68 §5): `zoneId` is the room key
     // (`region:<id>`) and `placeKey` the region id, both '' outside a region.
     // Any other zone's (`guild-hall`) is dropped: it is in no room.
@@ -263,6 +268,13 @@ export const WORLD_PRESENCE_KEYS = [
     'placeKey',
 ] as const;
 export type WorldPresenceKey = (typeof WORLD_PRESENCE_KEYS)[number];
+
+/**
+ * The presence key, and the world ticket's claim, of a player's guild mark:
+ * `WORLD_GUILD_MARK_RE`'s string, `''` for none. No mark reads the same
+ * whether the player is in no guild or hides theirs.
+ */
+export const WORLD_GUILD_MARK_KEY = 'gm' satisfies WorldPresenceKey;
 
 /**
  * Where a presence record says its peer is: pmd-online's `PresenceLocation`
@@ -390,6 +402,7 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     tm: z.string().regex(WORLD_TOWN_MEGA_RE),
     pt: WorldPartyTagSchema,
     helper: presenceBit,
+    gm: WorldGuildMarkSchema,
     zoneId: z.union([z.literal(''), z.enum(WORLD_REGION_ROOMS)]),
     placeKey: z.union([z.literal(''), z.enum(WORLD_REGION_IDS)]),
 } as const satisfies Record<WorldPresenceKey, z.ZodType>;
@@ -1606,6 +1619,11 @@ export const WorldTicketClaimsSchema = z
         // ticket from an api-time that does not mint it, and a relay that
         // does not read it, are unaffected.
         helper: z.literal(1).optional(),
+        // The mark of the guild the player is in (`WORLD_GUILD_MARK_KEY`),
+        // which the relay writes over presence `gm` as it does `helper`.
+        // api-time leaves it out both for a player in no guild and for one
+        // who hides their mark. Optional, as `helper` is.
+        gm: WorldGuildMarkSchema.optional(),
     })
     .refine(claims => claims.exp > claims.iat, { error: 'exp must be after iat' });
 export type WorldTicketClaims = z.infer<typeof WorldTicketClaimsSchema>;
@@ -1702,6 +1720,43 @@ export const WorldFriendsTokenClaimsSchema = z
         { error: 'fr and bl name each account once, never sub, and never the same account in both' },
     );
 export type WorldFriendsTokenClaims = z.infer<typeof WorldFriendsTokenClaimsSchema>;
+
+/** A guild mark token's `aud`: it passes as no other token, nor any other as it. */
+export const WORLD_GUILD_MARK_TOKEN_AUDIENCE = 'pmd-world-guild-mark';
+
+/** The longest a guild mark token lives, `exp - iat`, in seconds. */
+export const WORLD_GUILD_MARK_TOKEN_TTL_S = 60;
+
+/**
+ * The claims of a guild mark token: an HS256 JWT api-time signs with
+ * `PMD_WORLD_TICKET_SECRET` and posts to the relay (`POST /guild-marks`) when
+ * a guild's tag or emblem changes, so players already in town wear the new
+ * mark without a new ticket.
+ *
+ *  - `g`: the guild, as its id in a string.
+ *  - `gm`: its mark now (`WORLD_GUILD_MARK_RE`), naming that same guild; `''`
+ *    when the guild is gone.
+ *
+ * It changes the mark of a player who wears that guild's and of nobody else,
+ * so it never says who is in the guild or who hides their mark. Live as a
+ * card token is, with at most `WORLD_GUILD_MARK_TOKEN_TTL_S` to live.
+ */
+export const WorldGuildMarkTokenClaimsSchema = z
+    .object({
+        aud: z.literal(WORLD_GUILD_MARK_TOKEN_AUDIENCE),
+        g: z.string().regex(/^[1-9]\d{0,9}$/),
+        gm: WorldGuildMarkSchema,
+        iat: z.number().int().nonnegative(),
+        exp: z.number().int().nonnegative(),
+    })
+    .refine(claims => claims.exp > claims.iat, { error: 'exp must be after iat' })
+    .refine(claims => claims.exp - claims.iat <= WORLD_GUILD_MARK_TOKEN_TTL_S, {
+        error: `a guild mark token lives at most ${WORLD_GUILD_MARK_TOKEN_TTL_S} s`,
+    })
+    .refine(claims => claims.gm === '' || claims.gm.startsWith(`${claims.g}:`), {
+        error: 'gm must be the mark of the guild g names',
+    });
+export type WorldGuildMarkTokenClaims = z.infer<typeof WorldGuildMarkTokenClaimsSchema>;
 
 /** One row of the public `GET /worlds` (doc 50 §4): "Zosma 23/50". */
 export const WorldDirectoryEntrySchema = z.object({

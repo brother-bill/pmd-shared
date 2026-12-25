@@ -362,6 +362,7 @@ async function runTests(): Promise<void> {
                 'put /pmd/guilds/mine/night',
                 'delete /pmd/guilds/mine/night',
                 'put /pmd/guilds/mine/night/coming',
+                'put /pmd/guilds/mine/mark',
                 'post /pmd/admin/guilds/{id}/reset-name',
                 'post /pmd/admin/guilds/{id}/reset-tag',
                 'delete /pmd/admin/guilds/{id}',

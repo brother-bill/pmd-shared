@@ -26,6 +26,7 @@ import {
     GuildRollPageSchema,
     MyGuildResponseSchema,
     RenameGuildRequestSchema,
+    SetGuildMarkRequestSchema,
     SetGuildNightRequestSchema,
     UpdateGuildSettingsRequestSchema,
 } from '../../core';
@@ -131,7 +132,8 @@ export const pmdGetMyGuild = defineRoute({
         The caller's membership (null when they belong to no guild), with each
         member's \`lastOnlineAt\`, \`playedThisWeek\` for the members who share
         it with them, the guild's lamps this week and its guild night (all
-        for its members only) and the applications pending to their guild
+        for its members only), whether others see the caller's guild mark
+        (\`markShown\`) and the applications pending to their guild
         when they lead it or are an officer; the invites pending to them;
         their own pending applications; and when they
         may next join or found a guild.
@@ -604,6 +606,32 @@ export const pmdAnswerGuildNight = defineRoute({
     },
 });
 
+export const pmdSetGuildMark = defineRoute({
+    operationId: 'pmdSetGuildMark',
+    method: 'put',
+    path: '/pmd/guilds/mine/mark',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Show or hide the caller\'s own guild mark',
+    description: doc`
+        Any member, for their own mark only: whether other players see the
+        guild's tag and emblem on the member's player card and by their name
+        in town. A new member's mark is shown. Hidden, both read as for a
+        player in no guild; the guild's own roster does not change. In town it
+        takes effect with the member's next world ticket.
+
+        Refused 404 \`${E.notInGuild}\`, the code as the \`message\`.
+    `,
+    body: SetGuildMarkRequestSchema,
+    responses: {
+        204: { description: 'Saved: `markShown` is `shown`' },
+        400: { description: 'Not a valid body', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
 // ── admin ───────────────────────────────────────────────────────────────────
 
 export const pmdAdminResetGuildName = defineRoute({
@@ -695,6 +723,7 @@ export const pmdGuildPlayerRoutes = [
     pmdSetGuildNight,
     pmdStopGuildNight,
     pmdAnswerGuildNight,
+    pmdSetGuildMark,
 ] as const;
 
 /** The admin guild routes (`admin:access`). */
