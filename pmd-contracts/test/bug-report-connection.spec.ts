@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
     BUG_REPORT_CONNECTION_LIMITS,
     BUG_REPORT_LOCATIONS,
+    BUG_REPORT_TURN_OUTCOMES,
     BugReportConnectionSchema,
     BugReportDiagnosticsSchema,
     BugReportRequestSchema,
@@ -316,6 +317,14 @@ async function runTests(): Promise<void> {
             for (const peer of ['P1', 'P123456', 'me', 'relay', 'pc12', '[peer]', '[pc]']) {
                 assert.equal(refused(['links', 0, 'peer'], peer), true, peer);
             }
+        });
+
+        await it('takes each way a TURN request ends, the online-play notice not accepted included', () => {
+            const turn = (value: unknown) => ok(edited(CONNECTION, ['attempts', 0, 'turn'], () => value));
+            assert.deepEqual(BUG_REPORT_TURN_OUTCOMES, ['ok', 'unconfigured', 'signed-out', 'consent-required', 'timeout', 'error']);
+            for (const outcome of BUG_REPORT_TURN_OUTCOMES) assert.equal(turn(outcome), true, outcome);
+            assert.equal(turn(null), true);
+            assert.equal(turn('online_consent_required'), false);
         });
 
         await it('takes counts and measurements only as non-negative integers', () => {
