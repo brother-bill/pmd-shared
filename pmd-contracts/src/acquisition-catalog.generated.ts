@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: a4bcbad906dc9b3c50c45a22c7515f0df3782c05
+// Canonical PMD origin/main commit: cfb20dde2dd15217a5863d65023836e10dbbfc80
 // Regenerate: pnpm run generate:acquisition-catalog --source <canonical-pmd-checkout>
 // Wild-recruit acquisition catalog (pmd-online doc 28 §3.1.8). Every evaluated runtime
 // input (SHA-256) and pinned package (version and lockfile integrity); the version hashes
@@ -7,9 +7,10 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: 0c2ae7a9d4922b0ad76dbe4d9f7f5397534135d7b5672874a7b60e1e1ad86bf0
-// src/app/shared/config/balance.config.ts: 388dee69878f1a4548781607f7d447257dd4bd444adc421e390c18572c433c5c
-// src/app/shared/config/dungeon-registry.ts: 4e61187ca4845173d740e8ea94737551e9fb586582c694b0afe6f7295337fee4
-// src/app/shared/config/pit-config.ts: e7ab867971896a57bd5f0ff7eaf1001ada47d85fc047ddedcefd573f6f6ed191
+// src/app/features/story/config/story-descents.config.ts: eb38404c8269bfc9d1df98d275dbc776b4fd7ad5ecda72b9b28b0091064f6d31
+// src/app/shared/config/balance.config.ts: 6c8b48dc50e798d55fef24c4ef6293c2c17b437fdedcd5d908d7e80bdd94c312
+// src/app/shared/config/dungeon-registry.ts: 25b31125f1894152bf0d057ab26cdfcc56fcfd8a070e5969d8e97a4a5614de7f
+// src/app/shared/config/pit-config.ts: 854b47355250bf5dd07573e6017795832cd9e99cd1ca683df8213ef3863a6680
 // src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
 // src/app/shared/lib/pokemon-data/legendary.ts: a75943b6d49bae38a2cc4a9cde1672858bcdd4d8a34cf37f454661b48cd35548
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
@@ -50,6 +51,15 @@ export interface AcquisitionBoss {
     readonly gender: AcquisitionGender;
 }
 
+/** A dungeon walked for the story: fewer floors, and its boss on the one after them. */
+export interface AcquisitionStoryDescent {
+    readonly dungeonId: string;
+    /** The descent's regular floors; the boss is on the one after them. */
+    readonly floors: number;
+    /** Fought against a crew of several species in the boss's place, none of which joins. */
+    readonly crew?: true;
+}
+
 /** The game's shiny odds. */
 export interface AcquisitionCoatOdds {
     /** `BALANCE.shinySpawnChance`. */
@@ -73,9 +83,11 @@ export interface AcquisitionCatalog {
     readonly pitSegmentFloors?: number;
     /** The legendary and mythical species among those the catalog names. */
     readonly legendaries?: readonly string[];
+    /** The story descents. Absent from a catalog generated before 2026-12-25. */
+    readonly storyDescents?: readonly AcquisitionStoryDescent[];
 }
 
-export const ACQUISITION_CATALOG_VERSION = '7c30aabcfd96ac7aec84df50f4604d9efd0d8b39ac0e04bc61c7c3bb1b3805cf';
+export const ACQUISITION_CATALOG_VERSION = '1ada998367def62c204d1d70a359bb377ee73a1f513503c00479b9fbe66e26bc';
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -5003,6 +5015,16 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Zekrom",
         "Zeraora",
         "Zygarde",
+    ],
+    storyDescents: [
+        { dungeonId: "apple-woods", floors: 19 },
+        { dungeonId: "tiny-meadow", floors: 14 },
+        { dungeonId: "rock-path", floors: 14 },
+        { dungeonId: "side-path", floors: 14 },
+        { dungeonId: "forest-path", floors: 14 },
+        { dungeonId: "uproar-forest", floors: 19 },
+        { dungeonId: "crystal-cave-depths", floors: 19 },
+        { dungeonId: "silent-chasm", floors: 39, crew: true },
     ],
 });
 

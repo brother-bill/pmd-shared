@@ -474,6 +474,12 @@ export const ReceiptRequestItemSchema = z.discriminatedUnion('kind', [
         /** Its place in its group, from 0 (`bossCoatRoll`); 0 for a boss on its own. */
         slot: z.number().int().min(0).max(ACQUISITION_LIMITS.maxBossSlot),
         shiny: z.boolean(),
+        /**
+         * The floor it was fought on (`acquisitionBossOnFloorIn`): the one
+         * after the dungeon's regular floors, or after a story descent's.
+         * Absent is the dungeon's own, all a build from before it can say.
+         */
+        floor: z.number().int().min(1).max(ACQUISITION_LIMITS.maxFloor + 1).optional(),
     }),
     z.object({
         kind: z.literal('pit'),
@@ -503,7 +509,7 @@ export const RecruitReceiptSchema = z.object({
     runKey: AcquisitionRunKeySchema,
     kind: ReceiptKindSchema,
     dungeonId: DungeonIdSchema,
-    /** The floor it joined on; a boss's is one past the dungeon's regular ones. */
+    /** The floor it joined on; a boss's is one past the dungeon's regular ones, or a story descent's. */
     floor: z.number().int().min(1).max(ACQUISITION_LIMITS.maxPitFloor),
     /** What joined; its roster entry may have evolved since. */
     species: SpeciesSchema,
@@ -713,6 +719,23 @@ export function acquisitionBossIn(
     dungeonId: string,
 ): AcquisitionBoss | undefined {
     return catalog.bosses?.find(boss => boss.dungeonId === dungeonId);
+}
+
+/**
+ * The boss of `dungeonId` that can join on `floor`: the dungeon's own past its
+ * regular floors, or the same one past a story descent's, whose `floors` the
+ * answer then carries. Undefined on any other floor, for a descent fought
+ * against a crew, and for a descent a catalog from before them does not list.
+ */
+export function acquisitionBossOnFloorIn(
+    catalog: AcquisitionCatalog,
+    dungeonId: string,
+    floor: number,
+): AcquisitionBoss | undefined {
+    const boss = acquisitionBossIn(catalog, dungeonId);
+    if (!boss || floor === boss.floors + 1) return boss;
+    const descent = catalog.storyDescents?.find(d => d.dungeonId === dungeonId && floor === d.floors + 1);
+    return descent && !descent.crew ? { ...boss, floors: descent.floors } : undefined;
 }
 
 /**
