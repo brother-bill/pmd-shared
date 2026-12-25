@@ -23,11 +23,12 @@ const MAX_MISSIONS = 12;
  * The most notices one day's board holds. A daily job's id carries its date
  * and index, so this is also the most claimed jobs a single board date can
  * leave in a save's mission ledger: pmd-online's ledger keepers
- * (`SAVE_LIMITS.missionsMax`) size the daily window with it.
+ * (`SAVE_LIMITS.missionsMax`) size the daily window with it. A day from
+ * `DAILY_POOLS_FROM_DAY` on leaves fewer (`DAILY_JOBS_MAX`), so it still holds.
  */
 export const DAILY_BOARD_MAX_MISSIONS = MAX_MISSIONS;
 
-const MISSION_TYPES: MissionType[] = [
+export const MISSION_TYPES: readonly MissionType[] = [
     'rescue',
     'defeat-outlaw',
     'find-item',
@@ -36,11 +37,11 @@ const MISSION_TYPES: MissionType[] = [
 ];
 
 /** Flavor species for clients/targets — fixed list keeps the lib dex-free. */
-const CLIENT_SPECIES = [
+export const CLIENT_SPECIES = [
     'Pichu', 'Smoochum', 'Wooper', 'Shroomish', 'Whismur', 'Skitty', 'Budew', 'Buneary',
     'Petilil', 'Sunkern', 'Togepi', 'Azurill', 'Sentret', 'Hoothoot', 'Poochyena', 'Spearow',
 ];
-const OUTLAW_SPECIES = [
+export const OUTLAW_SPECIES = [
     'Sneasel', 'Sableye', 'Meowth', 'Zangoose', 'Seviper', 'Scyther', 'Murkrow', 'Houndour',
     'Nuzleaf', 'Gligar', 'Krokorok', 'Pawniard',
 ];
@@ -50,7 +51,7 @@ const OUTLAW_SPECIES = [
  * item registry (board-rewards.ts); these five stay a short fixed list because
  * an objective has to be something a client would plausibly lose in B3F.
  */
-const MISSION_ITEMS = ['oran_berry', 'apple_red', 'blast_seed', 'sleep_seed', 'escape_orb'];
+export const MISSION_ITEMS = ['oran_berry', 'apple_red', 'blast_seed', 'sleep_seed', 'escape_orb'];
 
 /** Difficulty from the dungeon's position in the 104-chain (doc 05: 1–5). */
 export function boardDifficultyFor(index: number): BoardDifficulty {
@@ -154,6 +155,17 @@ export function rollDeepTargetFloor(u: number, type: MissionType, floors: number
 }
 
 /**
+ * The average of `rollDeepTargetFloor` over its draw, in a dungeon of `floors`
+ * regular floors. Every type's minimum is the same floor, so it takes none.
+ */
+export function averageDeepTargetFloor(floors: number): number {
+    const min = Math.min(MIN_BOARD_TARGET_FLOOR, floors);
+    const deepFrom = Math.max(min, Math.floor(floors / 2) + 1);
+    const deep = (deepFrom + floors) / 2;
+    return deepFrom > min ? BOARD_DEEP_HALF_SHARE * deep + (1 - BOARD_DEEP_HALF_SHARE) * (min + deepFrom - 1) / 2 : deep;
+}
+
+/**
  * What a notice of each type may be posted as, each entry equally likely
  * (undefined is the plain job): half the escorts are bodyguard jobs, half the
  * find-item notices are treasure hunts, and an outlaw notice is any of its
@@ -166,14 +178,15 @@ const VARIANT_ROLLS: Readonly<Partial<Record<MissionType, readonly (MissionVaria
 };
 
 /**
- * Notice `i` of `dateUtc`'s board with its special job rolled. The roll has a
- * stream of its own, never the board's, so nothing but `variant` and
- * `target` can differ from the plain notice, on this one or any other.
+ * A notice with its special job rolled. The roll has a stream of its own
+ * (`seed`), never the one the notice came off, so nothing but `variant` and
+ * `target` can differ from the plain notice, on this one or any other. For the
+ * daily generators only (`daily-pool.ts` is the other one).
  */
-function withVariant(mission: Mission, dateUtc: string, i: number): Mission {
+export function withVariant(mission: Mission, seed: string): Mission {
     const rolls = VARIANT_ROLLS[mission.type];
     if (!rolls) return mission;
-    const rng = mulberry32(hashString(`${dateUtc}:variant:${i}`));
+    const rng = mulberry32(hashString(seed));
     const variant = pick(rng, rolls);
     if (!variant) return mission;
     // The attacker, the box, or the outlaw the notice already names.
@@ -195,6 +208,10 @@ function withVariant(mission: Mission, dateUtc: string, i: number): Mission {
  * stretch of the dungeon chain, whose dungeons grow longer, so the dungeons a
  * player has opened are what decides how deep a job they can take.
  *
+ * A day's jobs are this board only before `DAILY_POOLS_FROM_DAY`. From then on
+ * they come from the dungeons' pools: read `dailyJobsFor` (`daily-pool.ts`),
+ * which answers for days on either side.
+ *
  * @param dateUtc - 'YYYY-MM-DD' (UTC); boards reset at 00:00 UTC
  * @param universe - dungeon pool; defaults to the shared registry snapshot
  */
@@ -205,7 +222,7 @@ export function generateDailyBoard(
     const board = generatePlainBoard(dateUtc, universe);
     // `YYYY-MM-DD` keys order as strings.
     if (dateUtc < BOARD_VARIANTS_FROM_DAY) return board;
-    return board.map((mission, i) => withVariant(mission, dateUtc, i));
+    return board.map((mission, i) => withVariant(mission, `${dateUtc}:variant:${i}`));
 }
 
 /**

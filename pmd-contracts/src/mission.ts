@@ -290,6 +290,19 @@ export const BOARD_VARIANTS_FROM_DAY = '2026-12-28';
 export const BOARD_DEEP_FLOORS_FROM_DAY = '2026-12-28';
 
 /**
+ * The first game day (`YYYY-MM-DD`) whose daily jobs come from a pool per
+ * dungeon (`daily-pool.ts`; owner, 2026-12-24) instead of the one board for
+ * everybody. Every board before it stays exactly as it was served, and its
+ * ids stay valid.
+ *
+ * `BOARD_FLOOR_RULE_FROM_DAY`'s deploy rule applies: this day must not start
+ * before a deploy whose client AND api-time both read `dailyJobsFor` and
+ * `checkDailyJob` is live. If that deploy slips past it, move it before
+ * deploying. Never move it to a day already played.
+ */
+export const DAILY_POOLS_FROM_DAY = '2027-01-04';
+
+/**
  * The shallowest floor an escort may lead to, on every board: the same floor
  * as `MIN_BOARD_TARGET_FLOOR`, kept under its own name for its importers
  * (pmd-online) and `isUnfinishableEscort`.

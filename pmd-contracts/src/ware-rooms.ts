@@ -98,7 +98,8 @@ export function warePriceOf(table: WareRoomTable, ware: string): number | null {
     const file = Number(number);
     if (kind) return !name && (kind === 'Wall' ? table.walls : table.floors).includes(file) ? WARE_PRICES.look : null;
     const wares = table.rooms.find(room => room.file === file)?.wares;
-    const band = WARE_BANDS.find(each => name !== undefined && wares?.[each]?.includes(name));
+    // A ware that names no file (`12`) leaves `name` undefined, which no list includes.
+    const band = WARE_BANDS.find(each => wares?.[each]?.includes(name));
     return band ? WARE_PRICES[band] : null;
 }
 
