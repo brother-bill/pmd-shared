@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RUN_LOADOUT_LIMITS } from './run-loadout';
 import { WORLD_PRESENCE_LOCATIONS } from './world';
 
 /**
@@ -246,8 +247,8 @@ const KIND = /^[A-Za-z][A-Za-z0-9_.:-]{0,47}$/;
 const CountSchema = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
 /** A measurement not taken is null, never zero. */
 const MeasureSchema = CountSchema.nullable();
-/** A floor, as the game shows it (`B12F`). */
-const FloorSchema = z.int().min(0).max(999);
+/** A floor, as the game shows it (`B12F`), to the same bound as the report's own `run.floor`. */
+const FloorSchema = z.int().min(0).max(RUN_LOADOUT_LIMITS.maxFloor);
 /** An instant, as `Date.prototype.toISOString` writes it. */
 const InstantSchema = z.iso.datetime().max(32);
 /** Messages per second, to two places. */

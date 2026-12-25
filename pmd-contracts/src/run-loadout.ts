@@ -42,8 +42,16 @@ export const RUN_LOADOUT_LIMITS = {
     rowQtyMax: 9_999,
     /** Dungeon ids (`ACQUISITION_LIMITS.idChars`). */
     dungeonIdChars: 64,
-    /** The deepest floor a suspended run can be on; the Pit runs deeper than any dungeon. */
-    maxFloor: 999,
+    /**
+     * The deepest floor a suspended run can be on. The Pit has no last floor
+     * and players pass 1,000 there, so this only refuses a value that is no
+     * floor; `UnlockRunRefSchema.floor` has the same bound.
+     *
+     * Raising it is a deploy order: api-time refuses the WHOLE save PUT over
+     * a `suspendedRun` past the bound it was built with, so api-time deploys
+     * before a client that sends a deeper floor.
+     */
+    maxFloor: 100_000,
     /** Belly, in the client's units (100 normally, raised by apples). */
     bellyMax: 1_000,
     /**
