@@ -122,8 +122,9 @@ export const pmdGetMyGuild = defineRoute({
     summary: 'The caller\'s guild, and their pending invites and applications',
     description: doc`
         The caller's membership (null when they belong to no guild), with each
-        member's \`lastOnlineAt\` (on this route only) and the applications
-        pending to their guild when they lead it or are an officer; the
+        member's \`lastOnlineAt\` and the guild's lamps this week (both on this
+        route only) and the applications pending to their guild when they
+        lead it or are an officer; the
         invites pending to them; their own pending applications; and when they
         may next join or found a guild.
     `,
@@ -143,8 +144,8 @@ export const pmdGetGuild = defineRoute({
     summary: 'A guild\'s card',
     description: doc`
         A guild's card: its summary, its roster (leader, officers, members,
-        each oldest first) and its server facts: members by badge, confirmed
-        rescues and raid claims. Refused 404 \`${E.guildGone}\`.
+        each oldest first), its server facts (members by badge, confirmed
+        rescues and raid claims) and its pennants. Refused 404 \`${E.guildGone}\`.
     `,
     params: guildIdParams,
     responses: {

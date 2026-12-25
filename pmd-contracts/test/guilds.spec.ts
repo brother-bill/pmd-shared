@@ -6,6 +6,8 @@ import {
     GUILD_EMBLEM_SHAPES,
     GUILD_EMBLEM_SYMBOLS,
     GUILD_ERROR_CODES,
+    GUILD_LAMPS,
+    GUILD_LAMP_DEEDS,
     GUILD_LAST_ONLINE,
     GUILD_LIMITS,
     GUILD_PLACEHOLDER_TAG,
@@ -155,6 +157,38 @@ async function runTests(): Promise<void> {
             // A card anyone may open drops it, whatever the server put there.
             assert.deepEqual(GuildCardSchema.parse({ ...guild, members: [seen] }).members, [member]);
             assert.deepEqual(GUILD_LAST_ONLINE, { stepMinutes: 60, keptDays: 90 });
+        });
+
+        await it('carries the week\'s lamps on the caller\'s own membership, absent from an older server', () => {
+            assert.deepEqual(GUILD_LAMPS, { minSize: 2, maxSize: 5, activeDays: 14, minMembers: 2 });
+            const mine = (lamps: object | undefined) => ({
+                membership: {
+                    guild, role: 'leader', joinedAt: summary.foundedAt, renameAvailableAt: null, applications: [],
+                    ...(lamps === undefined ? {} : { lamps }),
+                },
+                invites: [], applications: [], rejoinAvailableAt: null,
+            });
+            // The last lamp's member has since left the guild.
+            const lamps = {
+                weekKey: '2026-W53', size: 3, mayLight: false,
+                lit: [{ deed: 'board', userId: 1 }, { deed: 'raid', userId: 2 }, { deed: 'rescue' }],
+            };
+            assert.deepEqual(MyGuildResponseSchema.parse(mine(lamps)).membership?.lamps, lamps);
+            const none = mine(undefined);
+            assert.equal('lamps' in (MyGuildResponseSchema.parse(none).membership ?? {}), false);
+            assert.equal(MyGuildResponseSchema.parse({ ...none, membership: { ...none.membership, lamps: null } }).membership?.lamps, null);
+            for (const bad of [{ size: 1 }, { size: 6 }, { lit: [{ deed: 'coin' }] }, { mayLight: undefined }]) {
+                assert.equal(MyGuildResponseSchema.safeParse(mine({ ...lamps, ...bad })).success, false, JSON.stringify(bad));
+            }
+            assert.deepEqual(GUILD_LAMP_DEEDS, ['board', 'rescue', 'raid']);
+        });
+
+        await it('hangs a guild\'s pennants on its card, absent from an older server', () => {
+            const pennants = [{ boss: 'Rayquaza', dexNo: 384, weekKey: '2026-W53' }];
+            assert.deepEqual(GuildCardSchema.parse({ ...guild, pennants }), { ...guild, pennants });
+            assert.equal('pennants' in GuildCardSchema.parse(guild), false);
+            // This week's lamps name members and what they did: never on a card anyone may open.
+            assert.equal('lamps' in GuildCardSchema.parse({ ...guild, lamps: { size: 2 } }), false);
         });
 
         await it('founds with a valid name, tag and emblem, and declines without asking again by default', () => {
