@@ -319,13 +319,13 @@ export function isUnfinishableEscort(mission: Pick<Mission, 'type' | 'targetFloo
     return mission.type === 'escort' && mission.targetFloor < MIN_ESCORT_FLOOR;
 }
 
-/** GET /pmd/board — the daily board the server generated for its game day. */
+/** GET /pmd/board — every daily job of one game day, as the server generated them. */
 export const BoardResponseSchema = z.object({
     date: z.string(),
     missions: z.array(MissionSchema),
 });
 
-/** POST /pmd/board/complete — one notice from that board, by its id. */
+/** POST /pmd/board/complete — one of those jobs, by its id. */
 export const CompleteBoardMissionRequestSchema = z.object({
     boardDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     missionId: z.string().max(64),
@@ -336,7 +336,8 @@ export const CompleteBoardMissionRequestSchema = z.object({
  *
  * - `no-run`: the server has no run on record that fits the claim (it was
  *   played offline, say);
- * - `daily-cap`: the account has earned the day's credits of this kind;
+ * - `daily-cap`: the account has earned the day's credits of this kind, or been
+ *   paid the day's jobs (`dailyJobPayLimit`);
  * - `pair-cap`: these two players have rescued each other as often as counts;
  * - `reward-taken`: the reward went to rescuers who set out earlier.
  */
