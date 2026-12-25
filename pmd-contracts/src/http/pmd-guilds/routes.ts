@@ -16,6 +16,7 @@ import {
     GUILD_TIMERS,
     GuildCardSchema,
     GuildDeclineRequestSchema,
+    GuildHomesResponseSchema,
     GuildInviteRequestSchema,
     GuildRollPageSchema,
     MyGuildResponseSchema,
@@ -131,6 +132,31 @@ export const pmdGetMyGuild = defineRoute({
     responses: {
         200: { description: 'The caller\'s guild standing', body: MyGuildResponseSchema },
         ...signedIn,
+        ...guildsThrottled('guilds-read'),
+    },
+});
+
+export const pmdListGuildHomes = defineRoute({
+    operationId: 'pmdListGuildHomes',
+    method: 'get',
+    path: '/pmd/guilds/mine/homes',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'The homes in the caller\'s guild that are open to the caller',
+    description: doc`
+        One row per current member whose home \`GET /pmd/homes/{userId}\` would
+        open for the caller, newest-updated first: every \`public\` home, and
+        a \`friends\` home when its owner is the caller's friend. The caller's
+        own home is a row too, unless it is private. A member with a private
+        home or none, and one whose \`friends\` home is closed to the caller,
+        is left out, and nothing in the answer says so. At most
+        ${GUILD_LIMITS.maxMembers} rows (\`GUILD_LIMITS.maxMembers\`), so
+        there is no paging.
+    `,
+    responses: {
+        200: { description: 'The open homes; empty when none is open to the caller', body: GuildHomesResponseSchema },
+        ...signedIn,
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
         ...guildsThrottled('guilds-read'),
     },
 });
@@ -527,6 +553,7 @@ export const pmdGuildPlayerRoutes = [
     pmdListGuilds,
     pmdFoundGuild,
     pmdGetMyGuild,
+    pmdListGuildHomes,
     pmdGetGuild,
     pmdInviteToGuild,
     pmdApplyToGuild,
