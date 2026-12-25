@@ -1766,6 +1766,8 @@ export {
     GUILD_ROLES,
     GUILD_TIMERS,
     GuildBadgeCountSchema,
+    GuildBookPageSchema,
+    GuildBookQuerySchema,
     GuildCardSchema,
     GuildDeclineRequestSchema,
     GuildEmblemColorSchema,
@@ -1803,6 +1805,8 @@ export {
 export type {
     FoundGuildRequest,
     GuildBadgeCount,
+    GuildBookPage,
+    GuildBookQuery,
     GuildCard,
     GuildDeclineRequest,
     GuildEmblem,

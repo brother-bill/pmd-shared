@@ -14,6 +14,8 @@ import {
     GUILD_LIMITS,
     GUILD_PLACEHOLDER_TAG,
     GUILD_TIMERS,
+    GuildBookPageSchema,
+    GuildBookQuerySchema,
     GuildCardSchema,
     GuildDeclineRequestSchema,
     GuildHomesResponseSchema,
@@ -155,6 +157,31 @@ export const pmdListGuildHomes = defineRoute({
     `,
     responses: {
         200: { description: 'The open homes; empty when none is open to the caller', body: GuildHomesResponseSchema },
+        ...signedIn,
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-read'),
+    },
+});
+
+export const pmdGetGuildBook = defineRoute({
+    operationId: 'pmdGetGuildBook',
+    method: 'get',
+    path: '/pmd/guilds/mine/book',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'A week of the caller\'s guild\'s book',
+    description: doc`
+        What the guild's current members did in one week of the raid's clock
+        (Monday 02:00 New York time): who joined, the SOSes they answered, who
+        cleared the raid, and the week's lamps once all were lit. Days only,
+        never a time, and nothing about what was not done. The page of the
+        week it is now is the week so far. A week before the guild was
+        founded, or one still to come, has an empty page.
+    `,
+    query: z.object(GuildBookQuerySchema.shape),
+    responses: {
+        200: { description: 'The week\'s page', body: GuildBookPageSchema },
+        400: { description: 'The query is not valid: not a week key, or a week its year does not have', body: PmdErrorResponse },
         ...signedIn,
         404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
         ...guildsThrottled('guilds-read'),
@@ -554,6 +581,7 @@ export const pmdGuildPlayerRoutes = [
     pmdFoundGuild,
     pmdGetMyGuild,
     pmdListGuildHomes,
+    pmdGetGuildBook,
     pmdGetGuild,
     pmdInviteToGuild,
     pmdApplyToGuild,

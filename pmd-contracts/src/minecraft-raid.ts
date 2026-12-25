@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RaidWeekSchema, addRaidWeeks } from './raid-gen';
+import { RaidWeekKeySchema, RaidWeekSchema } from './raid-gen';
 
 /**
  * The weekly raid, shared with Minecraft (#4967).
@@ -29,16 +29,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A canonical lowercase uuid: what the mod sends and what the signer signs. */
 const UuidSchema = z.string().regex(UUID);
-
-/**
- * An ISO year-week that exists, e.g. `2026-W49`: the game week
- * (`gameWeekKey`, rolling Monday 02:00 New York). `W53` only in a year that
- * has one.
- */
-const WeekKeySchema = z
-    .string()
-    .regex(/^\d{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$/)
-    .refine(weekKey => addRaidWeeks(weekKey, 0) !== null, { message: 'Not an ISO week' });
 
 /** A Java Edition player name. */
 const MinecraftNameSchema = z.string().regex(/^[A-Za-z0-9_]{3,16}$/);
@@ -76,7 +66,7 @@ export type MinecraftRaidClearPlayer = z.infer<typeof MinecraftRaidClearPlayerSc
  */
 export const MinecraftRaidClearRequestSchema = z.object({
     clearId: UuidSchema,
-    weekKey: WeekKeySchema,
+    weekKey: RaidWeekKeySchema,
     dexNo: z.number().int().min(1).max(1025),
     players: z
         .array(MinecraftRaidClearPlayerSchema)
@@ -109,7 +99,7 @@ export type MinecraftRaidClearResult = z.infer<typeof MinecraftRaidClearResultSc
  * result per reported player, in the request's order.
  */
 export const MinecraftRaidClearResponseSchema = z.object({
-    weekKey: WeekKeySchema,
+    weekKey: RaidWeekKeySchema,
     raid: RaidWeekSchema,
     players: z.array(MinecraftRaidClearResultSchema).max(MINECRAFT_RAID_LIMITS.clearPlayersMax),
 });
@@ -128,7 +118,7 @@ export type MinecraftRaidErrorCode = (typeof MINECRAFT_RAID_ERRORS)[keyof typeof
 
 /** One week on the hub: its raid, and the event it is billed as, if any. */
 export const MinecraftRaidWeekViewSchema = z.object({
-    weekKey: WeekKeySchema,
+    weekKey: RaidWeekKeySchema,
     raid: RaidWeekSchema,
     /** The event this week is billed as, e.g. "Winter Festival"; null for none. */
     eventName: z.string().min(1).max(MINECRAFT_RAID_LIMITS.eventNameMaxLength).nullable(),

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { filterChatText } from './chat-filter';
 import { HomeDirectoryEntrySchema, HomeVisibilitySchema, PlayerBadgeIdSchema, PlayerCardSchema } from './home';
 import { pageOf } from './paging';
+import { RaidWeekKeySchema, RaidWeekSchema } from './raid-gen';
 
 /**
  * Player guilds, phase 1: the Guild Roll (pmd-online doc 87 §6).
@@ -451,6 +452,58 @@ export const GuildHomesResponseSchema = z.object({
     homes: z.array(GuildHomeSchema).max(GUILD_LIMITS.maxMembers),
 });
 export type GuildHomesResponse = z.infer<typeof GuildHomesResponseSchema>;
+
+/** `GET /pmd/guilds/mine/book`: which week's page; absent for the week it is now. */
+export const GuildBookQuerySchema = z.object({
+    week: RaidWeekKeySchema.optional().meta({ description: 'The page\'s week, e.g. `2026-W52`; the week it is now when absent.' }),
+});
+export type GuildBookQuery = z.infer<typeof GuildBookQuerySchema>;
+
+/** What a member did, by the game day (`gameDayKey`, e.g. `2026-12-22`), never a finer time. */
+const GuildBookDeedSchema = z.object({
+    day: z.iso.date(),
+    userId: z.number().int().min(1),
+});
+
+/**
+ * `GET /pmd/guilds/mine/book`: one week of the guild's book (pmd-online doc
+ * 102 §4, idea 8), for its own members. It says what was done and never what
+ * was not: a week without a raid clear or a full row of lamps has null
+ * there, whatever the reason.
+ *
+ * Every `userId` is a member on the guild's card. A page is worked out when
+ * it is read, so a member who leaves takes their lines with them. Lines run
+ * by day, then by `userId`: within a day the order says nothing.
+ *
+ * - `weekKey`: the page's week, e.g. `2026-W52`.
+ * - `firstWeekKey`, `thisWeekKey`: the week the guild was founded and the
+ *   week it is now, the book's first and last pages; `addRaidWeeks` turns to
+ *   the ones between. A week outside them has an empty page.
+ * - `joined`: who joined, the founder included.
+ * - `rescues`: the SOSes a member answered that day, counted as
+ *   `GuildStatsSchema.confirmedRescues` counts them, but only while a member.
+ * - `raid`: the week's boss (`RaidWeekSchema`) and who claimed its prize
+ *   while a member; null when nobody has.
+ * - `lamps`: the week's row of `size` lamps, once all are lit: the day the
+ *   last one was, and the boss its pennant names.
+ */
+export const GuildBookPageSchema = z.object({
+    weekKey: z.string(),
+    firstWeekKey: z.string(),
+    thisWeekKey: z.string(),
+    joined: z.array(GuildBookDeedSchema).max(GUILD_LIMITS.maxMembers),
+    rescues: z.array(GuildBookDeedSchema.extend({ count: z.number().int().min(1) })).max(7 * GUILD_LIMITS.maxMembers),
+    raid: RaidWeekSchema.pick({ boss: true, dexNo: true })
+        .extend({ cleared: z.array(GuildBookDeedSchema).min(1).max(GUILD_LIMITS.maxMembers) })
+        .nullable(),
+    lamps: RaidWeekSchema.pick({ boss: true, dexNo: true })
+        .extend({
+            day: z.iso.date(),
+            size: z.number().int().min(GUILD_LAMPS.minSize).max(GUILD_LAMPS.maxSize),
+        })
+        .nullable(),
+});
+export type GuildBookPage = z.infer<typeof GuildBookPageSchema>;
 
 /** `POST /pmd/guilds`: found a guild; the caller is its leader and only member. */
 export const FoundGuildRequestSchema = z.object({
