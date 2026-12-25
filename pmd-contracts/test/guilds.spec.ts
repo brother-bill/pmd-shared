@@ -13,6 +13,8 @@ import {
     GUILD_PLACEHOLDER_TAG,
     GUILD_ROLES,
     GUILD_TIMERS,
+    GuildBookPageSchema,
+    GuildBookQuerySchema,
     GuildCardSchema,
     GuildDeclineRequestSchema,
     GuildEmblemSchema,
@@ -207,6 +209,41 @@ async function runTests(): Promise<void> {
             assert.equal(GuildHomesResponseSchema.safeParse({ homes: [...full, home] }).success, false);
         });
 
+        await it('names a book page by a week its year has, or by none', () => {
+            for (const query of [{}, { week: '2026-W52' }, { week: '2026-W53' }]) {
+                assert.deepEqual(GuildBookQuerySchema.parse(query), query);
+            }
+            for (const week of ['', '2025-W53', '2026-W54', '2026-W00', '2026-W5', '2026-12-21', ['2026-W52', '2026-W51']]) {
+                assert.equal(GuildBookQuerySchema.safeParse({ week }).success, false, JSON.stringify(week));
+            }
+        });
+
+        await it('tells a week of the book in days, never a time, and only what was done', () => {
+            const empty = {
+                weekKey: '2026-W51', firstWeekKey: '2026-W50', thisWeekKey: '2026-W52',
+                joined: [], rescues: [], raid: null, lamps: null,
+            };
+            assert.deepEqual(GuildBookPageSchema.parse(empty), empty);
+            const deed = { day: '2026-12-15', userId: 1 };
+            const page = {
+                ...empty,
+                joined: [deed],
+                rescues: [{ ...deed, count: 2 }],
+                raid: { boss: 'Rayquaza', dexNo: 384, cleared: [deed] },
+                lamps: { boss: 'Rayquaza', dexNo: 384, day: '2026-12-16', size: 5 },
+            };
+            assert.deepEqual(GuildBookPageSchema.parse(page), page);
+            const timed = '2026-12-15T18:00:00.000Z';
+            for (const bad of [
+                { joined: [{ ...deed, day: timed }] },
+                { rescues: [{ ...deed, count: 0 }] },
+                { raid: { ...page.raid, cleared: [] } },
+                { lamps: { ...page.lamps, day: timed } },
+            ]) {
+                assert.equal(GuildBookPageSchema.safeParse({ ...page, ...bad }).success, false, JSON.stringify(bad));
+            }
+        });
+
         await it('founds with a valid name, tag and emblem, and declines without asking again by default', () => {
             const body = { name: 'Lamp Bearers', tag: 'LAMP', emblem, openToNewPlayers: false };
             assert.deepEqual(FoundGuildRequestSchema.parse(body), body);
@@ -251,6 +288,7 @@ async function runTests(): Promise<void> {
                 'post /pmd/guilds',
                 'get /pmd/guilds/mine',
                 'get /pmd/guilds/mine/homes',
+                'get /pmd/guilds/mine/book',
                 'get /pmd/guilds/{id}',
                 'post /pmd/guilds/mine/invites',
                 'post /pmd/guilds/{id}/applications',
