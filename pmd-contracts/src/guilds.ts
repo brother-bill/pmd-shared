@@ -10,7 +10,8 @@ import { pageOf } from './paging';
  * is where every player guild is registered, and its roll lists them. A guild
  * is a name, a tag, an emblem and a roster. api-time holds it (`/pmd/guilds/*`,
  * `http/pmd-guilds/routes.ts`) and nothing else does: there is no shared
- * storage, no guild bank, no guild chat. A guild's card shows only facts the
+ * storage and no guild bank. The Guild channel (doc 102) is the town relay's
+ * (`world.ts`), and nothing said in it is kept. A guild's card shows only facts the
  * server already holds: its roster, how many members hold each badge, the
  * board rescues its members were paid for, the raid claims they made and the
  * pennants of its finished weeks (`GUILD_LAMPS`).
@@ -75,6 +76,15 @@ export const GUILD_LAST_ONLINE = {
     /** Days the server keeps the time for; a member not seen for longer has none. */
     keptDays: 90,
 } as const;
+
+/**
+ * The save setting that is a player's Guild channel switch (doc 102 §4, idea
+ * 3), `profile.settings.guildChat`: `true` is on, anything else (absent, as in
+ * every save before it) is off. The client writes it, sends it to the relay as
+ * the `friends` frame's `guild`, and api-time reads it off the stored save for
+ * `MyGuildMemberSchema.playedThisWeek`.
+ */
+export const GUILD_CHAT_SETTING = 'guildChat';
 
 /**
  * The week's lamps (pmd-online doc 102 §4, idea 2). A guild's row of lamps
@@ -328,9 +338,17 @@ export type GuildCard = z.infer<typeof GuildCardSchema>;
  *   2026-12-01, so before 2027-03-01 absent can mean fewer days than that. An
  *   older server omits it for every member, which says nothing about any of
  *   them.
+ * - `playedThisWeek`: they have the Guild channel on (`GUILD_CHAT_SETTING`)
+ *   and their stored save moved since the week began (`gameWeekKey`). The word
+ *   for a member who is not in the relay's `guildAround`. Only ever `true`,
+ *   and only to a caller who has the channel on too, with no block between the
+ *   two: absent covers all of those, an older server and a member who has not
+ *   played, so it must never be shown as "has not played". The caller's own
+ *   row never has it.
  */
 export const MyGuildMemberSchema = GuildMemberSchema.extend({
     lastOnlineAt: z.iso.datetime().optional(),
+    playedThisWeek: z.literal(true).optional(),
 });
 export type MyGuildMember = z.infer<typeof MyGuildMemberSchema>;
 

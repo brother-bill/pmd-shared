@@ -2,7 +2,7 @@
  * World tickets, friends tokens and TURN credentials (api-time
  * `PmdWorldController` and `PmdTurnController`): what a signed-in player
  * trades their session for before opening a Zosma world socket, turning on
- * Friends chat in it, or opening a P2P party.
+ * Friends chat or the Guild channel in it, or opening a P2P party.
  */
 import { defineRoute, doc } from '@singularity/http-contract';
 import {
@@ -79,19 +79,22 @@ export const pmdMintWorldFriendsToken = defineRoute({
     path: '/pmd/world/friends-token',
     tags: ['PmdWorld'],
     security: session,
-    summary: 'A friends token for Friends chat in a Zosma world',
+    summary: 'A friends token for Friends chat and the Guild channel in a Zosma world',
     description: doc`
         An HS256 JWT for Friends chat (doc 84), which the client hands the
         world relay in a \`friends\` frame: \`aud: ${WORLD_FRIENDS_TOKEN_AUDIENCE}\`,
         \`sub\` (the account id, as a string, as a world ticket's), \`fr\` (the
         account ids of the player's mutual friends, at most
-        \`FRIEND_LIMITS.maxFriends\`) and \`bl\` (the accounts they have
-        blocked, at most \`BLOCK_LIMITS.maxBlocked\`), \`iat\` and \`exp\`
+        \`FRIEND_LIMITS.maxFriends\`), \`bl\` (the accounts they have
+        blocked, at most \`BLOCK_LIMITS.maxBlocked\`) and, for a player in a
+        guild, \`g\` (that guild's id, as a string, for the Guild channel,
+        doc 102), \`iat\` and \`exp\`
         (\`WorldFriendsTokenClaimsSchema\`). Signed with the world ticket's
         key, \`PMD_WORLD_TICKET_SECRET\`; the audience keeps it from passing
         as a ticket or a card token. \`expiresIn\` is its lifetime,
         ${WORLD_FRIENDS_TOKEN_TTL_S} s: the client fetches a new one before
-        then, and as soon as its friends or blocks change. No body: it names
+        then, and as soon as its friends, its blocks or its guild change, since
+        the relay goes by the last token it was given. No body: it names
         no save, since it opens no session. The relay is what lets two friends
         reach each other (both online, both with messages on); this only says
         who the player's friends are.

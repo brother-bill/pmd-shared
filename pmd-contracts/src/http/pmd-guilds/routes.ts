@@ -123,8 +123,9 @@ export const pmdGetMyGuild = defineRoute({
     summary: 'The caller\'s guild, and their pending invites and applications',
     description: doc`
         The caller's membership (null when they belong to no guild), with each
-        member's \`lastOnlineAt\` and the guild's lamps this week (both on this
-        route only) and the applications pending to their guild when they
+        member's \`lastOnlineAt\`, \`playedThisWeek\` for the members who share
+        it with them, and the guild's lamps this week (all on this route
+        only) and the applications pending to their guild when they
         lead it or are an officer; the
         invites pending to them; their own pending applications; and when they
         may next join or found a guild.
