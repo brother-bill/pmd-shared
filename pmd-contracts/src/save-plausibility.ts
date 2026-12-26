@@ -801,7 +801,8 @@ function progressGateFlags(entry: RosterEntry, at: string, who: string, progress
 function describeSource(source: GuardianSource): string {
     if (source.kind === 'revisit') return `a revisit of ${source.dungeon} (${describeLegalGate(source.gate)})`;
     const what = source.kind === 'pit' ? 'trial' : 'mini boss';
-    return `the Pit's ${what} on floor ${source.floor} (the Pit opens with ${describeLegalGate(source.gate)})`;
+    const where = source.floor === undefined ? '' : `on floor ${source.floor} or `;
+    return `the Pit's ${what} ${where}in an order of the day (the Pit opens with ${describeLegalGate(source.gate)})`;
 }
 
 function unique<T>(value: T, index: number, list: readonly T[]): boolean {

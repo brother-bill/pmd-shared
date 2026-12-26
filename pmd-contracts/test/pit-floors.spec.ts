@@ -88,20 +88,48 @@ void describe('who a mini boss can be', () => {
         }
     });
 
-    void it('has its source in the table, on the first floor it can stand on, with the Pit\'s gate', () => {
-        assert.deepEqual(guardianSourcesOf('Dwebble'), [
-            { kind: 'pit-mini-boss', dungeon: 'frosty-forest', floor: 10, joins: 'any', gate: LEGALITY_TABLE.opens.pit },
-        ]);
+    void it('has a source in the table for every dungeon it is strongest in, with the Pit\'s gate', () => {
+        const { guardians, opens, pit } = LEGALITY_TABLE;
+        // Frosty Forest is on floor 10 in the fixed order; Tiny Woods is on a mini boss's floor on some days only.
+        assert.deepEqual(guardianSourcesOf('Deerling')[0], { kind: 'pit-mini-boss', dungeon: 'frosty-forest', floor: 10, joins: 'any', gate: opens.pit });
+        assert.deepEqual(guardianSourcesOf('Skiddo')[0], { kind: 'pit-mini-boss', dungeon: 'tiny-woods', joins: 'any', gate: opens.pit });
+        guardians.forEach(({ dungeon }, segment) => {
+            for (const species of pit.miniBosses[segment]) {
+                assert.ok(guardianSourcesOf(species).some(source => source.kind === 'pit-mini-boss' && source.dungeon === dungeon), `${species}, ${dungeon}`);
+            }
+        });
         for (const floor of floorsTo(CYCLE).filter(isPitMiniBossFloor)) {
             for (const species of pitMiniBossesOn(floor)) {
                 const sources = guardianSourcesOf(species).filter(source => source.kind === 'pit-mini-boss');
-                assert.ok(sources.some(source => source.floor! <= floor && isPitMiniBossFloor(source.floor!)), `${species}, floor ${floor}`);
+                assert.ok(sources.some(source => source.floor !== undefined && source.floor <= floor && isPitMiniBossFloor(source.floor)), `${species}, floor ${floor}`);
             }
         }
     });
 });
 
-void describe('the prize of every 100th floor', () => {
+void describe('who a trial can hold', () => {
+    void it('is every guardian that fights alone, shiny, and no pack', () => {
+        const { guardians, opens } = LEGALITY_TABLE;
+        const alone = guardians.filter(guardian => guardian.joins === 'any');
+        assert.equal(alone.length, 102);
+        for (const { dungeon, species, joins } of guardians) {
+            const trials = guardianSourcesOf(species).filter(source => source.kind === 'pit');
+            if (joins === 'shiny') {
+                assert.deepEqual(trials, [], species);
+                continue;
+            }
+            assert.equal(trials.length, 1, species);
+            const { floor, ...source } = trials[0];
+            assert.deepEqual(source, { kind: 'pit', dungeon, joins: 'shiny', gate: opens.pit });
+            if (floor !== undefined) assert.equal(guardianOn(floor), species);
+        }
+        // The fixed order has a trial for 52 of them.
+        const fixed = alone.filter(({ species }) => guardianSourcesOf(species).some(source => source.kind === 'pit' && source.floor !== undefined));
+        assert.equal(fixed.length, 52);
+    });
+});
+
+void describe('the prize of every 100th floor in the fixed order', () => {
     void it('is the same legendary on every run (pmd-online doc 103 §4)', () => {
         const prizes = { 100: 'Rayquaza', 200: 'Virizion', 300: 'Cosmog', 400: 'Melmetal', 500: 'Munkidori', 600: 'Latias', 700: 'Arceus' };
         for (const [floor, species] of Object.entries(prizes)) {

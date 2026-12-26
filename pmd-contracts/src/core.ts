@@ -959,6 +959,23 @@ export type {
     UnlockVerdict,
 } from './unlock-ledger';
 
+// Which dungeon each floor of the Pit wears (pmd-online doc 106 §5), by the
+// rule and the game day a run keeps, and the vectors both halves are held to.
+export {
+    PIT_ORDER_DAILY,
+    PIT_ORDER_FIXED,
+    PIT_PACK_DUNGEONS,
+    PIT_RESHUFFLED_DAYS,
+    PIT_SEGMENT_FLOORS,
+    PIT_WAITING_DUNGEONS,
+    PIT_WAITING_FROM_FLOOR,
+    pitDungeonOn,
+    pitLapOrder,
+} from './pit-order';
+export type { PitRunOrder } from './pit-order';
+export { PIT_ORDER_VECTORS } from './pit-order-vectors';
+export type { PitFloorVector, PitLapVector, PitOrderVectors } from './pit-order-vectors';
+
 export { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX, PageQuerySchema, pageOf } from './paging';
 export type { Page, PageQuery } from './paging';
 

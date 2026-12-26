@@ -101,6 +101,8 @@ void describe('protocol v1 with the new optional fields', () => {
     void it('carries the run number in and out, and says when a catalog is not there yet', () => {
         assert.deepEqual(OpenAcquisitionRunRequestSchema.parse({ ...request, numberKey }), { ...request, numberKey });
         assert.equal(OpenAcquisitionRunRequestSchema.safeParse({ ...request, numberKey: 'n-1' }).success, false);
+        const pit = { ...request, entryKind: 'pit', pitDay: '2027-01-04', pitRule: 1 };
+        assert.deepEqual(OpenAcquisitionRunRequestSchema.parse(pit), pit);
         for (const key of [numberKey, null]) {
             assert.deepEqual(AcquisitionRunGrantSchema.parse({ ...grant, numberKey: key }), { ...grant, numberKey: key });
         }

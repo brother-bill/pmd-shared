@@ -13,7 +13,8 @@ import { pageOf } from './paging';
 import { MintResponseSchema, RegisteredPokemonSchema } from './register';
 import { RunLoadoutSchema } from './run-loadout';
 import { SaveSlotIdSchema } from './save-slots';
-import { PIT_BOSS_INTERVAL } from './unlock-ledger';
+import { PIT_ORDER_FIXED, pitDungeonOn, type PitRunOrder } from './pit-order';
+import { PIT_BOSS_INTERVAL, pitRunOrderFields } from './unlock-ledger';
 
 /**
  * The wild-recruit acquisition protocol, v1 (pmd-online doc 28 §3.1).
@@ -278,8 +279,8 @@ const FloorSchema = z.number().int().min(1).max(ACQUISITION_LIMITS.maxFloor);
 /**
  * `POST /pmd/registry/acquisition/runs`.
  *
- * `loadout` and `saveSlot` (#6247), `entryKind` (job 9023) and `numberKey` are
- * optional, so a client from before them keeps working and the protocol
+ * `loadout` and `saveSlot` (#6247), `entryKind` (job 9023), `numberKey`,
+ * `pitDay` and `pitRule` are optional, so a client from before them keeps working and the protocol
  * version stays 1.
  * None is part of the idempotency hash: a retry is the same entry whatever bag
  * or kind it reports, and the run keeps what its first request stored. The
@@ -319,6 +320,8 @@ export const OpenAcquisitionRunRequestSchema = z.object({
     entryKind: RunEntryKindSchema.optional(),
     /** The run number the run was started with (`RunNumber`); absent when it has none. */
     numberKey: RunNumberKeySchema.optional(),
+    /** A Pit run's order of dungeons. */
+    ...pitRunOrderFields,
 });
 export type OpenAcquisitionRunRequest = z.infer<typeof OpenAcquisitionRunRequestSchema>;
 
@@ -739,17 +742,23 @@ export function acquisitionBossOnFloorIn(
 }
 
 /**
- * The boss of the Pit trial on `floor` (pmd-online's `pitSegmentDef`): the
- * catalog's bosses in their order, a segment each, over and over. Undefined
- * off a trial floor, and for a catalog without bosses.
+ * The boss of the Pit trial on `floor` of a run laid out by `order`
+ * (`pitDungeonOn`), the fixed order by default: the catalog's bosses in their
+ * order, a segment each, over and over. Undefined off a trial floor, for a
+ * catalog without bosses, and for an order that names no dungeon there.
  */
 export function acquisitionPitBossIn(
     catalog: AcquisitionCatalog,
     floor: number,
+    order: PitRunOrder = {},
 ): AcquisitionBoss | undefined {
     const { bosses, pitSegmentFloors } = catalog;
     if (!bosses || !pitSegmentFloors) return undefined;
     if (!Number.isInteger(floor) || floor < 1 || floor % PIT_BOSS_INTERVAL !== 0) return undefined;
+    if ((order.pitRule ?? PIT_ORDER_FIXED) !== PIT_ORDER_FIXED) {
+        const dungeonId = pitDungeonOn(order, floor);
+        return dungeonId === null ? undefined : acquisitionBossIn(catalog, dungeonId);
+    }
     return bosses[Math.floor((floor - 1) / pitSegmentFloors) % bosses.length];
 }
 

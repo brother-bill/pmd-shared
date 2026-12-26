@@ -314,7 +314,15 @@ void describe('checkSavePlausibility', () => {
                 const fresh = withRoster(baseBlob(), 1, { species: 'Lugia', origin: 'boss', shiny: true, moves: ['Gust'] });
                 const early = only(check(fresh, null), 'not-yet-obtainable');
                 assert.equal(early.limit, 'surrounded-sea cleared or tiny-woods cleared');
-                assert.match(early.note, /the Pit's trial on floor 50/);
+                assert.match(early.note, /the Pit's trial on floor 50 or in an order of the day/);
+            });
+
+            void it('a shiny guardian that only an order of the day brings to a trial is a Pit prize too', () => {
+                // Zapdos's Mt. Thunder is never on a trial in the fixed order, however deep.
+                assert.deepEqual(check(boss('Zapdos', ['Thunder Shock'], true), null), []);
+                assert.equal(only(check(boss('Zapdos', ['Thunder Shock']), null), 'not-yet-obtainable').limit, 'mt-thunder cleared');
+                const fresh = withRoster(baseBlob(), 1, { species: 'Zapdos', origin: 'boss', shiny: true, moves: ['Thunder Shock'] });
+                assert.match(only(check(fresh, null), 'not-yet-obtainable').note, /the Pit's trial in an order of the day/);
             });
 
             void it('not-yet-obtainable: an evolved guardian counts its pre-evolution\'s dungeon', () => {
@@ -372,7 +380,7 @@ void describe('checkSavePlausibility', () => {
                 const fresh = withRoster(baseBlob(), 1, { species: 'Gligar', origin: 'boss', moves: ['Poison Sting'] });
                 const early = only(check(fresh, null), 'not-yet-obtainable');
                 assert.equal(early.limit, 'tiny-woods cleared');
-                assert.match(early.note, /the Pit's mini boss on floor 20/);
+                assert.match(early.note, /the Pit's mini boss on floor 20 or in an order of the day/);
             });
 
             void it('shiny-not-yet: a shiny pond catch before the pond opens', () => {
