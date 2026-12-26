@@ -9,10 +9,13 @@
  */
 import { defineRoute, doc, intParam } from '@singularity/http-contract';
 import {
+    CollectGuildNightRewardRequestSchema,
+    CollectGuildNightRewardResponseSchema,
     FoundGuildRequestSchema,
     GUILD_ERROR_CODES as E,
     GUILD_LIMITS,
     GUILD_NIGHT,
+    GUILD_NIGHT_REWARD,
     GUILD_PLACEHOLDER_TAG,
     GUILD_TIMERS,
     GuildBookPageSchema,
@@ -23,6 +26,8 @@ import {
     GuildInviteRequestSchema,
     GuildNightBoardSchema,
     GuildNightComingRequestSchema,
+    GuildNightPartRequestSchema,
+    GuildNightRewardSchema,
     GuildRollPageSchema,
     MyGuildResponseSchema,
     RenameGuildRequestSchema,
@@ -49,6 +54,7 @@ const idParam = (description: string) => intParam(z.int().min(1).max(2_147_483_6
 
 const guildIdParams = z.object({ id: idParam('The guild\'s id (`GuildSummary.id`).') });
 const requestIdParams = z.object({ id: idParam('The invite\'s or application\'s id (`GuildRequest.id`).') });
+const rewardIdParams = z.object({ id: idParam('The reward\'s id (`GuildNightReward.ready.id`).') });
 const memberParams = z.object({ userId: idParam('The member\'s user id (`userId` on their player card).') });
 
 /** The admin routes' 403: api-time's admin guard. */
@@ -137,6 +143,13 @@ export const pmdGetMyGuild = defineRoute({
         when they lead it or are an officer; the invites pending to them;
         their own pending applications; and when they
         may next join or found a guild.
+
+        \`nightReward\` is the caller's own standing with guild night's reward:
+        the amount, whether it is \`open\`, \`waiting\` for a guildmate or
+        \`earned\` for the week, and one that is ready to collect
+        (\`pmdCollectGuildNightReward\`). It is there with no membership too,
+        as a reward stays earned after leaving. It is absent while the reward
+        is off.
     `,
     responses: {
         200: { description: 'The caller\'s guild standing', body: MyGuildResponseSchema },
@@ -606,6 +619,78 @@ export const pmdAnswerGuildNight = defineRoute({
     },
 });
 
+export const pmdReportGuildNightPart = defineRoute({
+    operationId: 'pmdReportGuildNightPart',
+    method: 'post',
+    path: '/pmd/guilds/mine/night/part',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Report whom the caller met on guild night, or what they finished',
+    description: doc`
+        Two members of one guild who met, and both finished the same activity
+        on the same night, are each paid ${GUILD_NIGHT_REWARD.poke} Poké, once
+        a week for each account, whichever guild it is in. Any activity
+        counts, not only the one the guild picked. The report that completes
+        the pair pays both; each then collects theirs
+        (\`pmdCollectGuildNightReward\`).
+
+        \`passes\` are card tokens the world relay minted for the caller, each
+        naming a guildmate who was in the same room. A pass that is not valid,
+        or names nobody in the caller's guild, is left out and nothing in the
+        answer says so. A raid run the two shared counts as having met.
+        Sending a report again changes nothing.
+
+        A night counts from ${GUILD_NIGHT_REWARD.opensBeforeMinutes} minutes
+        before \`startsAt\` until ${GUILD_NIGHT_REWARD.closesAfterMinutes}
+        minutes after its ${GUILD_NIGHT.hours} hours are over, by the server's
+        clock. When the night is changed or stopped while it is on, whoever
+        has reported a part in it can still finish it, and a guildmate can
+        still join them.
+
+        Refused, with the code as the \`message\`: 404 \`${E.notInGuild}\`;
+        409 \`${E.nightNotOn}\` (\`startsAt\` is no such night, it is outside
+        those hours, or the reward is off) or \`${E.joinedTooLate}\` (the
+        caller joined after the night started).
+    `,
+    body: GuildNightPartRequestSchema,
+    responses: {
+        200: { description: 'Noted: the caller\'s own standing with the reward', body: GuildNightRewardSchema },
+        400: { description: 'Not a valid body, or one with neither a pass nor an activity', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: `\`${E.notInGuild}\``, body: PmdErrorResponse },
+        409: { description: `\`${E.nightNotOn}\` or \`${E.joinedTooLate}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-night-part'),
+    },
+});
+
+export const pmdCollectGuildNightReward = defineRoute({
+    operationId: 'pmdCollectGuildNightReward',
+    method: 'post',
+    path: '/pmd/guilds/night-reward/{id}/collect',
+    tags: ['PmdGuilds'],
+    security: session,
+    summary: 'Collect a guild night reward the caller earned',
+    description: doc`
+        Hands the reward to one save. The first \`collectKey\` takes it, and
+        the same key sent again gets the same answer; any other key is
+        answered \`collectedHere: false\` and must add nothing. The Poké goes
+        into the save, which the client writes; the Post Vault does not
+        change. It needs no guild: a reward stays earned after leaving.
+
+        Refused 404 \`${E.rewardGone}\`, the code as the \`message\`, when
+        there is no such reward or it is not the caller's.
+    `,
+    params: rewardIdParams,
+    body: CollectGuildNightRewardRequestSchema,
+    responses: {
+        200: { description: 'Collected, by this key or by an earlier one', body: CollectGuildNightRewardResponseSchema },
+        400: { description: '`id` is not a positive integer, or not a valid body', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: `\`${E.rewardGone}\``, body: PmdErrorResponse },
+        ...guildsThrottled('guilds-write'),
+    },
+});
+
 export const pmdSetGuildMark = defineRoute({
     operationId: 'pmdSetGuildMark',
     method: 'put',
@@ -723,6 +808,8 @@ export const pmdGuildPlayerRoutes = [
     pmdSetGuildNight,
     pmdStopGuildNight,
     pmdAnswerGuildNight,
+    pmdReportGuildNightPart,
+    pmdCollectGuildNightReward,
     pmdSetGuildMark,
 ] as const;
 

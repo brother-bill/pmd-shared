@@ -1780,6 +1780,8 @@ export type {
 
 // Player guilds, phase 1: the Guild Roll (doc 87 §6).
 export {
+    CollectGuildNightRewardRequestSchema,
+    CollectGuildNightRewardResponseSchema,
     FoundGuildRequestSchema,
     GUILD_CHAT_SETTING,
     GUILD_EMBLEM_COLORS,
@@ -1792,6 +1794,8 @@ export {
     GUILD_LIMITS,
     GUILD_NIGHT,
     GUILD_NIGHT_ACTIVITIES,
+    GUILD_NIGHT_REWARD,
+    GUILD_NIGHT_REWARD_STATES,
     GUILD_PLACEHOLDER_TAG,
     GUILD_REQUEST_KINDS,
     GUILD_ROLES,
@@ -1818,6 +1822,9 @@ export {
     GuildNightActivitySchema,
     GuildNightBoardSchema,
     GuildNightComingRequestSchema,
+    GuildNightPartRequestSchema,
+    GuildNightRewardSchema,
+    GuildNightRewardStateSchema,
     GuildNightSchema,
     GuildPennantSchema,
     GuildRequestKindSchema,
@@ -1836,10 +1843,14 @@ export {
     SetGuildNightRequestSchema,
     UpdateGuildSettingsRequestSchema,
     guildNameKey,
+    guildNightRewardWeek,
+    guildNightRewardWindow,
     guildPlaceholderName,
     isGuildNameAllowed,
 } from './guilds';
 export type {
+    CollectGuildNightRewardRequest,
+    CollectGuildNightRewardResponse,
     FoundGuildRequest,
     GuildBadgeCount,
     GuildBookPage,
@@ -1863,6 +1874,10 @@ export type {
     GuildNightActivity,
     GuildNightBoard,
     GuildNightComingRequest,
+    GuildNightPartRequest,
+    GuildNightReward,
+    GuildNightRewardState,
+    GuildNightRewardWindow,
     GuildPennant,
     GuildRequest,
     GuildRequestKind,
