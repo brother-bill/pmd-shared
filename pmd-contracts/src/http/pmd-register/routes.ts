@@ -333,6 +333,9 @@ export const pmdOpenAcquisitionRun = defineRoute({
         A run started with a run number (\`pmdCreateRunNumber\`, its own or
         its party host's) names it as \`numberKey\`; the grant's
         \`numberKey\` is the one the run was opened with.
+
+        A Pit run may name the order its dungeons come in: \`pitRule\`, and
+        \`pitDay\`, the game day it began on. Absent is the fixed order.
     `,
     headers: idempotencyKeyHeader(),
     body: OpenAcquisitionRunRequestSchema,

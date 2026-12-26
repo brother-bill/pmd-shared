@@ -959,6 +959,23 @@ export type {
     UnlockVerdict,
 } from './unlock-ledger';
 
+// Which dungeon each floor of the Pit wears (pmd-online doc 106 §5), by the
+// rule and the game day a run keeps, and the vectors both halves are held to.
+export {
+    PIT_ORDER_DAILY,
+    PIT_ORDER_FIXED,
+    PIT_PACK_DUNGEONS,
+    PIT_RESHUFFLED_DAYS,
+    PIT_SEGMENT_FLOORS,
+    PIT_WAITING_DUNGEONS,
+    PIT_WAITING_FROM_FLOOR,
+    pitDungeonOn,
+    pitLapOrder,
+} from './pit-order';
+export type { PitRunOrder } from './pit-order';
+export { PIT_ORDER_VECTORS } from './pit-order-vectors';
+export type { PitFloorVector, PitLapVector, PitOrderVectors } from './pit-order-vectors';
+
 export { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX, PageQuerySchema, pageOf } from './paging';
 export type { Page, PageQuery } from './paging';
 
@@ -976,6 +993,7 @@ export {
     HomeRoomSchema,
     HomeSurfaceSchema,
     HomeVisibilitySchema,
+    HomeSpotsSchema,
     HomeYardSchema,
     MyHomeResponseSchema,
     MyPlayerCardSchema,
@@ -992,6 +1010,7 @@ export type {
     HomeDirectoryEntry,
     HomePack,
     HomeVisibility,
+    HomeSpots,
     HomeYard,
     MyHomeResponse,
     MyPlayerCard,
@@ -1778,6 +1797,8 @@ export type {
 
 // Player guilds, phase 1: the Guild Roll (doc 87 §6).
 export {
+    CollectGuildNightRewardRequestSchema,
+    CollectGuildNightRewardResponseSchema,
     FoundGuildRequestSchema,
     GUILD_CHAT_SETTING,
     GUILD_EMBLEM_COLORS,
@@ -1790,6 +1811,8 @@ export {
     GUILD_LIMITS,
     GUILD_NIGHT,
     GUILD_NIGHT_ACTIVITIES,
+    GUILD_NIGHT_REWARD,
+    GUILD_NIGHT_REWARD_STATES,
     GUILD_PLACEHOLDER_TAG,
     GUILD_REQUEST_KINDS,
     GUILD_ROLES,
@@ -1816,6 +1839,9 @@ export {
     GuildNightActivitySchema,
     GuildNightBoardSchema,
     GuildNightComingRequestSchema,
+    GuildNightPartRequestSchema,
+    GuildNightRewardSchema,
+    GuildNightRewardStateSchema,
     GuildNightSchema,
     GuildPennantSchema,
     GuildRequestKindSchema,
@@ -1834,10 +1860,14 @@ export {
     SetGuildNightRequestSchema,
     UpdateGuildSettingsRequestSchema,
     guildNameKey,
+    guildNightRewardWeek,
+    guildNightRewardWindow,
     guildPlaceholderName,
     isGuildNameAllowed,
 } from './guilds';
 export type {
+    CollectGuildNightRewardRequest,
+    CollectGuildNightRewardResponse,
     FoundGuildRequest,
     GuildBadgeCount,
     GuildBookPage,
@@ -1861,6 +1891,10 @@ export type {
     GuildNightActivity,
     GuildNightBoard,
     GuildNightComingRequest,
+    GuildNightPartRequest,
+    GuildNightReward,
+    GuildNightRewardState,
+    GuildNightRewardWindow,
     GuildPennant,
     GuildRequest,
     GuildRequestKind,

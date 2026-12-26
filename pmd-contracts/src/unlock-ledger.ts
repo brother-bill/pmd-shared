@@ -165,6 +165,18 @@ export const UnlockKindSchema = z.enum(UNLOCK_KINDS);
 export type UnlockKind = z.infer<typeof UnlockKindSchema>;
 
 /**
+ * The order of dungeons a Pit run is laid out by (pit-order.ts), as a run's
+ * record carries it: the rule, and the game day the run began on, which it
+ * keeps to its end. Both are absent for a run that is not the Pit's and from a
+ * client that knows no rule; an absent rule is `PIT_ORDER_FIXED`. The rule is
+ * any number, so a record of a rule newer than this build still parses.
+ */
+export const pitRunOrderFields = {
+    pitDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    pitRule: z.number().int().min(0).max(1_000).optional(),
+};
+
+/**
  * The run an unlock came out of, for the kinds that are earned inside a
  * dungeon. `seed` is the run seed the whole party shares (`RunStartPayload`),
  * so two players reporting the same prize from the same run name the same
@@ -181,6 +193,7 @@ export const UnlockRunRefSchema = z.object({
      * which is read as solo: every client from before the flag.
      */
     party: z.boolean().optional(),
+    ...pitRunOrderFields,
 });
 export type UnlockRunRef = z.infer<typeof UnlockRunRefSchema>;
 

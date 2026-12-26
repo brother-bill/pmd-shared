@@ -146,11 +146,18 @@ async function runTests(): Promise<void> {
         await it('takes every look, the usual colors (0) through alt 9', () => {
             for (let lk = 0; lk <= 9; lk++) assert.equal(isWorldPresenceValue('lk', lk), true, String(lk));
         });
+
+        await it('takes every lake phase, every held species or none, and both shiny bits (doc 108 §5)', () => {
+            for (let fl = 0; fl <= 6; fl++) assert.equal(isWorldPresenceValue('fl', fl), true, String(fl));
+            for (const fc of ['', ...SPECIES_CATALOG.map(entry => entry.name)])
+                assert.equal(isWorldPresenceValue('fc', fc), true, fc);
+            for (const fcs of [0, 1]) assert.equal(isWorldPresenceValue('fcs', fcs), true, String(fcs));
+        });
     });
 
     await describe('presence value schemas: what is not presence', async () => {
         await it('refuses free text in every string key', () => {
-            for (const key of ['species', 'badge', 'accessories', 'location', 'dir', 'pt', 'zoneId', 'placeKey']) {
+            for (const key of ['species', 'badge', 'accessories', 'location', 'dir', 'fc', 'pt', 'zoneId', 'placeKey']) {
                 assert.equal(isWorldPresenceValue(key, sentence), false, key);
                 assert.equal(isWorldPresenceValue(key, longest), false, key);
             }
@@ -167,6 +174,11 @@ async function runTests(): Promise<void> {
                 'Pikachu (DM me)',
             ])
                 assert.equal(isWorldPresenceValue('species', species), false, species);
+        });
+
+        await it('refuses a held species that is free text, a link or past its length', () => {
+            for (const fc of [sentence, 'https://example.com', 'A'.repeat(33), ' ', 0, null])
+                assert.equal(isWorldPresenceValue('fc', fc), false, String(fc));
         });
 
         await it('refuses a badge with letters or digits in it, or past one glyph run', () => {
@@ -196,7 +208,7 @@ async function runTests(): Promise<void> {
         });
 
         await it('refuses a string where a number goes, and numbers out of range', () => {
-            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'vf', 'shiny', 'lk', 'sp', 'helper'])
+            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'fl', 'fcs', 'vf', 'shiny', 'lk', 'sp', 'helper'])
                 assert.equal(isWorldPresenceValue(key, '1'), false, key);
             for (const [key, value] of [
                 ['x', 100_000.5],
@@ -209,6 +221,11 @@ async function runTests(): Promise<void> {
                 ['rankTier', RANK_TIER_RP.length + 1],
                 ['rankTier', 2.5],
                 ['fs', 3],
+                ['fl', 7],
+                ['fl', -1],
+                ['fl', 1.5],
+                ['fl', Number.NaN],
+                ['fcs', 2],
                 ['mv', 2],
                 ['shiny', 0.5],
                 ['helper', 2],

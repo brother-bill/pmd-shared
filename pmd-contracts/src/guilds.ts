@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { gameWeekKey } from './game-day';
 import { HomeDirectoryEntrySchema, HomeVisibilitySchema, PlayerBadgeIdSchema, PlayerCardSchema } from './home';
 import {
     GUILD_TAG_LIMITS,
@@ -9,6 +10,7 @@ import {
 } from './guild-mark';
 import { pageOf } from './paging';
 import { RaidWeekKeySchema, RaidWeekSchema } from './raid-gen';
+import { WorldCardTokenSchema } from './world';
 
 /**
  * Player guilds, phase 1: the Guild Roll (pmd-online doc 87 §6).
@@ -135,7 +137,8 @@ export type GuildLampDeed = z.infer<typeof GuildLampDeedSchema>;
  * Guild night (pmd-online doc 102 §4, idea 7): one evening a week and one
  * thing to do, which a guild's leader or an officer picks. It comes round at
  * the same time on the same weekday by New York's clock, as the raid's week
- * does. It gives nothing but company.
+ * does. Doing one of the activities with a guildmate pays both of them, once a
+ * week (`GUILD_NIGHT_REWARD`); saying "I'll come" pays nothing.
  */
 export const GUILD_NIGHT = {
     /** Hours a night lasts: it is the guild's `next` until they are over, then the following week's is. */
@@ -152,6 +155,69 @@ export const GUILD_NIGHT = {
 export const GUILD_NIGHT_ACTIVITIES = ['raid', 'cafe', 'fishing', 'colosseum', 'home-visit'] as const;
 export const GuildNightActivitySchema = z.enum(GUILD_NIGHT_ACTIVITIES);
 export type GuildNightActivity = z.infer<typeof GuildNightActivitySchema>;
+
+/**
+ * Guild night's reward (pmd-online doc 107): two members of one guild who met,
+ * and both finished the same activity during the night, each get `poke`, once
+ * a week per account. Any activity counts, whichever the guild picked. The
+ * server decides; the client reads the numbers to know when to report and
+ * what to show.
+ */
+export const GUILD_NIGHT_REWARD = {
+    /** Poké for each of the two, into the save; the same for everybody. */
+    poke: 10_000,
+    /** Minutes before the night starts from which meeting and playing count (`guildNightRewardWindow`). */
+    opensBeforeMinutes: 30,
+    /** Minutes after the night's `GUILD_NIGHT.hours` until which they still count, to finish what was going on. */
+    closesAfterMinutes: 60,
+    /** Meeting passes one report may carry (`GuildNightPartRequestSchema.passes`). */
+    maxPassesPerReport: 10,
+    /** Days the server keeps what it noted of a night that paid nothing. */
+    unpaidKeptDays: 30,
+    /** How much of each activity is taking part: winning is never needed. */
+    needs: {
+        /** Raids in which the party reached the boss. */
+        raid: 1,
+        /** Whole shifts worked together. */
+        cafe: 1,
+        /** Catches landed, by each of the two. */
+        fishing: 10,
+        /** Runs finished, by each of the two. */
+        colosseum: 1,
+        /** Minutes in the same home. */
+        'home-visit': 5,
+    } satisfies Record<GuildNightActivity, number>,
+    /** Whether the reward is on, a `feature_flag` row; off without one. */
+    enabledFlagKey: 'pmd.guild_night_reward.enabled',
+} as const;
+
+const MS_PER_MINUTE = 60_000;
+
+/** When a night's reward can be earned: from `opensAt` until just before `closesAt`. */
+export interface GuildNightRewardWindow {
+    readonly opensAt: Date;
+    readonly closesAt: Date;
+}
+
+/**
+ * The window of the night that starts at `startsAt`. Elapsed time, not New
+ * York's clock: it is as long on the nights the clocks change.
+ */
+export function guildNightRewardWindow(startsAt: Date): GuildNightRewardWindow {
+    const start = startsAt.getTime();
+    return {
+        opensAt: new Date(start - GUILD_NIGHT_REWARD.opensBeforeMinutes * MS_PER_MINUTE),
+        closesAt: new Date(start + (GUILD_NIGHT.hours * 60 + GUILD_NIGHT_REWARD.closesAfterMinutes) * MS_PER_MINUTE),
+    };
+}
+
+/**
+ * The week a night's reward is for (`gameWeekKey`): the one the night starts
+ * in, even when it is earned after the week has turned.
+ */
+export function guildNightRewardWeek(startsAt: Date): string {
+    return gameWeekKey(startsAt);
+}
 
 /** The roles in a guild, highest first. One leader; up to `GUILD_LIMITS.maxOfficers` officers. */
 export const GUILD_ROLES = ['leader', 'officer', 'member'] as const;
@@ -414,6 +480,38 @@ export const GuildNightBoardSchema = z.object({
 export type GuildNightBoard = z.infer<typeof GuildNightBoardSchema>;
 
 /**
+ * Where the caller stands with a week's reward: `open`, still to be earned;
+ * `waiting`, they finished an activity and no guildmate they met has finished
+ * it yet; `earned`, they have that week's, in this guild or another.
+ */
+export const GUILD_NIGHT_REWARD_STATES = ['open', 'waiting', 'earned'] as const;
+export const GuildNightRewardStateSchema = z.enum(GUILD_NIGHT_REWARD_STATES);
+export type GuildNightRewardState = z.infer<typeof GuildNightRewardStateSchema>;
+
+/**
+ * Guild night's reward as the caller alone reads it: nothing here says who
+ * else took part, or who did not.
+ *
+ * - `poke`: what the reward gives (`GUILD_NIGHT_REWARD.poke`).
+ * - `state`: for the week of the night whose window is open
+ *   (`guildNightRewardWeek`), else for the week it is now. `waiting` only
+ *   while the window is open.
+ * - `ready`: an earned reward not collected yet, the oldest when there are
+ *   several, with the `id` and the amount `pmdCollectGuildNightReward` hands
+ *   over; null when there is none. It may be an earlier week's, so it says
+ *   nothing about `state`.
+ */
+export const GuildNightRewardSchema = z.object({
+    poke: z.number().int().min(1),
+    state: GuildNightRewardStateSchema,
+    ready: z.object({
+        id: z.number().int().min(1),
+        poke: z.number().int().min(1),
+    }).nullable(),
+});
+export type GuildNightReward = z.infer<typeof GuildNightRewardSchema>;
+
+/**
  * The caller's place in their guild.
  *
  * - `renameAvailableAt`: when the guild may next be renamed; null when it may
@@ -450,12 +548,17 @@ export type GuildMembership = z.infer<typeof GuildMembershipSchema>;
  * - `rejoinAvailableAt`: when they may join or found a guild again after
  *   leaving or being removed (`GUILD_TIMERS.rejoinWaitHours`); null when
  *   they may now.
+ * - `nightReward`: guild night's reward. Beside `membership`, not in it: a
+ *   reward that was earned can still be collected after leaving the guild. An
+ *   older server omits it, and so does one with the reward off
+ *   (`GUILD_NIGHT_REWARD.enabledFlagKey`); then nothing is shown about one.
  */
 export const MyGuildResponseSchema = z.object({
     membership: GuildMembershipSchema.nullable(),
     invites: z.array(GuildRequestSchema).max(GUILD_LIMITS.maxPendingPerPlayer),
     applications: z.array(GuildRequestSchema).max(GUILD_LIMITS.maxPendingPerPlayer),
     rejoinAvailableAt: z.iso.datetime().nullable(),
+    nightReward: GuildNightRewardSchema.optional(),
 });
 export type MyGuildResponse = z.infer<typeof MyGuildResponseSchema>;
 
@@ -622,6 +725,51 @@ export const GuildNightComingRequestSchema = z.object({
 });
 export type GuildNightComingRequest = z.infer<typeof GuildNightComingRequestSchema>;
 
+/**
+ * `POST /pmd/guilds/mine/night/part`: what the caller did on a guild night.
+ * At least one of `passes` and `activity`; sending the same again changes
+ * nothing.
+ *
+ * - `startsAt`: the night it was done on (`GuildNightSchema.startsAt`).
+ * - `passes`: "we met", the card tokens the relay gave the caller for
+ *   guildmates in the same room (`WorldCardTokenClaimsSchema`). Each lasts
+ *   `WORLD_CARD_TOKEN_TTL_S`, so it is sent at once, and counts for both
+ *   players.
+ * - `activity`: "I finished it", as `GUILD_NIGHT_REWARD.needs` counts it.
+ */
+export const GuildNightPartRequestSchema = z.object({
+    startsAt: z.iso.datetime(),
+    passes: z.array(WorldCardTokenSchema).min(1).max(GUILD_NIGHT_REWARD.maxPassesPerReport).optional(),
+    activity: GuildNightActivitySchema.optional(),
+}).refine(part => part.passes !== undefined || part.activity !== undefined, {
+    error: 'name a pass, an activity or both',
+});
+export type GuildNightPartRequest = z.infer<typeof GuildNightPartRequestSchema>;
+
+/**
+ * `POST /pmd/guilds/night-reward/{id}/collect`. `collectKey` is a uuid the
+ * client makes and stores in the save before it first asks, and sends again
+ * on every retry: the first one the server sees is kept with the reward.
+ */
+export const CollectGuildNightRewardRequestSchema = z.object({
+    collectKey: z.uuid(),
+});
+export type CollectGuildNightRewardRequest = z.infer<typeof CollectGuildNightRewardRequestSchema>;
+
+/**
+ * The reward handed over.
+ *
+ * - `collectedHere`: whether this request's `collectKey` is the one that took
+ *   it, a retry of it included. The client adds the Poké only when it is
+ *   true, and once per reward; false means another save took it.
+ * - `poke`: the amount.
+ */
+export const CollectGuildNightRewardResponseSchema = z.object({
+    collectedHere: z.boolean(),
+    poke: z.number().int().min(1),
+});
+export type CollectGuildNightRewardResponse = z.infer<typeof CollectGuildNightRewardResponseSchema>;
+
 /** `PUT /pmd/guilds/mine/mark`: show or hide the caller's own guild mark (`GuildMembershipSchema.markShown`). */
 export const SetGuildMarkRequestSchema = z.object({
     shown: z.boolean(),
@@ -638,6 +786,8 @@ export const GUILD_ERROR_CODES = {
     requestGone: 'request-gone',
     /** 404: the caller belongs to no guild. */
     notInGuild: 'not-in-guild',
+    /** 404: no such guild night reward, or it is not the caller's. */
+    rewardGone: 'reward-gone',
     /** 400: the name is not allowed (`isGuildNameAllowed`): its length, its characters or the chat filter. */
     nameNotAllowed: 'name-not-allowed',
     /** 400: the tag is not 2–4 letters or digits, or the chat filter would change it. */
@@ -676,6 +826,10 @@ export const GUILD_ERROR_CODES = {
     nightChangeWait: 'night-change-wait',
     /** 409: `startsAt` is not the guild's `next` night any more: read it again. */
     nightChanged: 'night-changed',
+    /** 409: `startsAt` is no night whose reward the caller can earn now (`guildNightRewardWindow`). */
+    nightNotOn: 'night-not-on',
+    /** 409: the caller joined the guild after the night started: the next one counts. */
+    joinedTooLate: 'joined-too-late',
     /** 409: the leader leaves while others remain: promote an officer to leader first. */
     leaderMustHandOver: 'leader-must-hand-over',
     /** 409: promoting a leader, or demoting a member: no higher or lower role. */

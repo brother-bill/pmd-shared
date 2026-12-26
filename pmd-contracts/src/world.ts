@@ -236,6 +236,17 @@ export const WORLD_PRESENCE_KEYS = [
     'mv',
     'inCutscene',
     'fs',
+    // The angler's phase at the lake (pmd-online doc 108 §5): 0 not at the
+    // lake, 1 at rest, 2 line out, 3 bite, 4 reeling, 5 landed, 6 missed.
+    // Senders keep `fs` beside it: an older game refuses the whole record
+    // when `fs` is over 2, but drops a key it does not know.
+    'fl',
+    // The species held up after a catch (doc 108 §5), only while `fl` is 5;
+    // '' for an item or nothing. Always sent, because a merge never deletes a
+    // key. A claim, not a proof: nothing may grant a reward from it.
+    'fc',
+    // Whether the held Pokémon is shiny (0/1): a claim, like `fc`.
+    'fcs',
     'vf',
     // The leader's coat (0/1): a stranger's shiny is as public as its species.
     'shiny',
@@ -393,7 +404,11 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     hd: z.number().min(0).max(360),
     mv: presenceBit,
     inCutscene: presenceBit,
+    // Never widen: an older game refuses a whole record with `fs` over 2.
     fs: z.number().int().min(0).max(2),
+    fl: z.number().int().min(0).max(6),
+    fc: z.union([z.literal(''), z.string().regex(WORLD_SPECIES_RE)]),
+    fcs: presenceBit,
     vf: presenceBit,
     shiny: presenceBit,
     // pmd-online's ALTCOLOR_LOOK_MAX (9) bounds it, as `parsePresence` does.
