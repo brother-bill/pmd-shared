@@ -162,6 +162,12 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // records its generator then). It first read 2026-12-23. Never a day
     // already served on 19 (2026-12-21 or earlier).
     { fromDay: '2026-12-22', version: 21 },
+    // Generator 22 (pmd-online doc 87 §9): Monster House and Kecleon Shop
+    // chances by floor, and deeper loot on deep floors. It plays from
+    // 2026-12-27, the game day after the owner's deploy on 2026-12-26 (New
+    // York time; a game day is released at 02:00). If that deploy moves, this
+    // day moves with it before anything ships: never a day already served on 21.
+    { fromDay: '2026-12-27', version: 22 },
 ];
 
 /**

@@ -155,9 +155,8 @@ void describe('oldestLiveGeneratorVersion', () => {
         // refuses only a version BELOW oldestLiveGeneratorVersion, which is
         // the previous day's pin (19) up to and including 21's first day,
         // so an open tab on 20 keeps its layout seeds until the day after.
-        const v21 = SEEDED_GENERATOR_PINS.at(-1);
-        assert.ok(v21);
-        assert.equal(v21.version, 21);
+        const v21 = SEEDED_GENERATOR_PINS.find(pin => pin.version === 21);
+        assert.ok(v21, 'the v21 pin');
         const answers = (day: string, generator: number): boolean => {
             const oldest = oldestLiveGeneratorVersion(day);
             assert.ok(oldest !== null, day);
@@ -174,6 +173,12 @@ void describe('oldestLiveGeneratorVersion', () => {
         assert.equal(oldestLiveGeneratorVersion(dayAfter), 21);
         assert.ok(!answers(dayAfter, 20), `generator 20 retired on ${dayAfter}`);
         assert.ok(answers(dayAfter, 21));
+    });
+
+    void it('keeps generator 21 answered on 2026-12-27, the day 22 starts playing', () => {
+        assert.equal(seededGeneratorVersionFor('2026-12-27'), 22);
+        assert.equal(oldestLiveGeneratorVersion('2026-12-27'), 21);
+        assert.equal(oldestLiveGeneratorVersion('2026-12-28'), 22);
     });
 
     void it('steps back across a month, a year and a leap day', () => {

@@ -1,5 +1,7 @@
 import { LEGALITY_TABLE, type LegalGate } from './legality-table.generated';
+import { pitDungeonOn, type PitRunOrder } from './pit-order';
 import { rankTierForRp } from './register';
+import { mixSeed, mulberry32 } from './rng';
 import type { PmdSaveBlob } from './save-schema';
 import { isPitMiniBossFloor, PIT_BOSS_INTERVAL, PIT_MINI_BOSS_INTERVAL } from './unlock-ledger';
 
@@ -121,15 +123,50 @@ function pitSegmentOf(floor: number): number {
 }
 
 /**
- * Who the mini boss on Pit floor `floor` can be in the fixed order, sorted by name: that floor's
- * strongest wild Pokémon, never a legendary (pmd-online doc 103 §2.2). The
- * run's seed picks one. Empty on a floor with no mini boss.
+ * The table's row for the mini boss on Pit floor `floor` of a run laid out by
+ * `order`. Undefined on a floor with no mini boss, and for an order that names
+ * no dungeon there (`pitDungeonOn`).
  *
  * The table lists each segment's last floor, which is where every mini boss
  * is: `PIT_MINI_BOSS_INTERVAL` is a multiple of `segmentFloors`.
  */
-export function pitMiniBossesOn(floor: number): readonly string[] {
-    return isPitMiniBossFloor(floor) ? LEGALITY_TABLE.pit.miniBosses[pitSegmentOf(floor)] : [];
+function miniBossRow(floor: number, order: PitRunOrder): number | undefined {
+    if (!isPitMiniBossFloor(floor)) return undefined;
+    const dungeon = pitDungeonOn(order, floor);
+    const row = LEGALITY_TABLE.guardians.findIndex(guardian => guardian.dungeon === dungeon);
+    return row < 0 ? undefined : row;
+}
+
+/**
+ * Who the mini boss on Pit floor `floor` can be on a run laid out by `order`,
+ * the fixed order by default, sorted by name: that floor's strongest wild
+ * Pokémon, never a legendary (pmd-online doc 103 §2.2). The run's seed picks
+ * one (`pitMiniBossesDrawn`). Empty on a floor with no mini boss, and for an
+ * order that names no dungeon there.
+ */
+export function pitMiniBossesOn(floor: number, order: PitRunOrder = {}): readonly string[] {
+    const row = miniBossRow(floor, order);
+    return row === undefined ? [] : LEGALITY_TABLE.pit.miniBosses[row];
+}
+
+/** Salt of the stream a run's mini bosses are drawn on. */
+const MINI_BOSS_STREAM = 0x3b05510;
+
+/**
+ * Who the mini boss on Pit floor `floor` is on the run built from
+ * `layoutSeed` and laid out by `order`: the game's own draw
+ * (`pitMiniBossSpecies`, features/dungeon/lib/pit-mini-boss.ts). One name, or
+ * two where a rest floor in the segment would change who the strongest are.
+ * Empty where `pitMiniBossesOn` is.
+ *
+ * Changing the draw changes who stands on a run already under way, so the game
+ * and this file only ever change together.
+ */
+export function pitMiniBossesDrawn(layoutSeed: number, floor: number, order: PitRunOrder = {}): readonly string[] {
+    const row = miniBossRow(floor, order);
+    if (row === undefined) return [];
+    const roll = mulberry32(mixSeed(mixSeed(layoutSeed, MINI_BOSS_STREAM), floor))();
+    return [...new Set(LEGALITY_TABLE.pit.miniBossDraws[row].map(three => three[Math.floor(roll * three.length)]))];
 }
 
 /** `segment`'s floor in `first`, as a source carries it: left out when it has none. */

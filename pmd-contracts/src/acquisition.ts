@@ -440,8 +440,14 @@ export const RunNumberSchema = z.object({
 });
 export type RunNumber = z.infer<typeof RunNumberSchema>;
 
-/** How a Pokémon joined: from a floor, as a dungeon's boss, or as a Pit trial's prize. */
-export const RECEIPT_KINDS = ['wild', 'boss', 'pit'] as const;
+/**
+ * How a Pokémon joined: from a floor, as a dungeon's boss, as a Pit trial's
+ * prize, or as one of the Pit's mini bosses (pmd-online doc 103).
+ *
+ * A server from before a kind answers the whole request 400, so ask for a kind
+ * it may not have yet in a request of its own.
+ */
+export const RECEIPT_KINDS = ['wild', 'boss', 'pit', 'pit-mini'] as const;
 export const ReceiptKindSchema = z.enum(RECEIPT_KINDS);
 export type ReceiptKind = z.infer<typeof ReceiptKindSchema>;
 
@@ -459,7 +465,8 @@ const joinedOnRun = {
 
 /**
  * One Pokémon that joined. The dungeon is the run's, and a boss's or a
- * prize's species is the catalog's.
+ * prize's species is the catalog's. A mini boss's is who the run has on that
+ * floor (`pitMiniBossesDrawn`).
  */
 export const ReceiptRequestItemSchema = z.discriminatedUnion('kind', [
     z.object({
@@ -490,6 +497,16 @@ export const ReceiptRequestItemSchema = z.discriminatedUnion('kind', [
         /** The trial's floor. */
         floor: z.number().int().min(1).max(ACQUISITION_LIMITS.maxPitFloor),
     }),
+    z.object({
+        kind: z.literal('pit-mini'),
+        ...joinedOnRun,
+        /** The mini boss's floor (`isPitMiniBossFloor`). */
+        floor: z.number().int().min(1).max(ACQUISITION_LIMITS.maxPitFloor),
+        /** The species that joined, whatever it has evolved into since. */
+        species: SpeciesSchema,
+        /** Its coat (`bossCoatRoll` with slot 0, at a wild Pokémon's odds). */
+        shiny: z.boolean(),
+    }),
 ]);
 export type ReceiptRequestItem = z.infer<typeof ReceiptRequestItemSchema>;
 
@@ -501,6 +518,14 @@ export const RequestReceiptsRequestSchema = z.object({
 export type RequestReceiptsRequest = z.infer<typeof RequestReceiptsRequestSchema>;
 
 /**
+ * The kinds a receipt comes back as. A mini boss's is a `boss`, because it
+ * counts as one, and a build from before mini bosses goes on reading its list;
+ * its `dungeonId`, the Pit's, tells it from a dungeon's own.
+ */
+export const RecruitReceiptKindSchema = ReceiptKindSchema.exclude(['pit-mini']);
+export type RecruitReceiptKind = z.infer<typeof RecruitReceiptKindSchema>;
+
+/**
  * The server's note that this Pokémon joined on this account. It can be
  * registered until `registerBy`, `REGISTRATION_CONFIG.receiptWindowMs` after
  * `issuedAt`, both server times.
@@ -510,9 +535,9 @@ export const RecruitReceiptSchema = z.object({
     /** The roster entry it was asked for: how a save finds its Pokémon. */
     entryId: EntryIdSchema,
     runKey: AcquisitionRunKeySchema,
-    kind: ReceiptKindSchema,
+    kind: RecruitReceiptKindSchema,
     dungeonId: DungeonIdSchema,
-    /** The floor it joined on; a boss's is one past the dungeon's regular ones, or a story descent's. */
+    /** The floor it joined on; a dungeon boss's is one past the regular ones, or a story descent's. */
     floor: z.number().int().min(1).max(ACQUISITION_LIMITS.maxPitFloor),
     /** What joined; its roster entry may have evolved since. */
     species: SpeciesSchema,

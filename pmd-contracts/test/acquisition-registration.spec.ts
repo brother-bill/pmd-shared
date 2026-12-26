@@ -17,6 +17,8 @@ import {
     REGISTRATION_ERRORS,
     ReceiptPageSchema,
     ReceiptRequestItemSchema,
+    RecruitReceiptKindSchema,
+    RecruitReceiptSchema,
     RegisterReceiptsRequestSchema,
     RegisterReceiptsResponseSchema,
     RequestReceiptsRequestSchema,
@@ -46,6 +48,7 @@ const joined = { entryId, runKey, gender: 'F' };
 const wild = { kind: 'wild', ...joined, floor: 3, species: 'Whismur' };
 const boss = { kind: 'boss', ...joined, slot: 0, shiny: false };
 const pit = { kind: 'pit', ...joined, floor: 300 };
+const mini = { kind: 'pit-mini', ...joined, floor: 10, species: 'Litleo', shiny: false };
 const receipt = {
     receiptKey, entryId, runKey, kind: 'wild', dungeonId: 'tiny-woods', floor: 3, species: 'Whismur', dexNo: 293,
     shiny: true, gender: 'F', issuedAt: at, registerBy: '2027-01-23T12:00:00.000Z',
@@ -138,7 +141,7 @@ void describe('a run number', () => {
 
 void describe('receipts', () => {
     void it('are asked for by kind, each with what that kind needs', () => {
-        for (const item of [wild, { ...wild, coatDraw: 0 }, boss, { ...boss, slot: 3, shiny: true }, { ...boss, floor: 20 }, pit, { ...pit, gender: null }]) {
+        for (const item of [wild, { ...wild, coatDraw: 0 }, boss, { ...boss, slot: 3, shiny: true }, { ...boss, floor: 20 }, pit, { ...pit, gender: null }, mini, { ...mini, floor: 99_990, shiny: true }]) {
             assert.deepEqual(ReceiptRequestItemSchema.parse(item), item);
         }
         for (const bad of [
@@ -154,6 +157,10 @@ void describe('receipts', () => {
             { ...boss, floor: 0 },
             { ...boss, floor: ACQUISITION_LIMITS.maxFloor + 2 },
             { ...pit, floor: 0 },
+            { ...mini, floor: 0 },
+            { ...mini, floor: ACQUISITION_LIMITS.maxPitFloor + 1 },
+            { ...mini, species: undefined },
+            { ...mini, shiny: undefined },
         ]) {
             assert.equal(ReceiptRequestItemSchema.safeParse(bad).success, false, JSON.stringify(bad));
         }
@@ -180,6 +187,13 @@ void describe('receipts', () => {
         };
         assert.deepEqual(RequestReceiptsResponseSchema.parse(answer), answer);
         assert.equal(RequestReceiptsResponseSchema.safeParse({ ...answer, results: [{ outcome: 'issued', entryId }] }).success, false);
+    });
+
+    void it('come back as a boss\'s for a mini boss, in the kinds a build from before them reads', () => {
+        assert.deepEqual(RecruitReceiptKindSchema.options, ['wild', 'boss', 'pit']);
+        const page = { items: [{ ...receipt, kind: 'boss', dungeonId: 'the-pit', floor: 10 }, receipt], nextCursor: null, hasMore: false, places };
+        assert.deepEqual(ReceiptPageSchema.parse(page), page);
+        assert.equal(RecruitReceiptSchema.safeParse({ ...receipt, kind: 'pit-mini' }).success, false);
     });
 
     void it('are listed a page at a time with the places left', () => {
