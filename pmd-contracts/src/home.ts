@@ -85,6 +85,8 @@ export const HOME_LIMITS = {
     /** Pieces standing in the yard (`HomeYardSchema`), and the whole yard as UTF-8 JSON. */
     yardPieces: 140,
     yardBytes: 16 * 1024,
+    /** How many yard cells from its own place the house or the shop may stand, each way (`HomeSpotsSchema`). */
+    cellsAway: 32,
 } as const;
 
 /**
@@ -484,6 +486,28 @@ export const HomeYardSchema = z.strictObject({
 });
 export type HomeYard = z.infer<typeof HomeYardSchema>;
 
+/** So many whole yard cells right of and below where the camp itself puts something. */
+const CellsAwaySchema = z.strictObject({
+    x: z.number().int().min(-HOME_LIMITS.cellsAway).max(HOME_LIMITS.cellsAway),
+    y: z.number().int().min(-HOME_LIMITS.cellsAway).max(HOME_LIMITS.cellsAway),
+});
+
+/**
+ * Where the owner moved their house and Sudowoodo's shop on the home's
+ * `terrain`. A reader checks both against its own map of that camp before it
+ * stands anything there, and falls back to the camp's own places: nothing
+ * here promises that they fit. A home with neither moved leaves it out.
+ *
+ * ⚠️ **api-time ships this before pmd-online sends it.** An api-time or a
+ * client without it drops the key and shows the house in the middle of the
+ * yard, with no error anywhere.
+ */
+export const HomeSpotsSchema = z.strictObject({
+    house: CellsAwaySchema.optional(),
+    shop: CellsAwaySchema.optional(),
+});
+export type HomeSpots = z.infer<typeof HomeSpotsSchema>;
+
 const VisitorPmdHomeSchema = z.object({
     /** 0 is the free campsite: its one room is the tent (see superRefine). */
     tier: z.number().int().min(0).max(HOME_LIMITS.maxTier),
@@ -509,6 +533,8 @@ const VisitorPmdHomeSchema = z.object({
     pack: HomePackSchema.optional(),
     /** What stands in its yard, with or without a `pack`. */
     yard: HomeYardSchema.optional(),
+    /** Where its house and Sudowoodo's shop stand, when the owner moved either. */
+    spots: HomeSpotsSchema.optional(),
 }).superRefine((home, ctx) => {
     const ids = home.rooms.map(room => room.id);
     if (home.tier === 0) {
@@ -546,6 +572,7 @@ const HomeWireOutputSchema = z.object({
     updatedAt: LegacyPmdHomeSchema.shape.updatedAt,
     pack: VisitorPmdHomeSchema.shape.pack,
     yard: VisitorPmdHomeSchema.shape.yard,
+    spots: VisitorPmdHomeSchema.shape.spots,
 });
 export const PmdHomeSchema = z.union([VisitorPmdHomeSchema, LegacyPmdHomeSchema])
     // Zod's pipe type requires the fieldwise object input. This exact identity
