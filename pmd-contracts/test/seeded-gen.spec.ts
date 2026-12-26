@@ -310,22 +310,31 @@ void describe('the generator pin (doc 87 §4.3)', () => {
     void it('plays generator 21 (at most two traps in a Monster House, one trap a floor on DL 9-11, Ghosts over chasms) from 2026-12-22', () => {
         // Operator, 2026-12-20 (#7345): the game day after the owner's deploy
         // on the evening of 2026-12-21. Never a day already served on 19.
-        const v21 = SEEDED_GENERATOR_PINS.at(-1);
-        assert.ok(v21);
-        assert.equal(v21.version, 21);
+        const v21 = SEEDED_GENERATOR_PINS.find(pin => pin.version === 21);
+        assert.ok(v21, 'the v21 pin');
         assert.equal(v21.fromDay, '2026-12-22');
-        assert.equal(SEEDED_GENERATOR_PINS.length, 5);
         const dayBefore = '2026-12-21';
         assert.equal(seededGeneratorVersionFor(dayBefore), 19);
         assert.equal(seededRunFor(dayBefore)?.generatorVersion, 19);
         assert.equal(seededGeneratorVersionFor('2026-12-20'), 19);
         assert.equal(seededGeneratorVersionFor(v21.fromDay), 21);
         assert.equal(seededRunFor(v21.fromDay)?.generatorVersion, 21);
-        assert.equal(seededGeneratorVersionFor('2027-03-14'), 21);
-        // A week plays its Monday's pin: 2026-W52 (Monday 2026-12-21) is 19,
-        // 2026-W53 is 21.
+        assert.equal(seededGeneratorVersionFor('2026-12-26'), 21);
+        // A week plays its Monday's pin: 2026-W52 (Monday 2026-12-21) is 19.
         assert.equal(seededWeekFor('2026-W52')?.generatorVersion, 19);
-        assert.equal(seededWeekFor('2026-W53')?.generatorVersion, 21);
+    });
+
+    void it('plays generator 22 (Monster House and Kecleon Shop chances by floor, deeper loot) from 2026-12-27', () => {
+        // The game day after the owner's deploy on 2026-12-26.
+        const v22 = SEEDED_GENERATOR_PINS.at(-1);
+        assert.ok(v22);
+        assert.deepEqual(v22, { fromDay: '2026-12-27', version: 22 });
+        assert.equal(SEEDED_GENERATOR_PINS.length, 6);
+        assert.equal(seededRunFor('2026-12-26')?.generatorVersion, 21);
+        assert.equal(seededRunFor(v22.fromDay)?.generatorVersion, 22);
+        assert.equal(seededGeneratorVersionFor('2027-03-14'), 22);
+        // No week ever plays 21: 2026-W53 (Monday 2026-12-28) is already 22.
+        assert.equal(seededWeekFor('2026-W53')?.generatorVersion, 22);
     });
 
     void it('is carried by every run, the weekly pinned to its Monday', () => {
