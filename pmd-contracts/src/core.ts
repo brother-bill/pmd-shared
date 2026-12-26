@@ -2015,6 +2015,24 @@ export type { CoatRun } from './coat-roll';
 export { COAT_ROLL_VECTORS } from './coat-roll-vectors';
 export type { BossCoatVector, CoatRollVectors, WildCoatVector } from './coat-roll-vectors';
 
+// The shortcuts of a long rescue (pmd-online doc 105 §4): which stairs have
+// one, how far it goes, and the most a rescue can skip in all.
+export {
+    RESCUE_SHORTCUTS,
+    rescueShortcutChance,
+    rescueShortcutLanding,
+    rescueShortcutLength,
+    rescueShortcutMaxSkipped,
+    rescueShortcuts,
+} from './rescue-shortcuts';
+export type { RescueShortcut, ShortcutRescue, ShortcutRunState } from './rescue-shortcuts';
+export { RESCUE_SHORTCUT_VECTORS } from './rescue-shortcuts-vectors';
+export type {
+    RescueShortcutVectors,
+    RescueShortcutsVector,
+    ShortcutLengthVector,
+} from './rescue-shortcuts-vectors';
+
 // Per-locale translation staleness: the manifest pmd-online's i18n
 // maintenance script and api-time's admin translation endpoints both keep.
 // The one implementation; nothing else may re-implement any of it.
