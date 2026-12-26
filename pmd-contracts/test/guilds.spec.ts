@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    CollectGuildNightRewardRequestSchema,
+    CollectGuildNightRewardResponseSchema,
     FoundGuildRequestSchema,
     GUILD_CHAT_SETTING,
     GUILD_EMBLEM_COLORS,
@@ -13,6 +15,8 @@ import {
     GUILD_LIMITS,
     GUILD_NIGHT,
     GUILD_NIGHT_ACTIVITIES,
+    GUILD_NIGHT_REWARD,
+    GUILD_NIGHT_REWARD_STATES,
     GUILD_PLACEHOLDER_TAG,
     GUILD_ROLES,
     GUILD_TIMERS,
@@ -25,6 +29,7 @@ import {
     GuildNameSchema,
     GuildNightBoardSchema,
     GuildNightComingRequestSchema,
+    GuildNightPartRequestSchema,
     GuildRollPageSchema,
     GuildSummarySchema,
     GuildTagSchema,
@@ -32,7 +37,10 @@ import {
     PmdErrorResponse,
     SetGuildNightRequestSchema,
     UpdateGuildSettingsRequestSchema,
+    gameWeekKey,
     guildNameKey,
+    guildNightRewardWeek,
+    guildNightRewardWindow,
     guildPlaceholderName,
     isGuildNameAllowed,
     pmdGuilds,
@@ -111,6 +119,57 @@ async function runTests(): Promise<void> {
 
         await it('reset a tag to one that is itself allowed', () => {
             assert.equal(GuildTagSchema.safeParse(GUILD_PLACEHOLDER_TAG).success, true);
+        });
+    });
+
+    await describe('the guild night reward', async () => {
+        const at = (iso: string) => new Date(iso);
+        const windowOf = (iso: string) => {
+            const { opensAt, closesAt } = guildNightRewardWindow(at(iso));
+            return [opensAt.toISOString(), closesAt.toISOString()];
+        };
+
+        await it('holds the numbers of doc 107, one for each activity', () => {
+            assert.equal(GUILD_NIGHT_REWARD.poke, 10_000);
+            assert.equal(GUILD_NIGHT_REWARD.maxPassesPerReport, 10);
+            assert.equal(GUILD_NIGHT_REWARD.unpaidKeptDays, 30);
+            assert.deepEqual(GUILD_NIGHT_REWARD.needs, { raid: 1, cafe: 1, fishing: 10, colosseum: 1, 'home-visit': 5 });
+            assert.deepEqual(Object.keys(GUILD_NIGHT_REWARD.needs), [...GUILD_NIGHT_ACTIVITIES]);
+        });
+
+        await it('opens 30 minutes before the night and closes an hour after its three', () => {
+            assert.deepEqual(windowOf('2027-01-02T01:00:00.000Z'), ['2027-01-02T00:30:00.000Z', '2027-01-02T05:00:00.000Z']);
+        });
+
+        await it('is for the week the night starts in, though it ends in the next', () => {
+            // Sunday 2027-01-10, 23:00 in New York: the week turns at 02:00, inside the window.
+            const startsAt = at('2027-01-11T04:00:00.000Z');
+            assert.equal(guildNightRewardWeek(startsAt), '2027-W01');
+            assert.equal(gameWeekKey(guildNightRewardWindow(startsAt).closesAt), '2027-W02');
+            // 01:45 on Monday is still the old week's; 02:00 is the new one's, though its window opens in the old.
+            assert.equal(guildNightRewardWeek(at('2027-01-11T06:45:00.000Z')), '2027-W01');
+            assert.equal(guildNightRewardWeek(at('2027-01-11T07:00:00.000Z')), '2027-W02');
+            assert.equal(gameWeekKey(guildNightRewardWindow(at('2027-01-11T07:00:00.000Z')).opensAt), '2027-W01');
+        });
+
+        await it('is as long on the nights New York changes its clocks, and turns the week at 02:00 on either side', () => {
+            // Spring, Sunday 2027-03-14: 02:00 EST becomes 03:00 EDT. The night starts at 00:00 EST.
+            assert.deepEqual(windowOf('2027-03-14T05:00:00.000Z'), ['2027-03-14T04:30:00.000Z', '2027-03-14T09:00:00.000Z']);
+            assert.equal(guildNightRewardWeek(at('2027-03-14T05:00:00.000Z')), '2027-W10');
+            // The Mondays before and after: 02:00 is 07:00Z, then 06:00Z.
+            assert.equal(guildNightRewardWeek(at('2027-03-08T06:45:00.000Z')), '2027-W09');
+            assert.equal(guildNightRewardWeek(at('2027-03-08T07:00:00.000Z')), '2027-W10');
+            assert.equal(guildNightRewardWeek(at('2027-03-15T05:45:00.000Z')), '2027-W10');
+            assert.equal(guildNightRewardWeek(at('2027-03-15T06:00:00.000Z')), '2027-W11');
+
+            // Autumn, Sunday 2027-11-07: 02:00 EDT becomes 01:00 EST. The night starts at 00:00 EDT.
+            assert.deepEqual(windowOf('2027-11-07T04:00:00.000Z'), ['2027-11-07T03:30:00.000Z', '2027-11-07T08:00:00.000Z']);
+            assert.equal(guildNightRewardWeek(at('2027-11-07T04:00:00.000Z')), '2027-W44');
+            // The Mondays before and after: 02:00 is 06:00Z, then 07:00Z.
+            assert.equal(guildNightRewardWeek(at('2027-11-01T05:45:00.000Z')), '2027-W43');
+            assert.equal(guildNightRewardWeek(at('2027-11-01T06:00:00.000Z')), '2027-W44');
+            assert.equal(guildNightRewardWeek(at('2027-11-08T06:45:00.000Z')), '2027-W44');
+            assert.equal(guildNightRewardWeek(at('2027-11-08T07:00:00.000Z')), '2027-W45');
         });
     });
 
@@ -303,6 +362,50 @@ async function runTests(): Promise<void> {
             }
         });
 
+        await it('takes a report with a pass, an activity or both, and refuses an empty one or an eleventh pass', () => {
+            const startsAt = '2027-01-02T01:00:00.000Z';
+            const passes = Array.from({ length: GUILD_NIGHT_REWARD.maxPassesPerReport }, (_, i) => `pass-${i}`);
+            for (const part of [
+                { startsAt, passes: ['pass'] }, { startsAt, passes }, { startsAt, activity: 'fishing' }, { startsAt, passes, activity: 'raid' },
+            ]) {
+                assert.deepEqual(GuildNightPartRequestSchema.parse(part), part);
+            }
+            for (const bad of [
+                { startsAt }, { startsAt, passes: [] }, { startsAt, passes: [...passes, 'pass-10'] }, { startsAt, passes: [''] },
+                { startsAt, activity: 'market' }, { activity: 'raid' }, { startsAt: '2027-01-02', activity: 'raid' },
+            ]) {
+                assert.equal(GuildNightPartRequestSchema.safeParse(bad).success, false, JSON.stringify(bad));
+            }
+        });
+
+        await it('collects with a uuid key, and says whether that key took it', () => {
+            const collectKey = '00000000-0000-4000-8000-000000000001';
+            assert.deepEqual(CollectGuildNightRewardRequestSchema.parse({ collectKey }), { collectKey });
+            for (const bad of [{}, { collectKey: 'mine' }, { collectKey: null }]) {
+                assert.equal(CollectGuildNightRewardRequestSchema.safeParse(bad).success, false, JSON.stringify(bad));
+            }
+            for (const collectedHere of [true, false]) {
+                assert.deepEqual(CollectGuildNightRewardResponseSchema.parse({ collectedHere, poke: 10_000 }), { collectedHere, poke: 10_000 });
+            }
+            assert.equal(CollectGuildNightRewardResponseSchema.safeParse({ poke: 10_000 }).success, false);
+        });
+
+        await it('tells the night\'s reward beside the membership, with or without one, absent from an older server', () => {
+            const older = { membership: null, invites: [], applications: [], rejoinAvailableAt: null };
+            assert.deepEqual(MyGuildResponseSchema.parse(older), older);
+            assert.equal('nightReward' in MyGuildResponseSchema.parse(older), false);
+            for (const state of GUILD_NIGHT_REWARD_STATES) {
+                for (const ready of [null, { id: 7, poke: 10_000 }]) {
+                    const answer = { ...older, nightReward: { poke: 10_000, state, ready } };
+                    assert.deepEqual(MyGuildResponseSchema.parse(answer), answer);
+                }
+            }
+            for (const bad of [{ state: 'missed' }, { ready: undefined }, { ready: { id: 0, poke: 1 } }, { poke: 0 }]) {
+                const nightReward = { poke: 10_000, state: 'open', ready: null, ...bad };
+                assert.equal(MyGuildResponseSchema.safeParse({ ...older, nightReward }).success, false, JSON.stringify(bad));
+            }
+        });
+
         await it('founds with a valid name, tag and emblem, and declines without asking again by default', () => {
             const body = { name: 'Lamp Bearers', tag: 'LAMP', emblem, openToNewPlayers: false };
             assert.deepEqual(FoundGuildRequestSchema.parse(body), body);
@@ -362,6 +465,8 @@ async function runTests(): Promise<void> {
                 'put /pmd/guilds/mine/night',
                 'delete /pmd/guilds/mine/night',
                 'put /pmd/guilds/mine/night/coming',
+                'post /pmd/guilds/mine/night/part',
+                'post /pmd/guilds/night-reward/{id}/collect',
                 'put /pmd/guilds/mine/mark',
                 'post /pmd/admin/guilds/{id}/reset-name',
                 'post /pmd/admin/guilds/{id}/reset-tag',
@@ -379,6 +484,17 @@ async function runTests(): Promise<void> {
             assert.match(pmdApplyToGuild.description, /`joinWithoutAsking`/);
             assert.match(pmdApplyToGuild.description, /`GET \/pmd\/guilds\/mine`/);
             assert.match(pmdUpdateGuildSettings.description, /`joinWithoutAsking`/);
+        });
+
+        await it('limit night reports by a bucket of their own, and say where the reward is read', () => {
+            const { pmdGetMyGuild, pmdReportGuildNightPart } = pmdGuilds;
+            const bucket = (description: string) => /`(guilds-[a-z-]+)`/.exec(description)?.[1];
+            const own = bucket(pmdReportGuildNightPart.responses[429].description);
+            assert.equal(own, 'guilds-night-part');
+            for (const route of pmdGuildPlayerRoutes) {
+                if (route !== pmdReportGuildNightPart) assert.notEqual(bucket(route.responses[429].description), own, route.operationId);
+            }
+            assert.match(pmdGetMyGuild.description, /`nightReward`/);
         });
 
         await it('name each refusal by its error code', () => {
