@@ -194,6 +194,7 @@ export {
     isLegalMove,
     legalGateOpen,
     legalitySnapshot,
+    pitMiniBossesDrawn,
     pitMiniBossesOn,
 } from './legality';
 export type { GuardianSource, LegalitySnapshot } from './legality';
@@ -1998,6 +1999,7 @@ export {
     RunNumberSchema,
     ReceiptKeySchema,
     ReceiptKindSchema,
+    RecruitReceiptKindSchema,
     ReceiptRequestItemSchema,
     RequestReceiptsRequestSchema,
     RecruitReceiptSchema,
@@ -2029,6 +2031,7 @@ export type {
     RunNumberRequest,
     RunNumber,
     ReceiptKind,
+    RecruitReceiptKind,
     ReceiptRequestItem,
     RequestReceiptsRequest,
     RecruitReceipt,

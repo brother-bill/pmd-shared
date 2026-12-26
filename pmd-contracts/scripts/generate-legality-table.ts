@@ -46,6 +46,8 @@ import {
  *   strongest wild Pokémon on its last floor, by base stats and never a
  *   legendary, read from the spawn tables through `pitFloorInBand`. Which
  *   floors have one is the library's rule (`isPitMiniBossFloor`), not data.
+ *   Beside who it can be, the short list a run's seed draws it from
+ *   (`miniBossDraws`), in the order the game ranks them.
  * - **The pond**: its shinies (`fishShinyChance`) come once the town's pond
  *   opens, `isFeatureRemembered` of `TOWN_FEATURES`' pond row: its beat, its
  *   unlock gate or its slow path (town-features.ts).
@@ -118,7 +120,7 @@ interface Table {
     learnsets: Record<string, { learnable: number[]; event: number[] }>;
     guardians: Guardian[];
     legendaries: string[];
-    pit: { segmentFloors: number; miniBosses: string[][] };
+    pit: { segmentFloors: number; miniBosses: string[][]; miniBossDraws: string[][][] };
     opens: { pit: Gate; raid: Gate; pond: Gate };
 }
 
@@ -263,6 +265,11 @@ export function strongestOf(totals: ReadonlyMap<string, number>): string[] {
     const ranked = [...totals].sort(([a, x], [b, y]) => y - x || compare(a, b));
     const last = ranked[Math.min(MINI_BOSS_CHOICES, ranked.length) - 1]?.[1] ?? 0;
     return ranked.filter(([, total]) => total >= last).map(([species]) => species);
+}
+
+/** The exact `MINI_BOSS_CHOICES` the game draws from, in its order: strongest first, a tie by name (`pitMiniBossSpecies`). */
+export function drawnFrom(totals: ReadonlyMap<string, number>): string[] {
+    return strongestOf(totals).slice(0, MINI_BOSS_CHOICES);
 }
 
 /** Evaluate all runtime imports; exported for deterministic input-integrity tests. */
@@ -432,16 +439,17 @@ export async function evaluateTable(
     }
 
     // The Pit's mini bosses: per segment, the strongest wild Pokémon of its
-    // last floor. A rest floor (doc 97) in the segment leaves one fighting
-    // floor fewer to lay the spawn bands onto (`pitSegmentSlot`), which can
-    // let more species onto the last one, so both readings count.
+    // last floor. A floor without wild Pokémon in the segment (the mini boss's
+    // own, a rest floor of doc 97) leaves one fighting floor fewer to lay the
+    // spawn bands onto (`pitSegmentSlot`), which can let more species onto the
+    // last one, so every reading counts.
     const inBand = pitFloorInBand as (
         floor: number,
         band: readonly [number, number] | undefined,
         dungeonFloors: number,
         slot: { at: number; of: number },
     ) => unknown;
-    const miniBosses = guardians.map(({ dungeon }, segment) => {
+    const wildTotalsOf = (dungeon: string, segment: number) => {
         const table = Object.hasOwn(spawnTables, dungeon) ? (spawnTables as Record<string, unknown>)[dungeon] : undefined;
         if (!Array.isArray(table) || table.length === 0) throw new Error(`No spawn table for ${dungeon}`);
         const dungeonFloors = (registry[segment] as { floors?: unknown }).floors;
@@ -449,8 +457,8 @@ export async function evaluateTable(
             throw new Error(`Invalid floors for ${dungeon}`);
         }
         const lastFloor = (segment + 1) * floors;
-        const candidates = new Set<string>();
-        for (const fighting of new Set([floors, Math.max(1, floors - 1)])) {
+        /** Species → base stat total of the last floor, its bands laid onto `fighting` floors. */
+        return (fighting: number): Map<string, number> => {
             const totals = new Map<string, number>();
             for (const raw of table as unknown[]) {
                 const entry = raw as { species?: unknown; floors?: [number, number] };
@@ -463,10 +471,20 @@ export async function evaluateTable(
                 if (!Object.hasOwn(learnsets, wild)) throw new Error(`Wild ${wild} in ${dungeon} is not a species`);
                 totals.set(wild, baseStatTotal(generation(9).species.get(wild), wild));
             }
-            for (const species of strongestOf(totals)) candidates.add(species);
-        }
+            return totals;
+        };
+    };
+    const miniBosses: string[][] = [];
+    const miniBossDraws: string[][][] = [];
+    guardians.forEach(({ dungeon }, segment) => {
+        const totalsOver = wildTotalsOf(dungeon, segment);
+        const overFloors = (counts: number[]) => [...new Set(counts.map(count => Math.max(1, count)))].map(totalsOver);
+        const candidates = new Set(overFloors([floors, floors - 1, floors - 2]).flatMap(strongestOf));
         if (candidates.size === 0) throw new Error(`No mini boss for ${dungeon}`);
-        return [...candidates].sort(compare);
+        miniBosses.push([...candidates].sort(compare));
+        // The run draws from the floors above it, without or with a rest floor among them.
+        const draws = overFloors([floors - 1, floors - 2]).map(drawnFrom);
+        miniBossDraws.push(draws.filter((draw, i) => i === 0 || draw.join() !== draws[0].join()));
     });
 
     // The pond: `isFeatureRemembered`, its beat or either gate.
@@ -492,7 +510,7 @@ export async function evaluateTable(
         learnsets: Object.fromEntries(Object.entries(learnsets).sort(([a], [b]) => compare(a, b))),
         guardians,
         legendaries: legendaries.sort(compare),
-        pit: { segmentFloors: floors, miniBosses },
+        pit: { segmentFloors: floors, miniBosses, miniBossDraws },
         opens: { pit: specials, raid: specials, pond: pondGate },
     };
     const inputs = [...hashes, ...parsed, ...pins].sort(([a], [b]) => compare(a, b));
@@ -588,6 +606,12 @@ function render(
         '         * included, never a legendary (`pitMiniBossesOn`).',
         '         */',
         '        readonly miniBosses: readonly (readonly string[])[];',
+        '        /**',
+        '         * By segment too: the three a run\'s seed draws its mini boss from,',
+        '         * strongest first (`pitMiniBossesDrawn`). A second list where a rest floor',
+        '         * in the segment changes them.',
+        '         */',
+        '        readonly miniBossDraws: readonly (readonly (readonly string[])[])[];',
         '    };',
         '    /**',
         '     * When each source past the guardians opens: the Pit and the weekly raid',
@@ -628,6 +652,12 @@ function render(
         '        miniBosses: [',
         ...table.pit.miniBosses.map(
             (species, i) => `            [${species.map(s => json(s)).join(', ')}], // ${table.guardians[i].dungeon}`,
+        ),
+        '        ],',
+        '        miniBossDraws: [',
+        ...table.pit.miniBossDraws.map(
+            (draws, i) =>
+                `            [${draws.map(draw => `[${draw.map(s => json(s)).join(', ')}]`).join(', ')}], // ${table.guardians[i].dungeon}`,
         ),
         '        ],',
         '    },',

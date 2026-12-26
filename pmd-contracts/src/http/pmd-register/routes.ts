@@ -496,10 +496,11 @@ export const pmdRequestReceipts = defineRoute({
     summary: 'Get a receipt for each Pokémon that joined on a run',
     description: doc`
         Up to ${REGISTRATION_CONFIG.receiptsPerRequest} Pokémon at once, from any of the caller's runs: a wild
-        one, a dungeon's boss or a Pit trial's prize. A receipt says the
-        Pokémon joined on this account, and can be registered
-        (\`pmdRegisterReceipts\`) until its \`registerBy\`. Nothing is
-        registered yet.
+        one, a dungeon's boss, a Pit trial's prize or a mini boss of the Pit.
+        A receipt says the Pokémon joined on this account, and can be
+        registered (\`pmdRegisterReceipts\`) until its \`registerBy\`.
+        Nothing is registered yet. A mini boss counts as a boss, and its
+        receipt's \`kind\` is \`boss\`.
 
         Each item is answered on its own, in the request's order:
         \`issued\` with the receipt, or \`refused\` with a \`code\`

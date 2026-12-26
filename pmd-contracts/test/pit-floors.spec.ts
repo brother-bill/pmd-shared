@@ -10,6 +10,10 @@ import {
     isPitBossFloor,
     isPitMiniBossFloor,
     isPitRegisteredPrizeFloor,
+    PIT_ORDER_DAILY,
+    PIT_ORDER_VECTORS,
+    pitDungeonOn,
+    pitMiniBossesDrawn,
     pitMiniBossesOn,
 } from '../src';
 
@@ -86,6 +90,52 @@ void describe('who a mini boss can be', () => {
             assert.deepEqual(species.filter(isLegalLegendary), [], `floor ${floor}`);
             assert.equal(pitMiniBossesOn(floor + CYCLE), species, `floor ${floor + CYCLE}`);
         }
+    });
+
+    void it('follows the run\'s own order, and is nobody under one that names no dungeon', () => {
+        const { guardians, pit } = LEGALITY_TABLE;
+        const { day, dungeons } = PIT_ORDER_VECTORS.laps.find(({ lap, reshuffled }) => lap === 0 && !reshuffled)!;
+        const order = { pitDay: day, pitRule: PIT_ORDER_DAILY };
+        for (const floor of floorsTo(520).filter(isPitMiniBossFloor)) {
+            const row = guardians.findIndex(({ dungeon }) => dungeon === dungeons[floor / 5 - 1]);
+            assert.equal(pitMiniBossesOn(floor, order), pit.miniBosses[row], `floor ${floor}`);
+            assert.equal(pitMiniBossesOn(floor, { pitDay: day }), pitMiniBossesOn(floor), `floor ${floor}, fixed`);
+        }
+        for (const none of [{ pitRule: PIT_ORDER_DAILY }, { ...order, pitRule: 1_000 }]) {
+            assert.deepEqual(pitMiniBossesOn(10, none), []);
+            assert.deepEqual(pitMiniBossesDrawn(7, 10, none), []);
+        }
+    });
+
+    void it('is the one the game draws from the run\'s seed', () => {
+        // Computed by the game's own `pitMiniBossSpecies` over its spawn tables (2026-12-26).
+        const drawn: [layoutSeed: number, floor: number, species: string][] = [
+            [7, 10, 'Litleo'],
+            [7, 20, 'Archen'],
+            [7, 60, 'Larvesta'],
+            [0, 30, 'Misdreavus'],
+            [3285923094, 10, 'Dwebble'],
+            [3285923094, 130, 'Salamence'],
+            [4294967295, 40, 'Growlithe'],
+            [123456789, 110, 'Arctibax'],
+            [123456789, 99990, 'Nidoqueen'],
+        ];
+        for (const [seed, floor, species] of drawn) {
+            assert.deepEqual(pitMiniBossesDrawn(seed, floor), [species], `${seed}, floor ${floor}`);
+            assert.deepEqual(pitMiniBossesDrawn(seed | 0, floor), [species], `${seed | 0}, floor ${floor}`);
+        }
+        for (const floor of [0, 9, 50, 100]) assert.deepEqual(pitMiniBossesDrawn(7, floor), [], `floor ${floor}`);
+    });
+
+    void it('is drawn from those it can be, and everyone in the draw comes up', () => {
+        const { guardians, pit } = LEGALITY_TABLE;
+        assert.equal(pit.miniBossDraws.length, guardians.length);
+        pit.miniBossDraws.forEach((draws, row) => {
+            for (const species of draws.flat()) assert.ok(pit.miniBosses[row].includes(species), `${species}, ${guardians[row].dungeon}`);
+        });
+        const met = new Set(floorsTo(100).flatMap(seed => pitMiniBossesDrawn(seed, 10)));
+        assert.equal(pitDungeonOn({}, 10), 'frosty-forest');
+        assert.deepEqual([...met].sort(), ['Deerling', 'Dwebble', 'Litleo']);
     });
 
     void it('has a source in the table for every dungeon it is strongest in, with the Pit\'s gate', () => {

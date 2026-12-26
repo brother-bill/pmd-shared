@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import ts from 'typescript';
-import { evaluateTable, gateOf, readStringConstant, strongestOf } from './generate-legality-table';
+import { drawnFrom, evaluateTable, gateOf, readStringConstant, strongestOf } from './generate-legality-table';
 import { sameCatalogContent, sameGeneratedCatalog, type PackageLoader } from './pmd-source';
 
 const adapterPath = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
@@ -61,7 +61,7 @@ const inputs: Record<string, string> = {
         export const DUNGEON_SPAWN_TABLES: Record<string, unknown[]> = {
             'tiny-woods': [
                 wild('Mewtwo'), wild('Filler600', [1, 7]), wild('Undrawn'), wild('Filler500'), wild('Filler400', [1, 3]), wild('Filler400', [9, 10]),
-                wild('Zebstrika'), wild('Bidoof'), wild('Charmander'),
+                wild('Zebstrika'), wild('Bidoof'), wild('Charmander'), wild('Filler650', [1, 6]),
             ],
             // Up to its floor 8 of 10: on the last of four fighting floors, not of five.
             'frosty-forest': [wild('Filler600', [1, 8]), wild('Filler500'), wild('Filler400'), wild('Zebstrika'), wild('Charmander')],
@@ -200,7 +200,7 @@ function load(output: string) {
             moves: string[];
             guardians: { dungeon: string; species: string; joins: 'any' | 'shiny' }[];
             legendaries: string[];
-            pit: { segmentFloors: number; miniBosses: string[][] };
+            pit: { segmentFloors: number; miniBosses: string[][]; miniBossDraws: string[][][] };
             opens: Record<'pit' | 'raid' | 'pond', unknown>;
         };
         legalLearnset(species: string): { learnable: string[]; event: string[] } | undefined;
@@ -263,12 +263,22 @@ void it('emits the guardians in order, the legendaries, and when the Pit, the ra
 void it('emits who a mini boss can be: the strongest wild Pokémon on each segment\'s last floor', async () => {
     const { miniBosses } = load(await generate()).LEGALITY_TABLE.pit;
     assert.equal(miniBosses.length, 104, 'one row a segment');
-    // No legendary, nothing off the last floor, nothing undrawn; a second band counts; the tie for third is whole.
-    assert.deepEqual(miniBosses[0], ['Bidoof', 'Filler400', 'Filler500', 'Zebstrika']);
-    // Both readings of the segment: with a rest floor in it (four fighting floors) and without.
+    // No legendary, nothing off the last floor (Filler650), nothing undrawn; a second band counts; the tie for third is whole. Every reading of the
+    // segment, down to three fighting floors, whose last one Filler600 is on.
+    assert.deepEqual(miniBosses[0], ['Bidoof', 'Filler400', 'Filler500', 'Filler600', 'Zebstrika']);
     assert.deepEqual(miniBosses[1], ['Filler400', 'Filler500', 'Filler600', 'Zebstrika']);
     // Fewer than three wild species is all of them.
     assert.deepEqual(miniBosses[2], ['Charmander']);
+});
+
+void it('emits the three a mini boss is drawn from, strongest first, and both lists where a rest floor changes them', async () => {
+    const { miniBossDraws } = load(await generate()).LEGALITY_TABLE.pit;
+    assert.equal(miniBossDraws.length, 104, 'one row a segment');
+    // Filler600 lives on floors 1 to 7 of 10: on the last of three fighting floors, not of four. Bidoof wins the tie by name.
+    assert.deepEqual(miniBossDraws[0], [['Filler500', 'Filler400', 'Bidoof'], ['Filler600', 'Filler500', 'Filler400']]);
+    // On the last of either: one list.
+    assert.deepEqual(miniBossDraws[1], [['Filler600', 'Filler500', 'Filler400']]);
+    assert.deepEqual(miniBossDraws[2], [['Charmander']]);
 });
 
 void it('ranks by base stat total and keeps every species level with the third', () => {
@@ -276,6 +286,8 @@ void it('ranks by base stat total and keeps every species level with the third',
     assert.deepEqual(strongestOf(totals({ D: 1, C: 2, A: 4, B: 3 })), ['A', 'B', 'C']);
     assert.deepEqual(strongestOf(totals({ D: 2, C: 2, E: 2, A: 4, B: 3, F: 1 })), ['A', 'B', 'C', 'D', 'E']);
     assert.deepEqual(strongestOf(new Map()), []);
+    // The game itself breaks the tie by name.
+    assert.deepEqual(drawnFrom(totals({ E: 2, D: 2, C: 2, A: 4, B: 3 })), ['A', 'B', 'C']);
 });
 
 void it('a provenance-only change passes the check; a content change fails even content-only', async () => {
