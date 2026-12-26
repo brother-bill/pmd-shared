@@ -321,7 +321,7 @@ export const TRADE_RULES: Readonly<Record<string, TradeRule>> = Object.freeze({
     "gummi_table": { id: "gummi_table", category: "furniture", refBuy: 2400, refSell: 600, vaultEligible: true, band: "unique" },
     "gyaradosite": { id: "gyaradosite", category: "held", refBuy: 3000, refSell: 800, vaultEligible: false, band: "unique" },
     "hammock": { id: "hammock", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
-    "heal_seed": { id: "heal_seed", category: "seed", refBuy: 200, refSell: 60, vaultEligible: true, band: "uncommon" },
+    "heal_seed": { id: "heal_seed", category: "seed", refBuy: 100, refSell: 30, vaultEligible: true, band: "uncommon" },
     "hearth_chair": { id: "hearth_chair", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
     "hearth_chimney_hood": { id: "hearth_chimney_hood", category: "furniture", refBuy: 850, refSell: 210, vaultEligible: true, band: "rare" },
     "hearth_counter_corner": { id: "hearth_counter_corner", category: "furniture", refBuy: 260, refSell: 65, vaultEligible: true, band: "uncommon" },
