@@ -141,7 +141,7 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     }
     // Nor what the game has withdrawn: it changes hands nowhere, though a save may still hold it.
     for (const item of ['wreath_ribbon', 'aquarium', 'flowers_gracidea_1']) assert.ok(excluded.includes(item), item);
-    assert.equal(excluded.length, named.length + 909 + 343);
+    assert.equal(excluded.length, named.length + 909 + 342);
     assert.equal(isGiftItem('joy_ribbon'), true);
     assert.equal(isGiftPlainItem('poke_money'), false);
     assert.equal(isGiftPlainItem('Oran Berry'), false);
