@@ -220,6 +220,16 @@ export function raidWeekMonday(weekKey: string): string | null {
 }
 
 /**
+ * An ISO year-week that exists, e.g. `2026-W49`: the game week
+ * (`gameWeekKey`, rolling Monday 02:00 New York). `W53` only in a year that
+ * has one.
+ */
+export const RaidWeekKeySchema = z
+    .string()
+    .regex(/^\d{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$/)
+    .refine(weekKey => addRaidWeeks(weekKey, 0) !== null, { message: 'Not an ISO week' });
+
+/**
  * The raid for `weekKey`: its stored override when there is one, else the
  * rotation's (`raidForWeekKey`). Null when `weekKey` is malformed, override
  * or not.

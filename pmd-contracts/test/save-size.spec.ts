@@ -93,6 +93,13 @@ const ROWS_WITH_COLLAPSE_RECEIPTS = 56;
 const DAMAGING_MOVES_GEN9 = 471;
 const moveRankId = (n: number) => `damaging${n.toString().padStart(7, '0')}`;
 
+/**
+ * `iqSkillsOff` at its longest: a Pokémon is offered the skills of its own IQ
+ * group, 24 for every group in pmd-online's table (2026-12-24), and the
+ * longest skill name there is 21 characters.
+ */
+const everyIqSkillOff = Array.from({ length: 24 }, (_, i) => `skill ${i}`.padEnd(21, 'x'));
+
 function rosterEntry(n: number) {
     return {
         id: uuid(n),
@@ -102,6 +109,7 @@ function rosterEntry(n: number) {
         xp: 9_999_999,
         moves,
         pp: [40, 40, 40, 40],
+        moveLinks: [false, false, false],
         heldItem: 'choice_specs_of_the_wise',
         heldItemSticky: true,
         arrivedAs: { id: 'x'.repeat(40), name: 'X'.repeat(64) },
@@ -439,6 +447,19 @@ void describe('save size (audit LIB-33)', () => {
             bytes * 4 >= SAVE_LIMITS.maxBodyBytes,
             `${bytes} bytes is under a quarter of the ceiling`,
         );
+    });
+
+    void it('still fits with every IQ skill switched off on every Pokémon of a full roster', () => {
+        // Kept out of the 2x worst case above: skills start on and are
+        // switched off one at a time by hand, so this is 24,000 presses. It
+        // may eat into that headroom, never reach the ceiling.
+        const blob = worstCaseBlob();
+        const roster = blob.roster.map(entry => ({ ...entry, iqSkillsOff: everyIqSkillOff }));
+        const put = { ...blob, roster, basedOnRevision: 999_999 };
+        assert.equal(PutSaveRequestSchema.safeParse(put).success, true);
+        const bytes = serializedSaveBytes(put);
+        console.info(`[save-size] with every IQ skill off: ${bytes} bytes (ceiling ${SAVE_LIMITS.maxBodyBytes})`);
+        assert.ok(bytes * 1.5 <= SAVE_LIMITS.maxBodyBytes, `${bytes} bytes leaves under 1.5x headroom`);
     });
 
     void it('measures the wire save without its roster, which the roster rows carry instead (doc 96 §9 step 8)', () => {

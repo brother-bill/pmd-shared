@@ -1,6 +1,7 @@
 import { EVOLUTION_EDGES } from './evolution-edges.generated';
 import { isGiftItem } from './gift-catalog.generated';
 import { giftLearnset } from './gift-learnsets.generated';
+import { isLegalLegendary } from './legality';
 import { legalLearnset } from './legality-table.generated';
 import { REGISTER_FORM_SWAPS } from './register';
 import { findSpecies, speciesById, toShowdownId } from './species-catalog';
@@ -26,6 +27,8 @@ export const TRAVEL_RULES = {
     minecraftLevelMax: 50,
     /** Sends an account may make in a game day (`gameDayKey`), to each game. */
     sendsPerDay: 10,
+    /** How many of the day's sends to Minecraft may be legendaries (`isTravelLegendary`). */
+    minecraftLegendariesPerDay: 1,
 } as const;
 
 // ── moves ───────────────────────────────────────────────────────────────────
@@ -127,6 +130,20 @@ export function travelMoves(
 ): string[] {
     const allowed = new Set([...travelLearnableMoves(species), ...brought.map(toShowdownId)]);
     return moves.map(toShowdownId).filter(move => allowed.has(move));
+}
+
+// ── legendaries ─────────────────────────────────────────────────────────────
+
+/**
+ * Whether `species` (a name or an id) is a legendary or a mythical, as
+ * pmd-online counts them (`isLegendarySpecies`). A form counts as its species
+ * does. False for a species the catalogue does not know.
+ */
+export function isTravelLegendary(species: string): boolean {
+    const entry = findSpecies(species);
+    if (!entry) return false;
+    const base = speciesById(entry.baseSpecies);
+    return isLegalLegendary(entry.name) || (base !== undefined && isLegalLegendary(base.name));
 }
 
 // ── levels ──────────────────────────────────────────────────────────────────

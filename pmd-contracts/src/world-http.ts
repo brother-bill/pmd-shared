@@ -10,9 +10,10 @@ import {
 /**
  * pmd-world's own HTTP routes (`apps/pmd-world/src/server.ts`), beside its
  * WebSocket: the public directory and population a game page reads, and the
- * two probes. GET only; the relay answers HEAD on each as it does GET, with
+ * two probes. The relay answers HEAD on each GET as it does the GET, with
  * the headers and no body, and a CORS preflight on `/worlds` and
- * `/population`.
+ * `/population`. Beside them, the one route api-time calls:
+ * `POST /guild-marks`.
  *
  * These definitions are pmd-world's contract: libs/contracts builds the
  * registered OpenAPI document `openapi/pmd-world.yaml` from them
@@ -20,7 +21,7 @@ import {
  * routes it serves, and the bodies it answers with, to that document. The
  * WebSocket is the AsyncAPI document beside it, `asyncapi/pmd-world.yaml`.
  *
- * Every route is public: none reads a credential, and none takes input
+ * Every GET is public: none reads a credential, and none takes input
  * a caller could get wrong, so none answers a 4xx (the document's lint
  * exceptions say so, in libs/contracts' `.redocly.lint-ignore.yaml`).
  */
@@ -168,10 +169,51 @@ export const getWorldVersionRoute = defineRoute({
     },
 });
 
+/** The most bytes `POST /guild-marks` reads of a body. A token is a few hundred. */
+export const WORLD_GUILD_MARK_BODY_MAX_BYTES = 2_048;
+
+/** `POST /guild-marks`: the guild mark token (`WorldGuildMarkTokenClaimsSchema`), a compact HS256 JWT. */
+export const WorldGuildMarkUpdateSchema = z.object({
+    token: z.string().min(1).max(1_024).meta({ description: 'The guild mark token, signed by api-time.' }),
+});
+export type WorldGuildMarkUpdate = z.infer<typeof WorldGuildMarkUpdateSchema>;
+
+/** The relay's refusal of a request, by a fixed word. */
+export const WorldHttpErrorSchema = z.object({
+    error: z.string().min(1).max(64).meta({ description: 'Which refusal.' }),
+});
+
+export const updateWorldGuildMarkRoute = defineRoute({
+    operationId: 'updateWorldGuildMark',
+    method: 'post',
+    path: '/guild-marks',
+    tags: ['Worlds'],
+    security: [],
+    summary: 'A guild\'s tag or emblem changed',
+    description: doc`
+        For api-time alone. The body's token says a guild's mark as it is
+        now; the relay puts it on every player in town who wears that
+        guild's, who then need no new ticket. It touches nobody else and
+        answers the same whether anybody wears it. A token older than the
+        last one for that guild changes nothing.
+
+        The token is the credential: an HS256 JWT signed with the world
+        ticket's key, its \`aud\` \`pmd-world-guild-mark\`, live for at most a
+        minute (\`WorldGuildMarkTokenClaimsSchema\` in pmd-contracts).
+    `,
+    body: WorldGuildMarkUpdateSchema,
+    responses: {
+        204: { description: 'Taken' },
+        400: { description: '`bad_request`: not JSON with a `token`, or longer than the relay reads', body: WorldHttpErrorSchema },
+        401: { description: '`unauthorized`: the token is not valid and live', body: WorldHttpErrorSchema },
+    },
+});
+
 /** Every route, in the document's order. */
 export const worldHttpRoutes = [
     getWorldDirectoryRoute,
     getWorldPopulationRoute,
+    updateWorldGuildMarkRoute,
     getWorldHealthRoute,
     getWorldVersionRoute,
 ] as const;

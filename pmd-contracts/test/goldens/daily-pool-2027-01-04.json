@@ -1,0 +1,140 @@
+{
+    "pools": {
+        "tiny-woods": [
+            {
+                "id": "daily-2027-01-04-tiny-woods-0",
+                "kind": "daily",
+                "type": "deliver-item",
+                "dungeonId": "tiny-woods",
+                "targetFloor": 3,
+                "client": "Seedot",
+                "difficulty": 1,
+                "reward": {
+                    "money": 110,
+                    "rp": 11
+                },
+                "expiresAt": "2027-01-04T23:59:59.999Z",
+                "target": "big_apple"
+            },
+            {
+                "id": "daily-2027-01-04-tiny-woods-1",
+                "kind": "daily",
+                "type": "find-item",
+                "dungeonId": "tiny-woods",
+                "targetFloor": 2,
+                "client": "Shroomish",
+                "difficulty": 1,
+                "reward": {
+                    "money": 100,
+                    "rp": 10
+                },
+                "expiresAt": "2027-01-04T23:59:59.999Z",
+                "target": "oran_berry"
+            },
+            {
+                "id": "daily-2027-01-04-tiny-woods-2",
+                "kind": "daily",
+                "type": "defeat-outlaw",
+                "dungeonId": "tiny-woods",
+                "targetFloor": 2,
+                "client": "Wurmple",
+                "difficulty": 1,
+                "reward": {
+                    "money": 100,
+                    "rp": 10,
+                    "item": "electric_gummi"
+                },
+                "expiresAt": "2027-01-04T23:59:59.999Z",
+                "target": "Gligar"
+            }
+        ],
+        "silent-chasm": [
+            {
+                "id": "daily-2027-01-04-silent-chasm-0",
+                "kind": "daily",
+                "type": "defeat-outlaw",
+                "dungeonId": "silent-chasm",
+                "targetFloor": 39,
+                "client": "Greavard",
+                "difficulty": 5,
+                "reward": {
+                    "money": 8340,
+                    "rp": 834,
+                    "item": "rainbow_gummi"
+                },
+                "expiresAt": "2027-01-04T23:59:59.999Z",
+                "target": "Sneasel"
+            },
+            {
+                "id": "daily-2027-01-04-silent-chasm-1",
+                "kind": "daily",
+                "type": "deliver-item",
+                "dungeonId": "silent-chasm",
+                "targetFloor": 87,
+                "client": "Drifloon",
+                "difficulty": 5,
+                "reward": {
+                    "money": 21230,
+                    "rp": 2123,
+                    "item": "box_pretty"
+                },
+                "expiresAt": "2027-01-04T23:59:59.999Z",
+                "target": "totter_seed"
+            },
+            {
+                "id": "daily-2027-01-04-silent-chasm-2",
+                "kind": "daily",
+                "type": "find-item",
+                "dungeonId": "silent-chasm",
+                "targetFloor": 22,
+                "client": "Phantump",
+                "difficulty": 5,
+                "reward": {
+                    "money": 5700,
+                    "rp": 570,
+                    "item": "box_dainty"
+                },
+                "expiresAt": "2027-01-04T23:59:59.999Z",
+                "target": "box_deluxe",
+                "variant": "treasure-hunt"
+            }
+        ]
+    },
+    "boards": {
+        "1": [
+            "daily-2027-01-04-tiny-woods-0",
+            "daily-2027-01-04-tiny-woods-1",
+            "daily-2027-01-04-tiny-woods-2"
+        ],
+        "12": [
+            "daily-2027-01-04-purity-forest-0",
+            "daily-2027-01-04-mt-faraway-0",
+            "daily-2027-01-04-surrounded-sea-0",
+            "daily-2027-01-04-northwind-field-0",
+            "daily-2027-01-04-purity-forest-1",
+            "daily-2027-01-04-mt-thunder-0",
+            "daily-2027-01-04-buried-relic-0",
+            "daily-2027-01-04-lightning-field-0"
+        ],
+        "60": [
+            "daily-2027-01-04-sky-peak-7th-pass-0",
+            "daily-2027-01-04-darknight-relic-0",
+            "daily-2027-01-04-amp-plains-0",
+            "daily-2027-01-04-temporal-tower-0",
+            "daily-2027-01-04-sky-peak-summit-0",
+            "daily-2027-01-04-great-canyon-0",
+            "daily-2027-01-04-mt-thunder-0",
+            "daily-2027-01-04-buried-relic-0"
+        ],
+        "104": [
+            "daily-2027-01-04-silent-chasm-0",
+            "daily-2027-01-04-northern-range-peak-0",
+            "daily-2027-01-04-side-path-0",
+            "daily-2027-01-04-darknight-relic-0",
+            "daily-2027-01-04-thunderwave-cave-0",
+            "daily-2027-01-04-amp-plains-0",
+            "daily-2027-01-04-mt-thunder-0",
+            "daily-2027-01-04-buried-relic-0"
+        ]
+    }
+}

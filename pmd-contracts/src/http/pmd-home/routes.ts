@@ -293,7 +293,8 @@ export const pmdGetWorldPlayerCard = defineRoute({
         them: \`self\`, \`friend\`, \`incoming\` (their request to the
         caller is pending), \`outgoing\` (the caller's to them) or \`none\`.
         With \`incoming\` or \`outgoing\`, \`requestId\` is that request's id,
-        to accept or decline it.
+        to accept or decline it. The card's \`guild\` is the guild they
+        wear, absent alike for a player in none and one who hides their mark.
 
         Refused 404 \`player-gone\` when the token does not verify, has
         expired, was minted for another account (its \`by\` is not the

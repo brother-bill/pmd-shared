@@ -117,7 +117,7 @@
                     "dungeonId": "rock-path"
                 }
             ],
-            "generatorVersion": 21,
+            "generatorVersion": 22,
             "contents": "rerolled"
         },
         "2027-03-14": {
@@ -177,7 +177,7 @@
                     "dungeonId": "golden-chamber"
                 }
             ],
-            "generatorVersion": 21,
+            "generatorVersion": 22,
             "contents": "rerolled"
         }
     },
@@ -463,7 +463,7 @@
                     "dungeonId": "rock-path"
                 }
             ],
-            "generatorVersion": 21,
+            "generatorVersion": 22,
             "contents": "pinned",
             "preset": {
                 "id": "rough-scales",

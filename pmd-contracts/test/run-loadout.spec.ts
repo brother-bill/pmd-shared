@@ -101,6 +101,17 @@ void describe('Rest and leave (#6247)', () => {
         assert.equal(SuspendedRunStateSchema.safeParse(bare).success, true);
     });
 
+    void it('takes a Pit run on floor 1,500 up with the save and back on its answer', () => {
+        const deep = { ...suspended, dungeonId: 'the-pit', floor: 1500 };
+        assert.deepEqual(PutSaveRequestSchema.shape.suspendedRun.parse(deep), deep);
+        const record = { ...deep, slot: 1, storedAt: '2026-12-09T13:40:01.000Z' };
+        const answer = { savedAt: null, schemaVersion: null, blob: null, suspendedRun: record };
+        assert.deepEqual(SaveResponseSchema.parse(answer).suspendedRun, record);
+        assert.equal(SuspendedRunStateSchema.safeParse({ ...deep, floor: RUN_LOADOUT_LIMITS.maxFloor }).success, true);
+        assert.equal(SuspendedRunStateSchema.safeParse({ ...deep, floor: RUN_LOADOUT_LIMITS.maxFloor + 1 }).success, false);
+        assert.equal(SuspendedRunStateSchema.safeParse({ ...deep, floor: 1500.5 }).success, false);
+    });
+
     void it('comes back on the slot\'s save answer with its slot and receipt, or null', () => {
         const record = { ...suspended, slot: 1, storedAt: '2026-12-09T13:40:01.000Z' };
         assert.deepEqual(SuspendedRunRecordSchema.parse(record), record);

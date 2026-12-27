@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GuildMarkSchema } from './guild-mark';
 import { pageOf } from './paging';
 
 /**
@@ -77,9 +78,15 @@ export const HOME_LIMITS = {
     /**
      * The whole pack home as UTF-8 JSON, for the stored upload and for the
      * copy a live host sends alike. A home of `packPieces` real pieces takes
-     * about 30 kB; the server reads 100 kB of a body, which the old rooms share.
+     * about 30 kB; the server reads 100 kB of a body, which the old rooms and
+     * the yard share.
      */
     packBytes: 48 * 1024,
+    /** Pieces standing in the yard (`HomeYardSchema`), and the whole yard as UTF-8 JSON. */
+    yardPieces: 140,
+    yardBytes: 16 * 1024,
+    /** How many yard cells from its own place the house or the shop may stand, each way (`HomeSpotsSchema`). */
+    cellsAway: 32,
 } as const;
 
 /**
@@ -362,6 +369,45 @@ const PACK_REACH = 64;
 const packMeters = z.number().min(-PACK_REACH).max(PACK_REACH);
 const packWhole = z.number().int().min(0).max(9999);
 
+/** One piece of a pack home, or of its yard. */
+const HomePackPieceSchema = z.strictObject({
+    /** The pack's room file it is from, and its name there. */
+    f: packWhole,
+    n: z.string().min(1).max(48),
+    /** Which one of its name it is; absent for the first. */
+    c: packWhole.optional(),
+    /** The middle of its underside; `y` is absent on the floor. */
+    x: packMeters,
+    y: packMeters.optional(),
+    z: packMeters,
+    /** Degrees; absent as the pack stood it. */
+    t: z.number().min(0).lt(360).optional(),
+    /** Which piece of this list it stands on. */
+    o: packWhole.optional(),
+});
+
+/** Refuses a list in which a piece stands on none of it, or pieces hold each other up. */
+function checkPiecesStand({ pieces }: { pieces: z.infer<typeof HomePackPieceSchema>[] }, ctx: z.RefinementCtx): void {
+    /** The pieces known to stand on the floor in the end. */
+    const held = new Set<number>();
+    pieces.forEach((_, index) => {
+        const way: number[] = [];
+        const met = new Set<number>();
+        let at: number | undefined = index;
+        // `o` may be no place in a list at all (-1, 0.5): its own bounds are reported, but this still runs.
+        while (at !== undefined && at in pieces && !held.has(at) && !met.has(at)) {
+            way.push(at);
+            met.add(at);
+            at = pieces[at].o;
+        }
+        if (at !== undefined && !held.has(at)) {
+            ctx.addIssue({ code: 'custom', path: ['pieces', index, 'o'], message: 'A piece stands on another of the list, and the last of them on the floor' });
+        } else for (const each of way) held.add(each);
+    });
+}
+
+const jsonBytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+
 /**
  * The home built of the furniture packs, as a visitor is given it: its rooms
  * and what stands in them. Never what the owner has, wants or designed.
@@ -404,43 +450,63 @@ export const HomePackSchema = z.strictObject({
         at: packMeters,
         window: z.string().max(16),
     })).refine(ways => Object.keys(ways).length <= HOME_LIMITS.packWays, 'Too many stretches of wall'),
-    pieces: z.array(z.strictObject({
-        /** The pack's room file it is from, and its name there. */
-        f: packWhole,
-        n: z.string().min(1).max(48),
-        /** Which one of its name it is; absent for the first. */
-        c: packWhole.optional(),
-        /** The middle of its underside; `y` is absent on the floor. */
-        x: packMeters,
-        y: packMeters.optional(),
-        z: packMeters,
-        /** Degrees; absent as the pack stood it. */
-        t: z.number().min(0).lt(360).optional(),
-        /** Which piece of this list it stands on. */
-        o: packWhole.optional(),
-    })).max(HOME_LIMITS.packPieces),
+    pieces: z.array(HomePackPieceSchema).max(HOME_LIMITS.packPieces),
 }).superRefine((home, ctx) => {
-    const { pieces } = home;
-    /** The pieces known to stand on the floor in the end. */
-    const held = new Set<number>();
-    pieces.forEach((_, index) => {
-        const way: number[] = [];
-        const met = new Set<number>();
-        let at: number | undefined = index;
-        while (at !== undefined && at < pieces.length && !held.has(at) && !met.has(at)) {
-            way.push(at);
-            met.add(at);
-            at = pieces[at].o;
-        }
-        if (at !== undefined && !held.has(at)) {
-            ctx.addIssue({ code: 'custom', path: ['pieces', index, 'o'], message: 'A piece stands on another of the list, and the last of them on the floor' });
-        } else for (const each of way) held.add(each);
-    });
-    if (new TextEncoder().encode(JSON.stringify(home)).length > HOME_LIMITS.packBytes) {
+    checkPiecesStand(home, ctx);
+    if (jsonBytes(home) > HOME_LIMITS.packBytes) {
         ctx.addIssue({ code: 'custom', message: 'The home is too large to send' });
     }
 });
 export type HomePack = z.infer<typeof HomePackSchema>;
+
+/**
+ * What stands in the yard of a home, as a visitor is given it. Never what the
+ * owner has or tracks.
+ *
+ * The pieces are a pack home's own, with two differences: `x` and `z` are
+ * meters from the middle of the yard, and `f` 9999 is no room file but the
+ * nature models, `n` being the model's name. `o` counts within this list,
+ * never into the pack's.
+ *
+ * It stands beside `pack` and not inside it, because `HomePackSchema` is
+ * strict: an older reader would refuse the whole home over a key it does not
+ * know. A yard needs no pack. One with nothing in it is left out.
+ *
+ * ⚠️ **api-time ships this before pmd-online sends it.** An api-time or a
+ * client without it drops the key and shows the camp without these pieces,
+ * with no error anywhere.
+ */
+export const HomeYardSchema = z.strictObject({
+    pieces: z.array(HomePackPieceSchema).min(1).max(HOME_LIMITS.yardPieces),
+}).superRefine((yard, ctx) => {
+    checkPiecesStand(yard, ctx);
+    if (jsonBytes(yard) > HOME_LIMITS.yardBytes) {
+        ctx.addIssue({ code: 'custom', message: 'The yard is too large to send' });
+    }
+});
+export type HomeYard = z.infer<typeof HomeYardSchema>;
+
+/** So many whole yard cells right of and below where the camp itself puts something. */
+const CellsAwaySchema = z.strictObject({
+    x: z.number().int().min(-HOME_LIMITS.cellsAway).max(HOME_LIMITS.cellsAway),
+    y: z.number().int().min(-HOME_LIMITS.cellsAway).max(HOME_LIMITS.cellsAway),
+});
+
+/**
+ * Where the owner moved their house and Sudowoodo's shop on the home's
+ * `terrain`. A reader checks both against its own map of that camp before it
+ * stands anything there, and falls back to the camp's own places: nothing
+ * here promises that they fit. A home with neither moved leaves it out.
+ *
+ * ⚠️ **api-time ships this before pmd-online sends it.** An api-time or a
+ * client without it drops the key and shows the house in the middle of the
+ * yard, with no error anywhere.
+ */
+export const HomeSpotsSchema = z.strictObject({
+    house: CellsAwaySchema.optional(),
+    shop: CellsAwaySchema.optional(),
+});
+export type HomeSpots = z.infer<typeof HomeSpotsSchema>;
 
 const VisitorPmdHomeSchema = z.object({
     /** 0 is the free campsite: its one room is the tent (see superRefine). */
@@ -465,6 +531,10 @@ const VisitorPmdHomeSchema = z.object({
     updatedAt: z.string().max(32),
     /** The home of the furniture packs, when there is one: shown in place of `rooms` by a client that can. */
     pack: HomePackSchema.optional(),
+    /** What stands in its yard, with or without a `pack`. */
+    yard: HomeYardSchema.optional(),
+    /** Where its house and Sudowoodo's shop stand, when the owner moved either. */
+    spots: HomeSpotsSchema.optional(),
 }).superRefine((home, ctx) => {
     const ids = home.rooms.map(room => room.id);
     if (home.tier === 0) {
@@ -501,6 +571,8 @@ const HomeWireOutputSchema = z.object({
     rankTier: VisitorPmdHomeSchema.shape.rankTier.optional(),
     updatedAt: LegacyPmdHomeSchema.shape.updatedAt,
     pack: VisitorPmdHomeSchema.shape.pack,
+    yard: VisitorPmdHomeSchema.shape.yard,
+    spots: VisitorPmdHomeSchema.shape.spots,
 });
 export const PmdHomeSchema = z.union([VisitorPmdHomeSchema, LegacyPmdHomeSchema])
     // Zod's pipe type requires the fieldwise object input. This exact identity
@@ -609,6 +681,15 @@ export const PlayerCardSchema = z.object({
      * homes, visits and the world card.
      */
     badges: z.array(PlayerBadgeIdSchema).max(PLAYER_BADGES_MAX).optional(),
+    /**
+     * The guild the player wears (pmd-online doc 102 §4, idea 5). api-time
+     * puts it on the world card (`pmdGetWorldPlayerCard`) only. Absent for a
+     * player who is in no guild and for one who hides their mark, with
+     * nothing to tell the two apart, and from an older api-time. One this
+     * build cannot read (an emblem part added later) costs the mark, never
+     * the card.
+     */
+    guild: GuildMarkSchema.optional().catch(undefined),
 });
 export type PlayerCard = z.infer<typeof PlayerCardSchema>;
 

@@ -63,3 +63,20 @@ void describe('UnlockRunRefSchema.party', () => {
         assert.equal(UnlockRunRefSchema.safeParse({ ...RUN, party: 'yes' }).success, false);
     });
 });
+
+void describe('the Pit order on a run\'s record', () => {
+    const PIT_RUN: UnlockRunRef = { dungeonId: 'the-pit', floor: 100, seed: '7' };
+
+    void it('is optional, and carries the day and the rule, a newer rule included', () => {
+        assert.deepEqual(UnlockRunRefSchema.parse(PIT_RUN), PIT_RUN);
+        for (const order of [{ pitDay: '2027-01-04', pitRule: 1 }, { pitRule: 0 }, { pitDay: '2027-01-04', pitRule: 9 }]) {
+            assert.deepEqual(UnlockRunRefSchema.parse({ ...PIT_RUN, ...order }), { ...PIT_RUN, ...order });
+        }
+    });
+
+    void it('is a day key and a whole number', () => {
+        for (const order of [{ pitDay: 'today' }, { pitDay: '2027-1-4' }, { pitRule: -1 }, { pitRule: 1.5 }]) {
+            assert.equal(UnlockRunRefSchema.safeParse({ ...PIT_RUN, ...order }).success, false, JSON.stringify(order));
+        }
+    });
+});

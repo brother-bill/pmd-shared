@@ -1,7 +1,9 @@
 import { LEGALITY_TABLE, type LegalGate } from './legality-table.generated';
+import { pitDungeonOn, type PitRunOrder } from './pit-order';
 import { rankTierForRp } from './register';
+import { mixSeed, mulberry32 } from './rng';
 import type { PmdSaveBlob } from './save-schema';
-import { PIT_BOSS_INTERVAL } from './unlock-ledger';
+import { isPitMiniBossFloor, PIT_BOSS_INTERVAL, PIT_MINI_BOSS_INTERVAL } from './unlock-ledger';
 
 /**
  * Reading the legality table (legality-table.generated.ts) against a save:
@@ -101,12 +103,76 @@ export function describeLegalGate(gate: LegalGate): string {
 
 /** Where a boss recruit of one species can honestly come from, and what opens it. */
 export interface GuardianSource {
-    readonly kind: 'revisit' | 'pit';
-    /** The guardian's dungeon (`revisit`), or the dungeon whose segment holds the Pit trial (`pit`). */
+    readonly kind: 'revisit' | 'pit' | 'pit-mini-boss';
+    /** The guardian's dungeon (`revisit`), or the dungeon whose segment the Pit floor is in (the other two). */
     readonly dungeon: string;
-    /** The first Pit floor whose trial is this guardian (`pit` only). */
+    /**
+     * The first Pit floor in that segment whose trial (`pit`) or mini boss
+     * (`pit-mini-boss`) can be this species in the fixed order
+     * (`PIT_ORDER_FIXED`). Absent for one only an order of the day puts there.
+     */
     readonly floor?: number;
+    /** The coats it joins in here: `shiny` for a Pit trial and a boss that fights as a group; `any` for the Pit's mini bosses. */
+    readonly joins: 'any' | 'shiny';
     readonly gate: LegalGate;
+}
+
+/** Which segment of the Pit `floor` is in, in the fixed order: an index into `guardians` (pmd-online's `pitSegmentDef`). */
+function pitSegmentOf(floor: number): number {
+    return Math.floor((floor - 1) / LEGALITY_TABLE.pit.segmentFloors) % LEGALITY_TABLE.guardians.length;
+}
+
+/**
+ * The table's row for the mini boss on Pit floor `floor` of a run laid out by
+ * `order`. Undefined on a floor with no mini boss, and for an order that names
+ * no dungeon there (`pitDungeonOn`).
+ *
+ * The table lists each segment's last floor, which is where every mini boss
+ * is: `PIT_MINI_BOSS_INTERVAL` is a multiple of `segmentFloors`.
+ */
+function miniBossRow(floor: number, order: PitRunOrder): number | undefined {
+    if (!isPitMiniBossFloor(floor)) return undefined;
+    const dungeon = pitDungeonOn(order, floor);
+    const row = LEGALITY_TABLE.guardians.findIndex(guardian => guardian.dungeon === dungeon);
+    return row < 0 ? undefined : row;
+}
+
+/**
+ * Who the mini boss on Pit floor `floor` can be on a run laid out by `order`,
+ * the fixed order by default, sorted by name: that floor's strongest wild
+ * Pokémon, never a legendary (pmd-online doc 103 §2.2). The run's seed picks
+ * one (`pitMiniBossesDrawn`). Empty on a floor with no mini boss, and for an
+ * order that names no dungeon there.
+ */
+export function pitMiniBossesOn(floor: number, order: PitRunOrder = {}): readonly string[] {
+    const row = miniBossRow(floor, order);
+    return row === undefined ? [] : LEGALITY_TABLE.pit.miniBosses[row];
+}
+
+/** Salt of the stream a run's mini bosses are drawn on. */
+const MINI_BOSS_STREAM = 0x3b05510;
+
+/**
+ * Who the mini boss on Pit floor `floor` is on the run built from
+ * `layoutSeed` and laid out by `order`: the game's own draw
+ * (`pitMiniBossSpecies`, features/dungeon/lib/pit-mini-boss.ts). One name, or
+ * two where a rest floor in the segment would change who the strongest are.
+ * Empty where `pitMiniBossesOn` is.
+ *
+ * Changing the draw changes who stands on a run already under way, so the game
+ * and this file only ever change together.
+ */
+export function pitMiniBossesDrawn(layoutSeed: number, floor: number, order: PitRunOrder = {}): readonly string[] {
+    const row = miniBossRow(floor, order);
+    if (row === undefined) return [];
+    const roll = mulberry32(mixSeed(mixSeed(layoutSeed, MINI_BOSS_STREAM), floor))();
+    return [...new Set(LEGALITY_TABLE.pit.miniBossDraws[row].map(three => three[Math.floor(roll * three.length)]))];
+}
+
+/** `segment`'s floor in `first`, as a source carries it: left out when it has none. */
+function floorOf(first: ReadonlyMap<number, number>, segment: number): { floor?: number } {
+    const floor = first.get(segment);
+    return floor === undefined ? {} : { floor };
 }
 
 let sourcesBySpecies: ReadonlyMap<string, readonly GuardianSource[]> | undefined;
@@ -115,12 +181,16 @@ let sourcesBySpecies: ReadonlyMap<string, readonly GuardianSource[]> | undefined
  * Every source a boss recruit can come from, by exact species, built on
  * first use:
  *
- * - `revisit`: a recruitable guardian joins on a revisit of its dungeon
- *   (pmd-online `maybeRecruitBoss`: the dungeon is already cleared), in its
- *   own coat or, on the visit's roll, a shiny one.
- * - `pit`: the Pit's trial on floor `k × PIT_BOSS_INTERVAL` holds the guardian
- *   of the segment that floor falls in (`pitSegmentDef`), always shiny, once
- *   the Pit opens. The first floor each guardian is a trial on.
+ * - `revisit`: a guardian joins at its dungeon once that is cleared
+ *   (pmd-online `maybeRecruitBoss`), in its own coat or, on the visit's roll,
+ *   a shiny one. In a boss that fights as a group, each shiny member joins
+ *   and a plain one never does.
+ * - `pit`: a trial of the Pit holds the guardian of the dungeon that floor
+ *   wears, always shiny, once the Pit opens. The order of the day
+ *   (pit-order.ts) can put any dungeon on any trial floor but one whose
+ *   guardian fights as a group.
+ * - `pit-mini-boss`: a mini boss of the Pit, in either coat, once the Pit
+ *   opens. The order of the day can put any dungeon on a floor with one.
  */
 function guardianSources(): ReadonlyMap<string, readonly GuardianSource[]> {
     if (!sourcesBySpecies) {
@@ -132,32 +202,37 @@ function guardianSources(): ReadonlyMap<string, readonly GuardianSource[]> {
             sources.set(species, list);
         };
         for (const guardian of table.guardians) {
-            if (guardian.recruitable) {
-                add(guardian.species, {
-                    kind: 'revisit',
-                    dungeon: guardian.dungeon,
-                    gate: { kind: 'cleared', dungeonId: guardian.dungeon },
-                });
-            }
+            add(guardian.species, {
+                kind: 'revisit',
+                dungeon: guardian.dungeon,
+                joins: guardian.joins,
+                gate: { kind: 'cleared', dungeonId: guardian.dungeon },
+            });
         }
-        // Trial k's segment is ⌊(k·I − 1) / segmentFloors⌋ mod n; the sequence
-        // repeats within n trials, so n of them reach every guardian it ever will.
+        // The fixed order repeats within `count` trials, the mini bosses with them.
         const count = table.guardians.length;
-        const seen = new Set<number>();
-        for (let k = 1; k <= count; k++) {
-            const floor = k * PIT_BOSS_INTERVAL;
-            const segment = Math.floor((floor - 1) / table.pit.segmentFloors) % count;
-            if (seen.has(segment)) continue;
-            seen.add(segment);
-            const guardian = table.guardians[segment];
-            add(guardian.species, { kind: 'pit', dungeon: guardian.dungeon, floor, gate: table.opens.pit });
+        const firstTrial = new Map<number, number>();
+        const firstMiniBoss = new Map<number, number>();
+        for (let floor = PIT_MINI_BOSS_INTERVAL; floor <= count * PIT_BOSS_INTERVAL; floor += PIT_MINI_BOSS_INTERVAL) {
+            const first = isPitMiniBossFloor(floor) ? firstMiniBoss : firstTrial;
+            const segment = pitSegmentOf(floor);
+            if (!first.has(segment)) first.set(segment, floor);
         }
+        table.guardians.forEach(({ dungeon, species, joins }, segment) => {
+            // A guardian that joins in any coat fights alone (`LegalGuardian.joins`).
+            if (joins === 'any') {
+                add(species, { kind: 'pit', dungeon, ...floorOf(firstTrial, segment), joins: 'shiny', gate: table.opens.pit });
+            }
+            for (const wild of table.pit.miniBosses[segment]) {
+                add(wild, { kind: 'pit-mini-boss', dungeon, ...floorOf(firstMiniBoss, segment), joins: 'any', gate: table.opens.pit });
+            }
+        });
         sourcesBySpecies = sources;
     }
     return sourcesBySpecies;
 }
 
-/** The sources a boss recruit of exactly `species` can come from; empty when no guardian is it. */
+/** The sources a boss recruit of exactly `species` can come from; empty when no guardian or mini boss is it. */
 export function guardianSourcesOf(species: string): readonly GuardianSource[] {
     return guardianSources().get(species) ?? [];
 }

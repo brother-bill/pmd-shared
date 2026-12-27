@@ -147,6 +147,18 @@ void describe('clampImpossibleSave', () => {
         assert.deepEqual(parsed.roster[1].pp, [1, 2, 3, 4]);
     });
 
+    void it('keeps the first three move links, so an over-long moveset with links still syncs', () => {
+        const save = progressed();
+        save.roster[1] = { ...save.roster[1], moves: ['Thunder Shock', 'Quick Attack', 'Growl', 'Tail Whip', 'Agility'], moveLinks: [true, false, true, true] };
+        assert.equal(PmdSaveBlobSchema.safeParse(save).success, false);
+        const { blob, clamps } = clampImpossibleSave(save);
+        assert.deepEqual(clamps, [
+            { path: 'roster.1.moves.length', before: 5, after: 4 },
+            { path: 'roster.1.moveLinks.length', before: 4, after: 3 },
+        ]);
+        assert.deepEqual(PmdSaveBlobSchema.parse(blob).roster[1].moveLinks, [true, false, true]);
+    });
+
     void it('clamps negative money and bank to 0', () => {
         const save = progressed();
         save.profile = { ...save.profile, money: -50, bankMoney: -1 };

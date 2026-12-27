@@ -1,12 +1,12 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: ddb331b1d817895c4c16ede35b62f613144db1b4
+// Canonical PMD origin/main commit: f4c600bf42696882508a8ce3010a8a6abb4d3851
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); the items a party trade allows (isTradeable).
 // src/app/shared/config/animated-objects.config.ts: 67e598452272a45ad74b914691040cb27df42a85a87e0fea53031e1c2f1ff562
-// src/app/shared/config/balance.config.ts: 3cac21d264330358dd704070fdd2a191036f76ad7f19e00f251322cc7c88dfaa
+// src/app/shared/config/balance.config.ts: 2221f766fd46e8af809666d69854bfb85e824f95033002365da3381fe9d3ed24
 // src/app/shared/config/craft-recipes.config.ts: 1e9b1f215fd992de419749d653c6e0485e664627a22a8fb5eb9f1ccd8c00b99f
 // src/app/shared/config/deposit-box.config.ts: 536bc01199578e8754ca1ebddd8ad90a4c2b53ae46f09aec99a25655f5b0d957
-// src/app/shared/config/dungeon-registry.ts: 81295c22bbd472806d8b668b03dc68e3efddafb12e457aa591811a26c0598d25
+// src/app/shared/config/dungeon-registry.ts: 3977f2fe937d44fa730dbb2975526b3ba7393296892d20978275d586ffa5b9c4
 // src/app/shared/config/exclusive-item-art.config.ts: f12cd3a698020a58d61f24c66574778ddd142c630f3e54e4db867744b2dc09c7
 // src/app/shared/config/exclusive-items/eos-exclusive-item-sprites.generated.ts: ef4449fc74d79381ae862c56ae43b5d2b39a88e25eff3f74f03349b3d9df548a
 // src/app/shared/config/exclusive-items/eos-exclusive-items.generated.ts: a663afde21e1a96f8754c60c184ca10e9cf8b2b794281a56d7805df5eff64af7
@@ -17,11 +17,12 @@
 // src/app/shared/config/exclusive-items/exclusive-items.tracking.ts: 8a2a9384f18e8f2568308f5c9b853ca7d4b90ba7a54e232334c67c6a35215733
 // src/app/shared/config/flower-genetics.ts: 6292a82990f3304fc776d54a3fe3e9129229efe985e06d04d8369a016ded5937
 // src/app/shared/config/flower-species.config.ts: eee32cbc8aabce0f3825cf1723ad562d4df964d994eb5dbb3139e8ea0ffac859
-// src/app/shared/config/furniture-old.config.ts: f0588f6d3e7264e75f7e5fcb60dd3b49a8cc89a477e34a7f343a7b678cb09aba
+// src/app/shared/config/furniture-old.config.ts: 12f0a8ee3b122491206645ded168b019f459f176175e8ae37a382d8e04fd8400
 // src/app/shared/config/furniture-registry.ts: 035b8c1a4ebdb7c4cc0a5a235c83107f5114054568119864f4cedc9664e81464
 // src/app/shared/config/furniture-switch.ts: af4515cf9b4be5cdb3cfd98829e94f6822951f624eaac374418274e8d4a4088c
-// src/app/shared/config/item-registry.ts: 08c2c72515f7585744784013a1c20224b3160e00b6021499023cd80d2e226a0a
-// src/app/shared/config/music-registry.ts: 277b7267ab464136405bce4deaad280f9f0cc6d76b1770dd40a565eaaea0d110
+// src/app/shared/config/item-registry.ts: 9f13c34797a1a0c6f833d27c58a5c8a543e5da497e8ecf109e8de1d97f830a3e
+// src/app/shared/config/music-loops.generated.ts: 1f7293c5113b892367429c65ec319fa886a591483479b235f1ac95bc527bb6e1
+// src/app/shared/config/music-registry.ts: c95ad3e88f2a0e6618aa8a026a515e03d72946c6e44b8e089cb81653c3c0784d
 // src/app/shared/config/pack-switch.ts: d526652098c5dbe188abe41adcc85758aaa4598c46cd8c821fbfcb3f0f49a57d
 // src/app/shared/config/swatch-registry.ts: bdadec99ce7ca266ccf31a97e784bd7bb4108581ef450dc6fb6800018ad62d6a
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
@@ -86,8 +87,6 @@ export const RESCUE_GIFT_ITEM_IDS: readonly string[] = Object.freeze([
     'deepseatooth',
     'defense_scarf',
     'diancite',
-    'diary_green',
-    'diary_purple',
     'doom_seed',
     'dough_seed',
     'dragon_gummi',

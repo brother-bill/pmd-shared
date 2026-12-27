@@ -78,6 +78,43 @@ export const UNLOCK_LEDGER_CONFIG = {
  */
 export const PIT_BOSS_INTERVAL = 50;
 
+/**
+ * Every floor that is a multiple of this has a mini boss guarding its stairs,
+ * except the trials (pmd-online doc 103 §2.1).
+ */
+export const PIT_MINI_BOSS_INTERVAL = 10;
+
+/**
+ * The shiny legendary of every trial on a multiple of this floor count is
+ * registered; the other trials' are not (pmd-online doc 103 §4). A multiple of
+ * `PIT_BOSS_INTERVAL`, so each of these floors is a trial.
+ */
+export const PIT_REGISTERED_PRIZE_INTERVAL = 100;
+
+/*
+ * The Pit's floor rules. Each one is the floor number divided, never a list
+ * and never a deepest floor: the Pit has none (owner, 2026-12-24).
+ */
+
+function isPitMultiple(floor: number, interval: number): boolean {
+    return Number.isSafeInteger(floor) && floor > 0 && floor % interval === 0;
+}
+
+/** Whether Pit floor `floor` is a trial, a boss arena with a shiny legendary: 50, 100, 150 ... */
+export function isPitBossFloor(floor: number): boolean {
+    return isPitMultiple(floor, PIT_BOSS_INTERVAL);
+}
+
+/** Whether a mini boss guards the stairs of Pit floor `floor`: 10, 20, 30, 40, 60 ... */
+export function isPitMiniBossFloor(floor: number): boolean {
+    return isPitMultiple(floor, PIT_MINI_BOSS_INTERVAL) && !isPitBossFloor(floor);
+}
+
+/** Whether the trial on Pit floor `floor` gives a registered prize: 100, 200, 300 ... */
+export function isPitRegisteredPrizeFloor(floor: number): boolean {
+    return isPitMultiple(floor, PIT_REGISTERED_PRIZE_INTERVAL);
+}
+
 // ── what counts as an unlock ────────────────────────────────────────────────
 
 /**
@@ -128,6 +165,18 @@ export const UnlockKindSchema = z.enum(UNLOCK_KINDS);
 export type UnlockKind = z.infer<typeof UnlockKindSchema>;
 
 /**
+ * The order of dungeons a Pit run is laid out by (pit-order.ts), as a run's
+ * record carries it: the rule, and the game day the run began on, which it
+ * keeps to its end. Both are absent for a run that is not the Pit's and from a
+ * client that knows no rule; an absent rule is `PIT_ORDER_FIXED`. The rule is
+ * any number, so a record of a rule newer than this build still parses.
+ */
+export const pitRunOrderFields = {
+    pitDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    pitRule: z.number().int().min(0).max(1_000).optional(),
+};
+
+/**
  * The run an unlock came out of, for the kinds that are earned inside a
  * dungeon. `seed` is the run seed the whole party shares (`RunStartPayload`),
  * so two players reporting the same prize from the same run name the same
@@ -144,6 +193,7 @@ export const UnlockRunRefSchema = z.object({
      * which is read as solo: every client from before the flag.
      */
     party: z.boolean().optional(),
+    ...pitRunOrderFields,
 });
 export type UnlockRunRef = z.infer<typeof UnlockRunRefSchema>;
 
@@ -637,7 +687,7 @@ function prizeFloorReason(row: UnlockLedgerRow): UnlockFlagReason | null {
     if (source === 'weekly-raid') {
         return floor >= RAID_FLOORS ? null : UNLOCK_FLAG_REASONS.prizeFloorImpossible;
     }
-    return floor > 0 && floor % PIT_BOSS_INTERVAL === 0
+    return isPitBossFloor(floor)
         ? null
         : UNLOCK_FLAG_REASONS.prizeFloorImpossible;
 }

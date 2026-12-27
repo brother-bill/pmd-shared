@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { z } from 'zod';
-import { MISSION_CLAIM_ITEMS_MAX, PmdSaveBlobSchema, REGISTER_CONFIG, SAVE_LIMITS, SAVE_SLOT_IDS } from '../src';
+import { IQ_SKILLS_OFF_LIMIT, MISSION_CLAIM_ITEMS_MAX, PmdSaveBlobSchema, REGISTER_CONFIG, SAVE_LIMITS, SAVE_SLOT_IDS } from '../src';
 
 /**
  * Every list and record in the save has a keeper (`SAVE_LIMITS` in
@@ -84,6 +84,13 @@ const KEEPERS: Record<string, Keeper> = {
     },
     'roster[].moves': { kind: 'gameplay', limit: '4', max: 4, why: 'a Pokémon knows four moves' },
     'roster[].pp': { kind: 'gameplay', limit: '4', max: 4, why: 'one PP count per move' },
+    'roster[].moveLinks': { kind: 'gameplay', limit: '3', max: 3, why: 'one flag per gap between four moves' },
+    'roster[].iqSkillsOff': {
+        kind: 'catalog',
+        limit: 'IQ_SKILLS_OFF_LIMIT',
+        max: IQ_SKILLS_OFF_LIMIT,
+        why: "one name per skill in the client's IQ table (62)",
+    },
     bag: {
         kind: 'gameplay',
         limit: 'bagMax',

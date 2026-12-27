@@ -26,11 +26,11 @@ import { hashString, mulberry32 } from './rng';
 export const EGG_HATCH_SLACK_MINUTES = 60;
 
 /**
- * The share of daily notices whose "???" is an Egg (doc 91 §3.1, decided and
- * tunable: a placeholder for the owner). It lives here, not in the app's
+ * The share of daily notices whose "???" is an Egg (doc 91 §3.1, 8% since the
+ * owner's call of 2026-12-25, 5% before). It lives here, not in the app's
  * `BALANCE`, because api-time re-runs `boardEgg` and the two must agree.
  */
-export const EGG_BOARD_CHANCE = 0.05;
+export const EGG_BOARD_CHANCE = 0.08;
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;

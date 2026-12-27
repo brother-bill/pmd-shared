@@ -46,6 +46,8 @@ const CLAMP_RANGE = {
     highestUnlockedIndex: { min: 1, max: 105 },
     /** `PmdRosterEntrySchema.moves` and `.pp`: a Pokémon knows four moves. */
     movesMax: 4,
+    /** `PmdRosterEntrySchema.moveLinks`: one flag per gap between four moves. */
+    moveLinksMax: 3,
 } as const;
 
 /**
@@ -63,8 +65,9 @@ export interface SaveClampResult {
  * impossible, so the save parses instead of being refused whole:
  *
  * - a roster entry's `level` to 1–100 and `dexNo` to 0–1025;
- * - a roster entry's `moves` and `pp` to their first four (the clamp records
- *   the lengths, at `roster.N.moves.length`);
+ * - a roster entry's `moves` and `pp` to their first four, and `moveLinks` to
+ *   the three gaps between them (the clamp records the lengths, at
+ *   `roster.N.moves.length`);
  * - a negative `profile.money`, `profile.bankMoney`, bag `qty` or storage
  *   `qty` to 0. A bag stack clamped to 0 is dropped from the bag, which holds
  *   no empty stacks (`PmdBagEntrySchema.qty` is positive); its clamp keeps
@@ -145,11 +148,11 @@ export interface RosterEntryClampResult {
  * The roster-entry part of `clampImpossibleSave`, alone, so a whole save
  * (`PUT /pmd/save`) and one changed entry (`POST /pmd/roster/changes`,
  * `roster-rows.ts`) run one rule: `level` to 1–100, `dexNo` to 0–1025,
- * `moves` and `pp` to their first four. Each clamp's path is `at` and the
- * field (`roster.3.level` for a save's fourth entry); `at` empty, the field
- * alone. As `clampImpossibleSave`: a new object, the input untouched; only
- * numbers and over-long lists are clamped; anything not an object comes back
- * as it is, with no clamps.
+ * `moves` and `pp` to their first four, `moveLinks` to its first three. Each
+ * clamp's path is `at` and the field (`roster.3.level` for a save's fourth
+ * entry); `at` empty, the field alone. As `clampImpossibleSave`: a new
+ * object, the input untouched; only numbers and over-long lists are clamped;
+ * anything not an object comes back as it is, with no clamps.
  */
 export function clampRosterEntry(raw: unknown, at = ''): RosterEntryClampResult {
     const clamps: SaveClamp[] = [];
@@ -158,11 +161,12 @@ export function clampRosterEntry(raw: unknown, at = ''): RosterEntryClampResult 
     const path = (field: string) => (at === '' ? field : `${at}.${field}`);
     clampField(entry, 'dexNo', path('dexNo'), CLAMP_RANGE.dexNo.min, CLAMP_RANGE.dexNo.max, clamps);
     clampField(entry, 'level', path('level'), CLAMP_RANGE.level.min, CLAMP_RANGE.level.max, clamps);
-    for (const key of ['moves', 'pp'] as const) {
+    const { movesMax, moveLinksMax } = CLAMP_RANGE;
+    for (const [key, max] of [['moves', movesMax], ['pp', movesMax], ['moveLinks', moveLinksMax]] as const) {
         const list = entry[key];
-        if (Array.isArray(list) && list.length > CLAMP_RANGE.movesMax) {
-            entry[key] = list.slice(0, CLAMP_RANGE.movesMax);
-            clamps.push({ path: path(`${key}.length`), before: list.length, after: CLAMP_RANGE.movesMax });
+        if (Array.isArray(list) && list.length > max) {
+            entry[key] = list.slice(0, max);
+            clamps.push({ path: path(`${key}.length`), before: list.length, after: max });
         }
     }
     return { entry, clamps };

@@ -83,7 +83,7 @@ void describe('the home of the furniture packs on the wire', () => {
 
     void it('refuses pieces that hold each other up, and takes a tall pile in any order', () => {
         const at = (o?: number) => ({ f: 1, n: 'Box', x: 0, z: 0, ...(o !== undefined && { o }) });
-        for (const bad of [[at(1), at(0)], [at(), at(2), at(3), at(1)], [at(0)], [at(1)]]) assert.equal(HomePackSchema.safeParse({ ...pack, pieces: bad }).success, false, JSON.stringify(bad));
+        for (const bad of [[at(1), at(0)], [at(), at(2), at(3), at(1)], [at(0)], [at(1)], [at(), at(-1)], [at(), at(0.5)]]) assert.equal(HomePackSchema.safeParse({ ...pack, pieces: bad }).success, false, JSON.stringify(bad));
         for (const good of [[at(1), at(2), at()], [at(), at(0), at(0), at(2)], []]) assert.equal(HomePackSchema.safeParse({ ...pack, pieces: good }).success, true, JSON.stringify(good));
     });
 });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BugReportConnectionSchema } from './bug-report-connection';
+import { RUN_LOADOUT_LIMITS } from './run-loadout';
 
 /**
  * `POST /pmd/reports/bug` (#6342): the game's "Report a bug" form. A player,
@@ -69,7 +70,14 @@ const BugReportScreenSchema = z.strictObject({
 
 const BugReportRunSchema = z.strictObject({
     dungeonId: z.string().max(64),
-    floor: SmallCountSchema,
+    /**
+     * The floor the run is on. The Pit has no last floor, so the bound is a
+     * suspended run's (`RUN_LOADOUT_LIMITS.maxFloor`), as is the connection
+     * section's. Raising it is a deploy order: api-time refuses the whole
+     * report over a floor past the bound it was built with, so api-time
+     * deploys before a client that sends a deeper one.
+     */
+    floor: z.int().min(0).max(RUN_LOADOUT_LIMITS.maxFloor),
     /** The client's id for this dungeon run, to match the report to its log lines. */
     runId: z.string().max(64),
     itemsCarried: SmallCountSchema,

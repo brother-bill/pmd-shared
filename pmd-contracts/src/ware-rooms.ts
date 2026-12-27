@@ -92,7 +92,9 @@ export function daysUntilWareRoom(rooms: readonly WareRoom[], file: number, dayK
 
 /** What one of a ware costs, in a room of the shop or not; null for what nobody sells. `Wall/<file>` and `Floor/<file>` are looks. */
 export function warePriceOf(table: WareRoomTable, ware: string): number | null {
-    const [, kind, number, name] = /^(?:(Wall|Floor)\/)?(\d+)(?:\/(.+))?$/.exec(ware) ?? [];
+    // A group that did not take part in the match is undefined.
+    const groups: readonly (string | undefined)[] = /^(?:(Wall|Floor)\/)?(\d+)(?:\/(.+))?$/.exec(ware) ?? [];
+    const [, kind, number, name] = groups;
     const file = Number(number);
     if (kind) return !name && (kind === 'Wall' ? table.walls : table.floors).includes(file) ? WARE_PRICES.look : null;
     const wares = table.rooms.find(room => room.file === file)?.wares;

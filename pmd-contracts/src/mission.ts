@@ -290,6 +290,19 @@ export const BOARD_VARIANTS_FROM_DAY = '2026-12-28';
 export const BOARD_DEEP_FLOORS_FROM_DAY = '2026-12-28';
 
 /**
+ * The first game day (`YYYY-MM-DD`) whose daily jobs come from a pool per
+ * dungeon (`daily-pool.ts`; owner, 2026-12-24) instead of the one board for
+ * everybody. Every board before it stays exactly as it was served, and its
+ * ids stay valid.
+ *
+ * `BOARD_FLOOR_RULE_FROM_DAY`'s deploy rule applies: this day must not start
+ * before a deploy whose client AND api-time both read `dailyJobsFor` and
+ * `checkDailyJob` is live. If that deploy slips past it, move it before
+ * deploying. Never move it to a day already played.
+ */
+export const DAILY_POOLS_FROM_DAY = '2027-01-04';
+
+/**
  * The shallowest floor an escort may lead to, on every board: the same floor
  * as `MIN_BOARD_TARGET_FLOOR`, kept under its own name for its importers
  * (pmd-online) and `isUnfinishableEscort`.
@@ -306,13 +319,13 @@ export function isUnfinishableEscort(mission: Pick<Mission, 'type' | 'targetFloo
     return mission.type === 'escort' && mission.targetFloor < MIN_ESCORT_FLOOR;
 }
 
-/** GET /pmd/board — the daily board the server generated for its game day. */
+/** GET /pmd/board — every daily job of one game day, as the server generated them. */
 export const BoardResponseSchema = z.object({
     date: z.string(),
     missions: z.array(MissionSchema),
 });
 
-/** POST /pmd/board/complete — one notice from that board, by its id. */
+/** POST /pmd/board/complete — one of those jobs, by its id. */
 export const CompleteBoardMissionRequestSchema = z.object({
     boardDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     missionId: z.string().max(64),
@@ -323,7 +336,8 @@ export const CompleteBoardMissionRequestSchema = z.object({
  *
  * - `no-run`: the server has no run on record that fits the claim (it was
  *   played offline, say);
- * - `daily-cap`: the account has earned the day's credits of this kind;
+ * - `daily-cap`: the account has earned the day's credits of this kind, or been
+ *   paid the day's jobs (`dailyJobPayLimit`);
  * - `pair-cap`: these two players have rescued each other as often as counts;
  * - `reward-taken`: the reward went to rescuers who set out earlier.
  */

@@ -311,6 +311,15 @@ export const PmdProfileSchema = z.object({
     updatedAt: StampSchema,
 });
 
+/**
+ * The most names a roster entry's `iqSkillsOff` holds. Keeper (b): one name
+ * per skill in pmd-online's IQ table (62 on 2026-12-24), each at most once
+ * (its `normalizeIqSkillsOff`), and this is twice that table. Not a
+ * `SAVE_LIMITS` key: like a Pokémon's four moves, it bounds one entry, not a
+ * list the save grows.
+ */
+export const IQ_SKILLS_OFF_LIMIT = 128;
+
 export const PmdRosterEntrySchema = z.object({
     id: IdSchema,
     species: NameSchema,
@@ -320,6 +329,15 @@ export const PmdRosterEntrySchema = z.object({
     moves: z.array(NameSchema).max(4),
     /** Remaining PP parallel to `moves`; absent = fully rested. */
     pp: z.array(z.number().int().nonnegative()).max(4).optional(),
+    /**
+     * Move links (pmd-online roster schema v8, doc 30 §1.6): one flag per GAP
+     * in `moves`, so `moveLinks[i]` true means slot i chains into slot i+1,
+     * and four moves have three. Absent = nothing linked. The client trims it
+     * to the moveset it has (`normalizeMoveLinks`), so a list longer than the
+     * moves need is not refused here. Declared so a cloud round-trip cannot
+     * strip it; optional, so this is not a schema-version bump.
+     */
+    moveLinks: z.array(z.boolean()).max(3).optional(),
     heldItem: NameSchema.nullish(),
     /**
      * The held item is stuck to this Pokémon (Sticky Trap, doc 30 §1.4);
@@ -406,6 +424,16 @@ export const PmdRosterEntrySchema = z.object({
     spotSeed: z.number().int().min(0).max(0xffffffff).optional(),
     /** IQ points raised by feeding Gummis (doc 16); absent = 0. */
     iq: z.number().int().nonnegative().optional(),
+    /**
+     * The IQ skills the player switched off for it (pmd-online roster schema
+     * v15), by name: still learned, no effect until switched back on. Absent =
+     * every skill on. Bounded strings, not a closed enum, for the reason
+     * `forme` gives: an older api-time would refuse the whole save over a
+     * skill it has not heard of. The client drops a name its IQ table does
+     * not have (`normalizeIqSkillsOff`). Declared so a cloud round-trip
+     * cannot strip it; optional, so this is not a schema-version bump.
+     */
+    iqSkillsOff: z.array(NameSchema).max(IQ_SKILLS_OFF_LIMIT).optional(),
     /** 'M'/'F' for gendered species (doc 16); absent = genderless. */
     gender: z.enum(['M', 'F']).optional(),
     /** Permanent vitamin stat boosts (doc 06 §4); absent = none. */

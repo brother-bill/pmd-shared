@@ -3,6 +3,7 @@ export {
     SUPPORTED_SAVE_SCHEMA_VERSIONS,
     PmdProfileSchema,
     PmdStoryRecordSchema,
+    IQ_SKILLS_OFF_LIMIT,
     PmdRosterEntrySchema,
     PmdBagEntrySchema,
     PmdStorageEntrySchema,
@@ -193,6 +194,8 @@ export {
     isLegalMove,
     legalGateOpen,
     legalitySnapshot,
+    pitMiniBossesDrawn,
+    pitMiniBossesOn,
 } from './legality';
 export type { GuardianSource, LegalitySnapshot } from './legality';
 
@@ -301,6 +304,7 @@ export {
     BOARD_DEEP_FLOORS_FROM_DAY,
     BOARD_FLOOR_RULE_FROM_DAY,
     BOARD_VARIANTS_FROM_DAY,
+    DAILY_POOLS_FROM_DAY,
     DEFAULT_BOARD_DUNGEONS,
     MIN_BOARD_TARGET_FLOOR,
     MIN_ESCORT_FLOOR,
@@ -365,6 +369,19 @@ export {
     rollTargetFloor,
 } from './board-gen';
 
+// The day's jobs from a pool per dungeon, from `DAILY_POOLS_FROM_DAY` on.
+export {
+    DAILY_JOBS_MAX,
+    DAILY_JOBS_PER_DUNGEON,
+    checkDailyJob,
+    dailyJobPayLimit,
+    dailyJobsFor,
+    dungeonDailyJobs,
+    findDailyJob,
+    parseDailyJobId,
+} from './daily-pool';
+export type { DailyJobCheck, DailyJobId, DailyJobRefusal } from './daily-pool';
+
 // What a notice pays. Exported so the client can explain the curve (and a
 // spec can assert it) without re-deriving the numbers api-time validates against.
 export {
@@ -378,7 +395,7 @@ export type { BoardDifficulty, BoardReward } from './board-rewards';
 // The deterministic draw shared by every generator here. Exported so the
 // server can seed its own one-off rolls (a Post credit's item) with the same
 // algorithm the client reproduces offline.
-export { hashString, mulberry32, pick } from './rng';
+export { hashString, mixSeed, mulberry32, pick } from './rng';
 
 export {
     COIN_FLIP_PRIZES,
@@ -908,6 +925,8 @@ export type { EvolutionEdge } from './evolution-edges.generated';
 // the pure replay the server re-runs over a user's ledger on every ingest.
 export {
     PIT_BOSS_INTERVAL,
+    PIT_MINI_BOSS_INTERVAL,
+    PIT_REGISTERED_PRIZE_INTERVAL,
     UNLOCK_FLAG_REASONS,
     UNLOCK_KINDS,
     UNLOCK_LEDGER_CONFIG,
@@ -922,6 +941,9 @@ export {
     UnlockPrereqSnapshotSchema,
     UnlockRunRefSchema,
     checkUnlockLedger,
+    isPitBossFloor,
+    isPitMiniBossFloor,
+    isPitRegisteredPrizeFloor,
 } from './unlock-ledger';
 export type {
     FlaggedUnlocksResponse,
@@ -937,6 +959,23 @@ export type {
     UnlockServerFacts,
     UnlockVerdict,
 } from './unlock-ledger';
+
+// Which dungeon each floor of the Pit wears (pmd-online doc 106 §5), by the
+// rule and the game day a run keeps, and the vectors both halves are held to.
+export {
+    PIT_ORDER_DAILY,
+    PIT_ORDER_FIXED,
+    PIT_PACK_DUNGEONS,
+    PIT_RESHUFFLED_DAYS,
+    PIT_SEGMENT_FLOORS,
+    PIT_WAITING_DUNGEONS,
+    PIT_WAITING_FROM_FLOOR,
+    pitDungeonOn,
+    pitLapOrder,
+} from './pit-order';
+export type { PitRunOrder } from './pit-order';
+export { PIT_ORDER_VECTORS } from './pit-order-vectors';
+export type { PitFloorVector, PitLapVector, PitOrderVectors } from './pit-order-vectors';
 
 export { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX, PageQuerySchema, pageOf } from './paging';
 export type { Page, PageQuery } from './paging';
@@ -955,6 +994,8 @@ export {
     HomeRoomSchema,
     HomeSurfaceSchema,
     HomeVisibilitySchema,
+    HomeSpotsSchema,
+    HomeYardSchema,
     MyHomeResponseSchema,
     MyPlayerCardSchema,
     PLAYER_BADGES,
@@ -970,6 +1011,8 @@ export type {
     HomeDirectoryEntry,
     HomePack,
     HomeVisibility,
+    HomeSpots,
+    HomeYard,
     MyHomeResponse,
     MyPlayerCard,
     PlayerBadge,
@@ -1195,6 +1238,7 @@ export type {
 // moves and the level that travel, and the day's sends.
 export {
     TRAVEL_RULES,
+    isTravelLegendary,
     minecraftTravelLevel,
     travelLearnableMoves,
     travelMoves,
@@ -1363,6 +1407,12 @@ export {
     WORLD_FRIENDS_TOKEN_AUDIENCE,
     WORLD_FRIENDS_TOKEN_MAX_CHARS,
     WORLD_FRIENDS_TOKEN_TTL_S,
+    WORLD_GUILD_AROUND_MAX,
+    WORLD_GUILD_MARK_KEY,
+    WORLD_GUILD_MARK_TOKEN_AUDIENCE,
+    WORLD_GUILD_MARK_TOKEN_TTL_S,
+    WORLD_GUILD_PLACES,
+    WORLD_GUILD_REFUSALS,
     WORLD_HELLO_TIMEOUT_MS,
     WORLD_MAX_FRAME_BYTES,
     WORLD_NAMES_DEFAULT,
@@ -1416,6 +1466,14 @@ export {
     WorldFriendsOnlineFrameSchema,
     WorldFriendsTokenClaimsSchema,
     WorldFriendsTokenSchema,
+    WorldGuildAroundFrameSchema,
+    WorldGuildClientFrameSchema,
+    WorldGuildMarkTokenClaimsSchema,
+    WorldGuildMateSchema,
+    WorldGuildPlaceSchema,
+    WorldGuildRefusalSchema,
+    WorldGuildReplyFrameSchema,
+    WorldGuildServerFrameSchema,
     WorldHelloFrameSchema,
     WorldIdSchema,
     WorldNoticeFrameSchema,
@@ -1467,6 +1525,14 @@ export type {
     WorldFriendsClientFrame,
     WorldFriendsOnlineFrame,
     WorldFriendsTokenClaims,
+    WorldGuildAroundFrame,
+    WorldGuildClientFrame,
+    WorldGuildMarkTokenClaims,
+    WorldGuildMate,
+    WorldGuildPlace,
+    WorldGuildRefusal,
+    WorldGuildReplyFrame,
+    WorldGuildServerFrame,
     WorldNoticeFrame,
     WorldPayload,
     WorldPhase,
@@ -1490,16 +1556,20 @@ export type {
 // bodies of the two probes. libs/contracts builds pmd-world's OpenAPI
 // document from them; the relay's served-routes spec holds it to them.
 export {
+    WORLD_GUILD_MARK_BODY_MAX_BYTES,
+    WorldGuildMarkUpdateSchema,
     WorldHealthSchema,
     WorldHealthWorldSchema,
+    WorldHttpErrorSchema,
     WorldVersionSchema,
     getWorldDirectoryRoute,
     getWorldHealthRoute,
     getWorldPopulationRoute,
     getWorldVersionRoute,
+    updateWorldGuildMarkRoute,
     worldHttpRoutes,
 } from './world-http';
-export type { WorldHealth, WorldVersion } from './world-http';
+export type { WorldGuildMarkUpdate, WorldHealth, WorldVersion } from './world-http';
 
 // The chat word filter, shared by the client and the world relay (audit WORLD-03).
 export { CHAT_FILTER_GLYPHS, CHAT_FILTERED_WORDS, filterChatText } from './chat-filter';
@@ -1728,43 +1798,81 @@ export type {
 
 // Player guilds, phase 1: the Guild Roll (doc 87 §6).
 export {
+    CollectGuildNightRewardRequestSchema,
+    CollectGuildNightRewardResponseSchema,
     FoundGuildRequestSchema,
+    GUILD_CHAT_SETTING,
     GUILD_EMBLEM_COLORS,
     GUILD_EMBLEM_SHAPES,
     GUILD_EMBLEM_SYMBOLS,
     GUILD_ERROR_CODES,
+    GUILD_LAMPS,
+    GUILD_LAMP_DEEDS,
+    GUILD_LAST_ONLINE,
     GUILD_LIMITS,
+    GUILD_NIGHT,
+    GUILD_NIGHT_ACTIVITIES,
+    GUILD_NIGHT_REWARD,
+    GUILD_NIGHT_REWARD_STATES,
+    GUILD_PLACEHOLDER_TAG,
     GUILD_REQUEST_KINDS,
     GUILD_ROLES,
     GUILD_TIMERS,
     GuildBadgeCountSchema,
+    GuildBookPageSchema,
+    GuildBookQuerySchema,
     GuildCardSchema,
     GuildDeclineRequestSchema,
     GuildEmblemColorSchema,
     GuildEmblemSchema,
     GuildEmblemShapeSchema,
     GuildEmblemSymbolSchema,
+    GuildHomeSchema,
+    GuildHomesResponseSchema,
     GuildIdSchema,
     GuildInviteRequestSchema,
+    GuildLampDeedSchema,
+    GuildLampRowSchema,
+    GuildLampSchema,
     GuildMemberSchema,
     GuildMembershipSchema,
     GuildNameSchema,
+    GuildNightActivitySchema,
+    GuildNightBoardSchema,
+    GuildNightComingRequestSchema,
+    GuildNightPartRequestSchema,
+    GuildNightRewardSchema,
+    GuildNightRewardStateSchema,
+    GuildNightSchema,
+    GuildPennantSchema,
     GuildRequestKindSchema,
     GuildRequestSchema,
     GuildRoleSchema,
     GuildRollPageSchema,
+    GuildSettingsSchema,
     GuildStatsSchema,
     GuildSummarySchema,
     GuildTagSchema,
+    MyGuildCardSchema,
+    MyGuildMemberSchema,
     MyGuildResponseSchema,
     RenameGuildRequestSchema,
+    SetGuildMarkRequestSchema,
+    SetGuildNightRequestSchema,
+    UpdateGuildSettingsRequestSchema,
     guildNameKey,
+    guildNightRewardWeek,
+    guildNightRewardWindow,
     guildPlaceholderName,
     isGuildNameAllowed,
 } from './guilds';
 export type {
+    CollectGuildNightRewardRequest,
+    CollectGuildNightRewardResponse,
     FoundGuildRequest,
     GuildBadgeCount,
+    GuildBookPage,
+    GuildBookQuery,
     GuildCard,
     GuildDeclineRequest,
     GuildEmblem,
@@ -1772,18 +1880,48 @@ export type {
     GuildEmblemShape,
     GuildEmblemSymbol,
     GuildErrorCode,
+    GuildHome,
+    GuildHomesResponse,
     GuildInviteRequest,
+    GuildLamp,
+    GuildLampDeed,
+    GuildLampRow,
     GuildMember,
     GuildMembership,
+    GuildNight,
+    GuildNightActivity,
+    GuildNightBoard,
+    GuildNightComingRequest,
+    GuildNightPartRequest,
+    GuildNightReward,
+    GuildNightRewardState,
+    GuildNightRewardWindow,
+    GuildPennant,
     GuildRequest,
     GuildRequestKind,
     GuildRole,
     GuildRollPage,
+    GuildSettings,
     GuildStats,
     GuildSummary,
+    MyGuildCard,
+    MyGuildMember,
     MyGuildResponse,
     RenameGuildRequest,
+    SetGuildMarkRequest,
+    SetGuildNightRequest,
+    UpdateGuildSettingsRequest,
 } from './guilds';
+// The mark a member wears (doc 102 §4, idea 5): the guild on the player card, and presence `gm`.
+export {
+    GuildMarkSchema,
+    TownGuildMarkSchema,
+    WORLD_GUILD_MARK_RE,
+    WorldGuildMarkSchema,
+    decodeTownGuildMark,
+    encodeTownGuildMark,
+} from './guild-mark';
+export type { GuildMark, TownGuildMark } from './guild-mark';
 export {
     FRIEND_PLOT_CONFIG,
     FRIEND_PLOT_ERROR_CODES,
@@ -1811,11 +1949,14 @@ export {
     isAcquisitionPoolMember,
 } from './acquisition-catalog.generated';
 export type {
+    AcquisitionBoss,
     AcquisitionCatalog,
+    AcquisitionCoatOdds,
     AcquisitionDungeon,
     AcquisitionGender,
     AcquisitionPoolEntry,
     AcquisitionSpecies,
+    AcquisitionStoryDescent,
 } from './acquisition-catalog.generated';
 
 // Wild-recruit acquisition protocol v1 (pmd-online doc 28 §3.1).
@@ -1848,6 +1989,31 @@ export {
     isAcquisitionPoolMemberIn,
     acquisitionEligibility,
     acquisitionEligibilityIn,
+    // Run numbers, receipts and registering after a run.
+    REGISTRATION_CONFIG,
+    REGISTRATION_ERRORS,
+    REGISTRATION_ERROR_CODES,
+    RECEIPT_KINDS,
+    RunNumberKeySchema,
+    RunNumberRequestSchema,
+    RunNumberSchema,
+    ReceiptKeySchema,
+    ReceiptKindSchema,
+    RecruitReceiptKindSchema,
+    ReceiptRequestItemSchema,
+    RequestReceiptsRequestSchema,
+    RecruitReceiptSchema,
+    ReceiptResultSchema,
+    RequestReceiptsResponseSchema,
+    RegistrationPlacesSchema,
+    ReceiptPageSchema,
+    RegisterReceiptsRequestSchema,
+    RegisterReceiptResultSchema,
+    RegisterReceiptsResponseSchema,
+    acquisitionBossIn,
+    acquisitionBossOnFloorIn,
+    acquisitionPitBossIn,
+    acquisitionCoatOdds,
 } from './acquisition';
 export type {
     AcquisitionErrorCode,
@@ -1861,7 +2027,46 @@ export type {
     AcquisitionEligibility,
     AcquisitionCatalogMismatchRefusal,
     NamedAcquisitionCatalog,
+    RegistrationErrorCode,
+    RunNumberRequest,
+    RunNumber,
+    ReceiptKind,
+    RecruitReceiptKind,
+    ReceiptRequestItem,
+    RequestReceiptsRequest,
+    RecruitReceipt,
+    ReceiptResult,
+    RequestReceiptsResponse,
+    RegistrationPlaces,
+    ReceiptPage,
+    RegisterReceiptsRequest,
+    RegisterReceiptResult,
+    RegisterReceiptsResponse,
 } from './acquisition';
+
+// The game's two coat formulas, and the vectors both halves are held to.
+export { COAT_NUMBER_MAX, bossCoatRoll, isShinyRoll, wildCoatRoll } from './coat-roll';
+export type { CoatRun } from './coat-roll';
+export { COAT_ROLL_VECTORS } from './coat-roll-vectors';
+export type { BossCoatVector, CoatRollVectors, WildCoatVector } from './coat-roll-vectors';
+
+// The shortcuts of a long rescue (pmd-online doc 105 §4): which stairs have
+// one, how far it goes, and the most a rescue can skip in all.
+export {
+    RESCUE_SHORTCUTS,
+    rescueShortcutChance,
+    rescueShortcutLanding,
+    rescueShortcutLength,
+    rescueShortcutMaxSkipped,
+    rescueShortcuts,
+} from './rescue-shortcuts';
+export type { RescueShortcut, ShortcutRescue, ShortcutRunState } from './rescue-shortcuts';
+export { RESCUE_SHORTCUT_VECTORS } from './rescue-shortcuts-vectors';
+export type {
+    RescueShortcutVectors,
+    RescueShortcutsVector,
+    ShortcutLengthVector,
+} from './rescue-shortcuts-vectors';
 
 // Per-locale translation staleness: the manifest pmd-online's i18n
 // maintenance script and api-time's admin translation endpoints both keep.

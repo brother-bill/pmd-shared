@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    LEGALITY_TABLE,
     SAVE_PLAUSIBILITY_CODES,
     SAVE_PLAUSIBILITY_RATES,
     SAVE_PLAUSIBILITY_VITAMIN_CAP,
     SAVE_SCHEMA_VERSION,
     SavePlausibilityFlagSchema,
     checkSavePlausibility,
+    guardianSourcesOf,
     pmdXpForLevel,
     saveBaseFigures,
 } from '../src';
@@ -312,7 +314,15 @@ void describe('checkSavePlausibility', () => {
                 const fresh = withRoster(baseBlob(), 1, { species: 'Lugia', origin: 'boss', shiny: true, moves: ['Gust'] });
                 const early = only(check(fresh, null), 'not-yet-obtainable');
                 assert.equal(early.limit, 'surrounded-sea cleared or tiny-woods cleared');
-                assert.match(early.note, /the Pit's trial on floor 50/);
+                assert.match(early.note, /the Pit's trial on floor 50 or in an order of the day/);
+            });
+
+            void it('a shiny guardian that only an order of the day brings to a trial is a Pit prize too', () => {
+                // Zapdos's Mt. Thunder is never on a trial in the fixed order, however deep.
+                assert.deepEqual(check(boss('Zapdos', ['Thunder Shock'], true), null), []);
+                assert.equal(only(check(boss('Zapdos', ['Thunder Shock']), null), 'not-yet-obtainable').limit, 'mt-thunder cleared');
+                const fresh = withRoster(baseBlob(), 1, { species: 'Zapdos', origin: 'boss', shiny: true, moves: ['Thunder Shock'] });
+                assert.match(only(check(fresh, null), 'not-yet-obtainable').note, /the Pit's trial in an order of the day/);
             });
 
             void it('not-yet-obtainable: an evolved guardian counts its pre-evolution\'s dungeon', () => {
@@ -330,8 +340,47 @@ void describe('checkSavePlausibility', () => {
 
             void it('boss-no-source: a boss recruit no guardian is', () => {
                 only(check(boss('Pikachu', ['Quick Attack']), null), 'boss-no-source');
-                // Meltan guards Mt. Steel as a swarm, which never joins.
-                only(check(boss('Meltan', ['Thunder Shock']), null), 'boss-no-source');
+            });
+
+            // Every group boss of the registry, with a move its species knows by level.
+            const GROUP_BOSSES = [
+                { dungeon: 'tiny-woods', species: 'Bidoof', move: 'Tackle' },
+                { dungeon: 'mt-steel', species: 'Meltan', move: 'Thunder Shock' },
+            ];
+
+            void it('covers every group boss of the table', () => {
+                assert.deepEqual(
+                    LEGALITY_TABLE.guardians.filter(g => g.joins === 'shiny').map(g => ({ dungeon: g.dungeon, species: g.species })),
+                    GROUP_BOSSES.map(({ dungeon, species }) => ({ dungeon, species })),
+                );
+            });
+
+            for (const { dungeon, species, move } of GROUP_BOSSES) {
+                void it(`a group boss: ${species} of ${dungeon} joins as a shiny once its dungeon is cleared`, () => {
+                    assert.deepEqual(guardianSourcesOf(species), [
+                        { kind: 'revisit', dungeon, joins: 'shiny', gate: { kind: 'cleared', dungeonId: dungeon } },
+                    ]);
+                    const recruit = (file: PmdSaveBlob, shiny: boolean) =>
+                        withRoster(file, 1, { species, origin: 'boss', moves: [move], ...(shiny ? { shiny } : {}) });
+                    const cleared = withCleared(baseBlob(), dungeon);
+                    assert.deepEqual(check(recruit(cleared, true), null), []);
+                    // Two shinies of one group both join.
+                    assert.deepEqual(check(withRoster(recruit(cleared, true), 0, { species, origin: 'boss', shiny: true, moves: [move] }), null), []);
+                    assert.equal(only(check(recruit(baseBlob(), true), null), 'not-yet-obtainable').limit, `${dungeon} cleared`);
+                    // A plain member never joins.
+                    only(check(recruit(cleared, false), null), 'boss-no-source');
+                });
+            }
+
+            void it('a Pit mini boss is a source, in either coat, once the Pit opens', () => {
+                // Gligar can be the mini boss on floor 20, and Gliscor evolves from it.
+                assert.deepEqual(check(boss('Gligar', ['Poison Sting']), null), []);
+                assert.deepEqual(check(boss('Gligar', ['Poison Sting'], true), null), []);
+                assert.deepEqual(check(boss('Gliscor', ['Poison Sting']), null), []);
+                const fresh = withRoster(baseBlob(), 1, { species: 'Gligar', origin: 'boss', moves: ['Poison Sting'] });
+                const early = only(check(fresh, null), 'not-yet-obtainable');
+                assert.equal(early.limit, 'tiny-woods cleared');
+                assert.match(early.note, /the Pit's mini boss on floor 20 or in an order of the day/);
             });
 
             void it('shiny-not-yet: a shiny pond catch before the pond opens', () => {
