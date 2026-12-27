@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 98ef50083caa631c9efb2755520bf118b20eafb7
+// Canonical PMD origin/main commit: 7fd9d75ca62a7dc19179810b5e31925d8c8ae75c
 // Regenerate: pnpm run generate:legality-table --source <canonical-pmd-checkout>
 // Legality table (parent #5690): every species' learnable moves, the main quest's
 // guardians in order, the legendaries, and when the Pit, the raid and the pond open.
@@ -8,10 +8,10 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: 0c2ae7a9d4922b0ad76dbe4d9f7f5397534135d7b5672874a7b60e1e1ad86bf0
-// src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts: 88b9a4cf61f844d62551ccd2b4474a4254980865817acda5fb600f4c52099bfe
-// src/app/shared/config/balance.config.ts: b6c0c81fcb33a94d930ee7be572f047bf617f519fa18245c44f75364cf7b50f7
+// src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts: 5cc6b1529f74cdb8fae577772685cefc2ac9d8c107d9f1abc0f8508d28da1838
+// src/app/shared/config/balance.config.ts: ba0042eb3a2c51606dc975b857c5a4f297c28b10c77640d8342215ab1c80f1c7
 // src/app/shared/config/dungeon-registry.ts: 3977f2fe937d44fa730dbb2975526b3ba7393296892d20978275d586ffa5b9c4
-// src/app/shared/config/pit-config.ts: 854b47355250bf5dd07573e6017795832cd9e99cd1ca683df8213ef3863a6680
+// src/app/shared/config/pit-config.ts: a2eb12e8cae30776307f30ed8589f8ee0b07354850be70fedb3c1909047c6735
 // src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
 // src/app/shared/config/town/town-features.ts: 10b6ff9fa5bd06a05b1b38c6beb80ae057d0abd815dfc246fc6e2d9407087109
 // src/app/shared/lib/pokemon-data/legendary.ts: a75943b6d49bae38a2cc4a9cde1672858bcdd4d8a34cf37f454661b48cd35548
@@ -84,10 +84,10 @@ export interface LegalityTable {
     readonly opens: { readonly pit: LegalGate; readonly raid: LegalGate; readonly pond: LegalGate };
 }
 
-export const LEGALITY_TABLE_VERSION = 'aadd0735c380b6a6784de158c0bc2de1db6b3a2b78086afa5d8801d26b56378e';
+export const LEGALITY_TABLE_VERSION = '02accf4771853d01ce52655cdec641cba98d0e3bf836cd633f0f938d2927105f';
 
 /** The PMD commit this table was last written from, and its committer date (UTC). Ignored by `--check`. */
-export const LEGALITY_TABLE_SOURCE = { commit: '98ef50083caa631c9efb2755520bf118b20eafb7', committedAt: '2026-12-26T09:53:08.000Z' } as const;
+export const LEGALITY_TABLE_SOURCE = { commit: '7fd9d75ca62a7dc19179810b5e31925d8c8ae75c', committedAt: '2026-12-27T09:35:14.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {

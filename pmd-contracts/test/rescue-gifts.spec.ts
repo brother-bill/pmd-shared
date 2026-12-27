@@ -303,16 +303,16 @@ async function runTests(): Promise<void> {
         }
     });
 
-    await it('lists what a party trade allows, materials and crafted-only goods included', () => {
+    await it('lists what a party trade allows, materials included and withdrawn furniture left out', () => {
         assert.ok(RESCUE_GIFT_ITEM_IDS.length > 200);
         assert.deepEqual([...RESCUE_GIFT_ITEM_IDS].sort(), RESCUE_GIFT_ITEM_IDS);
         assert.equal(new Set(RESCUE_GIFT_ITEM_IDS).size, RESCUE_GIFT_ITEM_IDS.length);
-        for (const id of ['oran_berry', 'wood', 'craft_barrel_of_wood', 'pecha_scarf'])
+        for (const id of ['oran_berry', 'wood', 'pecha_scarf'])
             assert.equal(isRescueGiftItemId(id), true, id);
         // The Egg is tied to the save's eggs record (pmd-online doc 91 §8), so a
         // crafted request naming one is refused like Poké.
         // Tools, keys, boxes and exclusive items stay with their owner (pmd-online doc 100 §4.8).
-        for (const id of ['', 'poke_money', 'egg', 'unknown_item', 'watering_can', 'toolbox', 'key', 'box_deluxe', 'grass_silk'])
+        for (const id of ['', 'poke_money', 'egg', 'unknown_item', 'watering_can', 'toolbox', 'key', 'box_deluxe', 'grass_silk', 'craft_barrel_of_wood'])
             assert.equal(isRescueGiftItemId(id), false, id);
     });
 

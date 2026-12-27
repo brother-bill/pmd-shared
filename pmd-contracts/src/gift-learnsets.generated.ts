@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: cfb20dde2dd15217a5863d65023836e10dbbfc80
+// Canonical PMD origin/main commit: 7fd9d75ca62a7dc19179810b5e31925d8c8ae75c
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Gift learnsets (parent #2742): per catalogue species, the catalogue moves @pkmn lists
 // it or a pre-evolution as learning in generations 3 to 9, by source. Its inputs

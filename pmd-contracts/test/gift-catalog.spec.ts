@@ -101,8 +101,7 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     assert.ok(GIFT_CATALOG.plainItems.length >= 200);
     assert.deepEqual([...GIFT_CATALOG.plainItems].sort(), [...GIFT_CATALOG.plainItems]);
     for (const item of GIFT_CATALOG.plainItems) assert.equal(isGiftItem(item), true, item);
-    // A berry, a held band, a mega stone, a TM, a deposit box, a tool and a
-    // furniture piece named for a ribbon are all plain items.
+    // A berry, a held band, a mega stone, a TM, a deposit box and a tool are all plain items.
     for (const item of [
         'oran_berry',
         'power_band',
@@ -110,7 +109,6 @@ void it('lists every item an admin may gift into the bag: the items minus key it
         'tm_agility',
         'box_nifty',
         'watering_can',
-        'wreath_ribbon',
     ]) {
         assert.equal(isGiftPlainItem(item), true, item);
     }
@@ -141,7 +139,9 @@ void it('lists every item an admin may gift into the bag: the items minus key it
         assert.ok(excluded.includes(item), item);
         assert.equal(isGiftItem(item), true, item);
     }
-    assert.equal(excluded.length, named.length + 909);
+    // Nor what the game has withdrawn: it changes hands nowhere, though a save may still hold it.
+    for (const item of ['wreath_ribbon', 'aquarium', 'flowers_gracidea_1']) assert.ok(excluded.includes(item), item);
+    assert.equal(excluded.length, named.length + 909 + 342);
     assert.equal(isGiftItem('joy_ribbon'), true);
     assert.equal(isGiftPlainItem('poke_money'), false);
     assert.equal(isGiftPlainItem('Oran Berry'), false);
