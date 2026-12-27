@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: a391d18d369c639389f8dcd39f6fb481dfc2d71a
+// Canonical PMD origin/main commit: 7fd9d75ca62a7dc19179810b5e31925d8c8ae75c
 // Regenerate: pnpm run generate:legality-table --source <canonical-pmd-checkout>
 // Legality table (parent #5690): every species' learnable moves, the main quest's
 // guardians in order, the legendaries, and when the Pit, the raid and the pond open.
@@ -9,7 +9,7 @@
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: 0c2ae7a9d4922b0ad76dbe4d9f7f5397534135d7b5672874a7b60e1e1ad86bf0
 // src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts: 5cc6b1529f74cdb8fae577772685cefc2ac9d8c107d9f1abc0f8508d28da1838
-// src/app/shared/config/balance.config.ts: b4cc83ef7315d0ecffc69cd782387e1e4c9bbb087da277a6d3d6526cc8463130
+// src/app/shared/config/balance.config.ts: ba0042eb3a2c51606dc975b857c5a4f297c28b10c77640d8342215ab1c80f1c7
 // src/app/shared/config/dungeon-registry.ts: 3977f2fe937d44fa730dbb2975526b3ba7393296892d20978275d586ffa5b9c4
 // src/app/shared/config/pit-config.ts: a2eb12e8cae30776307f30ed8589f8ee0b07354850be70fedb3c1909047c6735
 // src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
@@ -84,10 +84,10 @@ export interface LegalityTable {
     readonly opens: { readonly pit: LegalGate; readonly raid: LegalGate; readonly pond: LegalGate };
 }
 
-export const LEGALITY_TABLE_VERSION = 'bb956096a155992c1714c7fa2494fa6788f8503d198fd25561746edf5101ed83';
+export const LEGALITY_TABLE_VERSION = '02accf4771853d01ce52655cdec641cba98d0e3bf836cd633f0f938d2927105f';
 
 /** The PMD commit this table was last written from, and its committer date (UTC). Ignored by `--check`. */
-export const LEGALITY_TABLE_SOURCE = { commit: 'a391d18d369c639389f8dcd39f6fb481dfc2d71a', committedAt: '2026-12-27T03:28:32.000Z' } as const;
+export const LEGALITY_TABLE_SOURCE = { commit: '7fd9d75ca62a7dc19179810b5e31925d8c8ae75c', committedAt: '2026-12-27T09:35:14.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
