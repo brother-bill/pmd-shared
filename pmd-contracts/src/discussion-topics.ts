@@ -7,7 +7,8 @@ import {
 /**
  * The wiki's discussion topics (#7235, owner 2026-12-20, option C): one
  * Discord forum post per move or ability, made the first time somebody
- * presses that page's Discuss button (`GET /pmd/wiki/discuss/{kind}/{id}`).
+ * presses that page's Discuss button (`POST /pmd/wiki/discuss/{kind}/{id}`;
+ * the `GET` only opens a post that is there).
  * The list is `discussion-topics.generated.ts`: every move and ability a
  * player can meet, by the id the wiki anchors it with (@pkmn's `toID` of its
  * name, `thunderpunch`). A pair not in it has no topic, and the route answers
@@ -22,6 +23,14 @@ export const DISCUSSION_TOPIC_KEY_MAX = 64;
 
 /** Every topic the list holds, moves and abilities together. */
 export const DISCUSSION_TOPIC_COUNT: number = DISCUSSION_TOPICS.length;
+
+/**
+ * How many discussion posts everybody together may create in any hour. A
+ * press past it opens the forum instead. The list holds more topics than the
+ * 1,000 active threads Discord allows a server, which its bug and feedback
+ * forums share, so what fills the forum has to be slow enough to notice.
+ */
+export const DISCUSSION_POSTS_PER_HOUR = 30;
 
 /** The refusals' stable keys (the refusal's `message`), by what they mean. */
 export const DISCUSSION_TOPIC_ERRORS = {
