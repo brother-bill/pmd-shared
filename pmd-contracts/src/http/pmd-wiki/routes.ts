@@ -1,12 +1,14 @@
 /**
  * Wiki comments and their votes (api-time `PmdWikiController` and
  * `PmdWikiVotesController`, both under `pmd/wiki`): the two public reads,
- * the author's three writes, and the thumbs on a comment. And the Discuss
- * button's redirect to a move's or ability's Discord forum post (#7235).
+ * the author's three writes, and the thumbs on a comment. And a move's or
+ * ability's Discord forum post (#7235): the link that opens it, and the
+ * Discuss button's press, which alone creates one.
  */
 import { defineRoute, doc, intParam } from '@singularity/http-contract';
 import {
     CastWikiVoteSchema,
+    DISCUSSION_POSTS_PER_HOUR,
     DISCUSSION_TOPIC_ERRORS,
     DISCUSSION_TOPIC_KEY_MAX,
     DISCUSSION_TOPIC_KINDS,
@@ -273,6 +275,24 @@ export const pmdRemoveWikiCommentVote = defineRoute({
     },
 });
 
+/** `{kind}/{id}` on both Discuss routes: the topic, as the wiki's page anchors it. */
+const discussionTopicParams = () => z.object({
+    kind: z.enum(DISCUSSION_TOPIC_KINDS).meta({ description: 'What the topic is: `move` or `ability`.' }),
+    id: z.string().min(1).max(DISCUSSION_TOPIC_KEY_MAX).meta({ description: 'The move\'s or ability\'s id, @pkmn\'s `toID` of its name (`thunderpunch`).' }),
+});
+
+/** Where both Discuss routes redirect: the topic's post, or the forum itself. */
+const discussionLocation = () => z.object({
+    Location: z.url().meta({ description: 'The post\'s URL or the forum\'s, `https://discord.com/channels/<server>/<post or forum>`: never another site.' }),
+});
+
+/** The refusals both Discuss routes share. */
+const discussionRefusals = {
+    400: { description: `\`kind\` is not one of ${DISCUSSION_TOPIC_KINDS.join(', ')}, or \`id\` is empty or over ${DISCUSSION_TOPIC_KEY_MAX} characters`, body: PmdErrorResponse },
+    404: { description: `The kind and id name no topic: \`message\` is \`${DISCUSSION_TOPIC_ERRORS.notFound}\``, body: PmdErrorResponse },
+    ...throttled('wiki-discuss'),
+} as const;
+
 export const pmdOpenWikiDiscussion = defineRoute({
     operationId: 'pmdOpenWikiDiscussion',
     method: 'get',
@@ -281,38 +301,68 @@ export const pmdOpenWikiDiscussion = defineRoute({
     security: [],
     summary: 'Open a move\'s or ability\'s Discord discussion (redirect)',
     description: doc`
-        The wiki's Discuss button (#7235, owner 2026-12-20): a browser
-        navigation, not a fetch. Public: no session is read. Answers 302 with
-        \`Location\` set to the topic's post in the Discord server's forum.
+        A link to a topic's discussion: a browser navigation, not a fetch.
+        Public: no session is read. Answers 302 with \`Location\` set to the
+        topic's post in the Discord server's forum when it has one, and to
+        the forum itself when it has none.
 
-        One post per topic, made on demand: the first press for a topic
-        creates its post, and every press after that, by anyone, redirects to
-        that same post. A press creates the post at most once, however many
-        arrive together.
+        Following the link never creates a post, whoever or whatever follows
+        it: \`POST\` to the same path does. A post a moderator deleted is
+        forgotten here, and the answer is the forum.
 
         The topics are \`DISCUSSION_TOPICS\` (\`findDiscussionTopic(kind, id)\`):
         every move and ability a player can meet, \`id\` in @pkmn's \`toID\`
         form, the wiki page's anchor (\`thunderpunch\`). A pair the list does
         not hold is 404 \`${DISCUSSION_TOPIC_ERRORS.notFound}\`, and Discord is
-        not asked. When the post cannot be made or found because the bot
-        cannot reach Discord, or the forum is at Discord's active-thread
-        limit, the answer is 503 \`${DISCUSSION_TOPIC_ERRORS.unavailable}\`;
-        nothing is stored, so a later press tries again.
+        not asked. When the bot cannot confirm a stored post, the answer is
+        that post all the same.
     `,
-    params: z.object({
-        kind: z.enum(DISCUSSION_TOPIC_KINDS).meta({ description: 'What the topic is: `move` or `ability`.' }),
-        id: z.string().min(1).max(DISCUSSION_TOPIC_KEY_MAX).meta({ description: 'The move\'s or ability\'s id, @pkmn\'s `toID` of its name (`thunderpunch`).' }),
-    }),
+    params: discussionTopicParams(),
     responses: {
-        302: {
-            description: 'The topic\'s Discord post, created first if this is its first press',
-            headers: z.object({
-                Location: z.url().meta({ description: 'The forum post\'s URL, `https://discord.com/channels/<server>/<post>`.' }),
-            }),
-        },
-        400: { description: `\`kind\` is not one of ${DISCUSSION_TOPIC_KINDS.join(', ')}, or \`id\` is empty or over ${DISCUSSION_TOPIC_KEY_MAX} characters`, body: PmdErrorResponse },
-        404: { description: `The kind and id name no topic: \`message\` is \`${DISCUSSION_TOPIC_ERRORS.notFound}\``, body: PmdErrorResponse },
-        ...throttled('wiki-discuss'),
+        302: { description: 'The topic\'s Discord post, or the forum when it has none', headers: discussionLocation() },
+        ...discussionRefusals,
+    },
+});
+
+export const pmdStartWikiDiscussion = defineRoute({
+    operationId: 'pmdStartWikiDiscussion',
+    method: 'post',
+    path: '/pmd/wiki/discuss/{kind}/{id}',
+    tags: ['PmdWiki'],
+    security: [],
+    summary: 'Press Discuss: open a move\'s or ability\'s Discord post, creating it if there is none (redirect)',
+    description: doc`
+        The wiki's Discuss button (#7235, owner 2026-12-20): a plain HTML form
+        with no fields, so it works without scripts. Public: a guest presses
+        it, and any body is ignored. Answers 303 with \`Location\` set to the
+        topic's post in the Discord server's forum, which the browser then
+        opens with a GET.
+
+        One post per topic, made on demand: the first press for a topic
+        creates its post, and every press after that, by anyone, redirects to
+        that same post. A press creates the post at most once, however many
+        arrive together. A post a moderator deleted is made anew.
+
+        Everybody together may create ${DISCUSSION_POSTS_PER_HOUR} posts an
+        hour. Past that, a press for a topic with no post answers 303 to the
+        forum itself and creates nothing; a topic that has a post still opens
+        it.
+
+        A press from another site is refused: an \`Origin\` that is not an
+        allowed one, or a \`Sec-Fetch-Site\` of \`cross-site\`, is 403
+        \`origin_not_allowed\`. The topics are those of the
+        \`GET\`, and a pair the list does not hold is 404
+        \`${DISCUSSION_TOPIC_ERRORS.notFound}\`. When the post cannot be made
+        because the bot cannot reach Discord, or the forum is at Discord's
+        active-thread limit, the answer is 503
+        \`${DISCUSSION_TOPIC_ERRORS.unavailable}\`; nothing is stored, so a
+        later press tries again.
+    `,
+    params: discussionTopicParams(),
+    responses: {
+        303: { description: 'The topic\'s Discord post, created first if it had none, or the forum when no more posts may be created this hour', headers: discussionLocation() },
+        ...discussionRefusals,
+        403: { description: 'The press came from another site: `code` is `origin_not_allowed`', body: PmdErrorResponse },
         503: { description: `The bot cannot reach Discord, or the forum is at Discord's active-thread limit: \`message\` is \`${DISCUSSION_TOPIC_ERRORS.unavailable}\``, body: PmdErrorResponse },
     },
 });
@@ -326,4 +376,5 @@ export const pmdWikiRoutes = [
     pmdVoteOnWikiComment,
     pmdRemoveWikiCommentVote,
     pmdOpenWikiDiscussion,
+    pmdStartWikiDiscussion,
 ] as const;
