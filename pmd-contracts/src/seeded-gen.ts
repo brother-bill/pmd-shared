@@ -168,6 +168,14 @@ export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     // York time; a game day is released at 02:00). If that deploy moves, this
     // day moves with it before anything ships: never a day already served on 21.
     { fromDay: '2026-12-27', version: 22 },
+    // Generator 23 (pmd-online doc 109, owner 2026-12-29): one Galarian,
+    // Hisuian or Paldean Pokémon joins the wild table of each of 26 dungeons,
+    // and partners pick up items in the seeded runs. It plays from 2026-12-31,
+    // the game day after a deploy on the evening of 2026-12-30, New York time.
+    // The owner ships it on any day of the week, so the week of that day stays
+    // on 22 (`seededWeekFor` reads its Monday). If the deploy moves, this day
+    // moves with it before anything ships: never a day already served on 22.
+    { fromDay: '2026-12-31', version: 23 },
 ];
 
 /**

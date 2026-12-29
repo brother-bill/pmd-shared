@@ -9,6 +9,7 @@ import {
     generatedMatches,
     genderOf,
     installedPackages,
+    leftOutForNoSprite,
     pmdLockfile,
     parseGeneratorArgs,
     PINNED_PACKAGES,
@@ -16,6 +17,7 @@ import {
     renderSourceLine,
     showCommitted,
     staleCatalogMessage,
+    SUBSTITUTE_SPRITE_ID,
     verifyCanonicalSource,
     type Gender,
     type GitReader,
@@ -44,8 +46,6 @@ import {
 const SPECIES_ADAPTER = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
 const GENERATIONS = 'src/app/shared/lib/pokemon-data/pmd-generations.ts';
 const ITEM_REGISTRY = 'src/app/shared/config/item-registry.ts';
-/** `getPMDSpriteInfo`'s Substitute id: a species with no sprite of its own. */
-const SUBSTITUTE_SPRITE_ID = '0000';
 /**
  * `getPMDMove` (pmd-move-adapter.ts) looks a move up in gen 9, then each older
  * generation down to this one, before falling back to Tackle. The adapter is
@@ -225,7 +225,8 @@ export async function evaluateCatalog(
         pins.set(specifier, pinned.pin);
         return pinned.exports;
     });
-    const { getPMDSpriteInfo } = load(SPECIES_ADAPTER);
+    const adapter = load(SPECIES_ADAPTER);
+    const { getPMDSpriteInfo } = adapter;
     const { pmdGenerations } = load(GENERATIONS);
     const { ITEM_REGISTRY: registry, POKE_MONEY_ITEM_ID: currency } = load(ITEM_REGISTRY);
     if (typeof getPMDSpriteInfo !== 'function') throw new Error('Missing getPMDSpriteInfo');
@@ -249,7 +250,7 @@ export async function evaluateCatalog(
 
     const catalog: Catalog = { species: {}, moves: [], items: [], plainItems: [] };
 
-    // Species: every gen-9 species with a sprite of its own, minus the formes
+    // Species: every gen-9 species with a sprite the game can draw (or the doll for a form with none), minus the formes
     // that exist only in battle (megas are a held-stone mode, not a roster
     // species) and the Gigantamax formes, which are battle-only too.
     for (const data of generation(9).species) {
@@ -259,11 +260,12 @@ export async function evaluateCatalog(
         const sprite = (
             getPMDSpriteInfo as (name: string) => { spriteId?: unknown; name?: unknown } | undefined
         )(species);
-        if (sprite?.spriteId === SUBSTITUTE_SPRITE_ID) continue;
+        if (leftOutForNoSprite(adapter, species, sprite?.spriteId)) continue;
         if (typeof sprite?.spriteId !== 'string' || !/^\d{4}$/.test(sprite.spriteId)) {
             throw new Error(`Invalid sprite id for ${species}`);
         }
-        const dexNo = Number(sprite.spriteId);
+        // A form the doll stands in for (Galarian Stunfisk) has no sprite to number it.
+        const dexNo = sprite.spriteId === SUBSTITUTE_SPRITE_ID ? Number(data.num) : Number(sprite.spriteId);
         if (sprite.name !== species || data.num !== dexNo) {
             throw new Error(
                 `Species ${species} does not resolve to dex ${dexNo} under its own name`,

@@ -167,6 +167,15 @@ void it('emits pools exactly as buildEnemyPool filters them, with dex, gender an
     assert.match(output, /\/\/ @pkmn\/data: 0\.10\.10 sha512-10fixture==\n/);
 });
 
+void it('keeps a form the Substitute doll stands in for, under its own dex number (pmd-online doc 109)', () => {
+    // `canLiveWild` is the game's own word that it spawns; without one, the doll is dropped.
+    const doll = `${inputs[adapterPath]}
+        export function canLiveWild(name: string) { return name === 'Missingno'; }`;
+    const { catalog } = readGeneratedCatalog(generate(path => (path === adapterPath ? doll : inputs[path])));
+    assert.deepEqual(catalog.species['Missingno'], { dexNo: 999, gender: { male: 0.5 } });
+    assert.deepEqual(catalog.dungeons['dungeon-2'].pool, [{ species: 'Missingno', floors: null }]);
+});
+
 void it('lists every dungeon\'s boss in the registry\'s order, the Pit\'s segments, the odds and the legendaries', () => {
     const { catalog } = readGeneratedCatalog(generate());
     assert.deepEqual(catalog.coatOdds, { wild: 1 / 256, boss: 1 / 64, legendary: 1 / 512 });

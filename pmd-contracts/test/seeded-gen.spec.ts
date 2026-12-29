@@ -326,15 +326,28 @@ void describe('the generator pin (doc 87 §4.3)', () => {
 
     void it('plays generator 22 (Monster House and Kecleon Shop chances by floor, deeper loot) from 2026-12-27', () => {
         // The game day after the owner's deploy on 2026-12-26.
-        const v22 = SEEDED_GENERATOR_PINS.at(-1);
+        const v22 = SEEDED_GENERATOR_PINS.find(pin => pin.version === 22);
         assert.ok(v22);
         assert.deepEqual(v22, { fromDay: '2026-12-27', version: 22 });
-        assert.equal(SEEDED_GENERATOR_PINS.length, 6);
         assert.equal(seededRunFor('2026-12-26')?.generatorVersion, 21);
         assert.equal(seededRunFor(v22.fromDay)?.generatorVersion, 22);
-        assert.equal(seededGeneratorVersionFor('2027-03-14'), 22);
+        assert.equal(seededGeneratorVersionFor('2026-12-30'), 22);
         // No week ever plays 21: 2026-W53 (Monday 2026-12-28) is already 22.
         assert.equal(seededWeekFor('2026-W53')?.generatorVersion, 22);
+    });
+
+    void it('plays generator 23 (the Galarian, Hisuian and Paldean wave) from 2026-12-31', () => {
+        // The game day after a deploy on 2026-12-30, a Wednesday.
+        const v23 = SEEDED_GENERATOR_PINS.at(-1);
+        assert.ok(v23);
+        assert.deepEqual(v23, { fromDay: '2026-12-31', version: 23 });
+        assert.equal(SEEDED_GENERATOR_PINS.length, 7);
+        assert.equal(seededRunFor('2026-12-30')?.generatorVersion, 22);
+        assert.equal(seededRunFor(v23.fromDay)?.generatorVersion, 23);
+        assert.equal(seededGeneratorVersionFor('2027-03-14'), 23);
+        // A week plays its Monday's generator: the week the deploy lands in stays on 22.
+        assert.equal(seededWeekFor('2026-W53')?.generatorVersion, 22);
+        assert.equal(seededWeekFor('2027-W01')?.generatorVersion, 23);
     });
 
     void it('is carried by every run, the weekly pinned to its Monday', () => {

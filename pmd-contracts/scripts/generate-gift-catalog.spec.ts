@@ -206,6 +206,13 @@ function learnsetsOf(output: GiftCatalogOutput) {
     return giftLearnset as (species: string) => Record<string, string[]> | undefined;
 }
 
+void it('gives a form the Substitute doll stands in for, under its own dex number (pmd-online doc 109)', async () => {
+    const doll = `${inputs[adapterPath]}
+        export function canLiveWild(name: string) { return name === 'Missingno'; }`;
+    const output = await generate(path => (path === adapterPath ? doll : inputs[path]));
+    assert.match(output, /"Missingno": \{ dexNo: 999, /);
+});
+
 void it('emits renderable species with dex and gender, known moves and holdable items', async () => {
     const output = await generate();
     assert.equal(await generate(), output, 'regenerating gives byte-identical output');
