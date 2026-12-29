@@ -6,6 +6,7 @@ import type { SaveClamp } from './save-schema';
 import { SaveStampSchema, saveBaseFigures } from './save-signature';
 import type { SaveBaseFigures, SaveSignatureCheck } from './save-signature';
 import { saveSlotOf } from './save-slots';
+import { ROSTER_IQ_MAX, STAT_BOOST_KEYS, isStatBoostInRange, levelForXp, statBoostMax } from './save-values';
 
 /**
  * Save scan rules: what api-time and the client both run over a save, in two
@@ -18,8 +19,9 @@ import { saveSlotOf } from './save-slots';
  *    is stored clamped (`SaveResponse.adjusted`) and the clamp is a reason.
  * 2. `scanSave` describes what about a save deserves a look: the clamps, the
  *    lineage stamp, figures grown faster than play allows since the verified
- *    base (#5940's `checkSavePlausibility` for money, the bank and EXP), and
- *    item quantities past the population.
+ *    base (#5940's `checkSavePlausibility` for money, the bank and EXP), item
+ *    quantities past the population, and roster values outside their limits
+ *    (save-values.ts), which `scanSaveValues` also runs alone.
  *
  * DESCRIBES ONLY: nothing here sanctions, refuses or hides anything. A reason
  * is a signal on the admin scale (`info` | `warn` | `high`), and a person
@@ -216,6 +218,14 @@ function clampField(
  *   stretch every allowance above. `warn`. Only with `context.now`.
  * - `item-quantity-outlier`: one item's quantity is over the population's
  *   given percentile. `warn`. Only with `context.population`.
+ * - `stat-boost-range`: Pokémon with a permanent stat boost outside 0 to
+ *   `statBoostMax`. `warn` for a boost below 0 or any Speed boost; `info` when
+ *   every one is only over its limit (`OVER_LIMIT_BOOST_SEVERITY`).
+ * - `iq-range`: Pokémon with more IQ than `ROSTER_IQ_MAX`. `warn`.
+ * - `level-xp-mismatch`: Pokémon at a level their EXP does not give. `info`.
+ *
+ * The last three need no base, and each is one reason for the whole save: its
+ * evidence is a `ValueEvidence`.
  */
 export const SAVE_SCAN_REASON_CODES = [
     'impossible-value',
@@ -229,6 +239,9 @@ export const SAVE_SCAN_REASON_CODES = [
     'unlock-gain',
     'saved-in-future',
     'item-quantity-outlier',
+    'stat-boost-range',
+    'iq-range',
+    'level-xp-mismatch',
 ] as const;
 export const SaveScanReasonCodeSchema = z.enum(SAVE_SCAN_REASON_CODES);
 export type SaveScanReasonCode = (typeof SAVE_SCAN_REASON_CODES)[number];
@@ -305,7 +318,15 @@ export const SAVE_SCAN_LIMITS = {
     highestUnlockedIndex: { burst: 10, perHour: 36 },
     /** The most clamps an `impossible-value` reason lists in its evidence (its `count` is all of them). */
     clampEvidenceMax: 20,
+    /** The most Pokémon a roster value reason lists in its evidence (its `count` is all of them). */
+    valueEvidenceMax: 5,
 } as const;
+
+/**
+ * How much a boost that is only over its limit says. `info` while the game
+ * does not hold boosts to `STAT_TOTAL_MAX` itself; `warn` once it does.
+ */
+const OVER_LIMIT_BOOST_SEVERITY: SaveScanSeverity = 'info';
 
 // ── the context ─────────────────────────────────────────────────────────────
 
@@ -372,7 +393,8 @@ const PLAUSIBILITY_REASONS: Partial<Record<SavePlausibilityCode, { code: SaveSca
 
 /**
  * Scan a save (raw, as pushed or as stored) and say what about it deserves a
- * look, in a stable order: clamps, the stamp, figure gains, the clock, items.
+ * look, in a stable order: clamps, the stamp, figure gains, the clock, items,
+ * roster values.
  * Never throws; a save that is not a save object is scanned as an empty one.
  *
  * The save is clamped first (`clampImpossibleSave`), and every later rule
@@ -430,8 +452,22 @@ export function scanSave(save: unknown, context: SaveScanContext = {}): SaveScan
 
     if (context.population) reasons.push(...itemOutliers(blob, context.population));
 
-    const flagged = reasons.some(reason => reason.severity !== 'info');
-    return { verdict: flagged ? 'flagged' : 'clean', reasons };
+    reasons.push(...valueReasons(blob));
+    return resultOf(reasons);
+}
+
+/**
+ * Only the rules about the values a save holds (`stat-boost-range`,
+ * `iq-range`, `level-xp-mismatch`), for a stored save: no base, stamp, clock
+ * or population is read, so it answers the same whenever it is run. Never
+ * throws.
+ */
+export function scanSaveValues(save: unknown): SaveScanResult {
+    return resultOf(valueReasons(save));
+}
+
+function resultOf(reasons: SaveScanReason[]): SaveScanResult {
+    return { verdict: reasons.some(reason => reason.severity !== 'info') ? 'flagged' : 'clean', reasons };
 }
 
 /** A stamp's signature, judged by shape alone (no keyring): see `SaveScanContext.stampCheck`. */
@@ -552,6 +588,97 @@ function itemOutliers(blob: unknown, population: SaveScanPopulation): SaveScanRe
     return reasons;
 }
 
+// ── roster values ───────────────────────────────────────────────────────────
+
+/** One value outside its range. `limit` is the bound crossed; for a level, the level its EXP gives. */
+interface ValueFinding {
+    readonly index: number;
+    readonly id: unknown;
+    readonly species: unknown;
+    readonly field: string;
+    readonly value: number;
+    readonly limit: number;
+}
+
+/**
+ * A roster value reason's evidence: how many Pokémon (`count`) and values
+ * (`values`) are outside, the value furthest from its limit (`worst`), and
+ * the first `valueEvidenceMax` Pokémon in roster order (`first`), each with
+ * its own furthest value.
+ */
+interface ValueEvidence extends Record<string, unknown> {
+    readonly count: number;
+    readonly values: number;
+    readonly worst: ValueFinding;
+    readonly first: readonly ValueFinding[];
+}
+
+/** The roster value reasons, each at most once, over a raw save. */
+function valueReasons(save: unknown): SaveScanReason[] {
+    const boosts: ValueFinding[] = [];
+    const iqs: ValueFinding[] = [];
+    const levels: ValueFinding[] = [];
+    arrayOf(recordOf(save)['roster']).forEach((raw, index) => {
+        const entry = recordOf(raw);
+        const found = (field: string, value: number, limit: number): ValueFinding =>
+            ({ index, id: entry['id'] ?? null, species: entry['species'] ?? null, field, value, limit });
+
+        const statBoosts = recordOf(entry['statBoosts']);
+        for (const stat of STAT_BOOST_KEYS) {
+            const boost = statBoosts[stat];
+            if (!isFiniteNumber(boost) || isStatBoostInRange(stat, boost)) continue;
+            boosts.push(found(`statBoosts.${stat}`, boost, boost < 0 ? 0 : statBoostMax(stat)));
+        }
+
+        const iq = entry['iq'];
+        if (isFiniteNumber(iq) && iq > ROSTER_IQ_MAX) iqs.push(found('iq', iq, ROSTER_IQ_MAX));
+
+        // A recruit joins with no EXP, whatever its level.
+        const { level, xp } = entry;
+        if (isFiniteNumber(level) && isFiniteNumber(xp) && xp > 0) {
+            const reached = levelForXp(xp);
+            if (reached !== level) levels.push(found('level', level, reached));
+        }
+    });
+
+    const onlyOverLimit = boosts.every(({ field, value }) => value > 0 && field !== 'statBoosts.speed');
+    return [
+        ...valueReason('stat-boost-range', onlyOverLimit ? OVER_LIMIT_BOOST_SEVERITY : 'warn', boosts, 'a stat boost outside its limits'),
+        ...valueReason('iq-range', 'warn', iqs, 'IQ over its limit'),
+        ...valueReason('level-xp-mismatch', 'info', levels, 'a level its EXP does not give'),
+    ];
+}
+
+function valueReason(
+    code: SaveScanReasonCode,
+    severity: SaveScanSeverity,
+    findings: readonly ValueFinding[],
+    what: string,
+): SaveScanReason[] {
+    if (findings.length === 0) return [];
+    const furthest = new Map<number, ValueFinding>();
+    for (const finding of findings) {
+        const known = furthest.get(finding.index);
+        if (!known || distance(finding) > distance(known)) furthest.set(finding.index, finding);
+    }
+    const pokemon = [...furthest.values()];
+    const worst = pokemon.reduce((most, finding) => (distance(finding) > distance(most) ? finding : most));
+    const evidence: ValueEvidence = {
+        count: pokemon.length,
+        values: findings.length,
+        worst,
+        first: pokemon.slice(0, SAVE_SCAN_LIMITS.valueEvidenceMax),
+    };
+    return [{
+        code,
+        severity,
+        summary: `${pokemon.length} Pokémon with ${what} (worst: ${worst.field} ${worst.value}, ${code === 'level-xp-mismatch' ? 'EXP gives' : 'limit'} ${worst.limit})`,
+        evidence,
+    }];
+}
+
+const distance = ({ value, limit }: ValueFinding): number => Math.abs(value - limit);
+
 // ── reading ─────────────────────────────────────────────────────────────────
 
 const MS_PER_HOUR = 3_600_000;
@@ -582,6 +709,10 @@ function arrayOf(value: unknown): readonly unknown[] {
     return Array.isArray(value) ? value : [];
 }
 
+function isFiniteNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value);
+}
+
 function wholeOf(value: unknown): number {
-    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+    return isFiniteNumber(value) && value > 0 ? value : 0;
 }
