@@ -168,7 +168,6 @@ export type { SaveProgressSummary } from './save-progress';
 export {
     SAVE_PLAUSIBILITY_CODES,
     SAVE_PLAUSIBILITY_RATES,
-    SAVE_PLAUSIBILITY_VITAMIN_CAP,
     SavePlausibilityCodeSchema,
     SavePlausibilityFlagSchema,
     checkSavePlausibility,
@@ -179,6 +178,17 @@ export type {
     SavePlausibilityFlag,
     SavePlausibilityInput,
 } from './save-plausibility';
+// The limits of a roster entry's permanent values, the level its EXP gives, and the rule that keeps a held value over an out-of-range one.
+export {
+    ROSTER_IQ_MAX,
+    STAT_BOOST_KEYS,
+    STAT_TOTAL_MAX,
+    holdBackValues,
+    isStatBoostInRange,
+    levelForXp,
+    statBoostMax,
+} from './save-values';
+export type { HoldBackResult, StatBoostKey } from './save-values';
 // The legality table it reads (generated from pmd-online): every species' learnsets, the guardians, the legendaries, and when the Pit, the raid and the pond open.
 export {
     LEGALITY_TABLE,
@@ -211,6 +221,7 @@ export {
     clampRosterEntry,
     saveItemQuantities,
     scanSave,
+    scanSaveValues,
 } from './save-scan';
 export type {
     RosterEntryClampResult,

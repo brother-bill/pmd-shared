@@ -21,6 +21,7 @@ import type { PmdSaveBlob } from './save-schema';
 import { saveProgressSummary } from './save-progress';
 import type { SaveBaseFigures } from './save-signature';
 import { saveSlotOf } from './save-slots';
+import { MAX_LEVEL, STAT_BOOST_KEYS, isStatBoostInRange, levelForXp, statBoostMax } from './save-values';
 import { SEEDED_WEEKLY_REWARD } from './seeded-reward';
 import { findSpecies } from './species-catalog';
 import { pmdXpForLevel } from './transfer';
@@ -66,7 +67,8 @@ import { UNLOCK_LEDGER_CONFIG } from './unlock-ledger';
  *
  * Need no base:
  * - `level-xp-mismatch`: a level its EXP does not give (`pmdXpForLevel`).
- * - `vitamin-over-cap`: a `statBoosts` value past `SAVE_PLAUSIBILITY_VITAMIN_CAP`.
+ * - `vitamin-over-cap`: a `statBoosts` value below 0 or past
+ *   `statBoostMax` (save-values.ts).
  * - `move-not-learnable`, `unknown-move`: against the legality table's
  *   learnsets (legality-table.generated.ts), every species'.
  * - `unknown-species`, `unknown-item`.
@@ -220,12 +222,6 @@ const GAME_COPY = {
     /** `BALANCE.goldenSeedLevels`: levels a Golden Seed gives at once. */
     goldenSeedLevels: 5,
     /**
-     * `BALANCE.kecleonStats`: Kecleon's stat block, "330 HP and 255 in every
-     * combat stat" (the EoS stats FAQ it cites). The strongest stat block the
-     * game has; it has no speed figure.
-     */
-    kecleonStats: { maxHp: 330, combat: 255 },
-    /**
      * The most enemies one regular floor can put in front of the team:
      * `maxEnemiesPerFloor` on arrival (`arrivalEnemyCount` caps at it), one
      * reinforcement every `reinforcementIntervalTurns` until the wind at
@@ -315,9 +311,6 @@ function dungeonMoneyPerHour(): number {
 
 /** The team a dungeon pays EXP to: `partySlot` 0 to 2 (save-schema.ts), every member the whole award. */
 const TEAM_SIZE = 3;
-/** pmd-online's `MAX_LEVEL`, and the save schema's `level` bound. */
-const MAX_LEVEL = 100;
-
 /** `GAME_COPY.killsPerFloor`, added up. */
 function maxKillsPerFloor(): number {
     const k = GAME_COPY.killsPerFloor;
@@ -418,27 +411,6 @@ export const SAVE_PLAUSIBILITY_RATES = {
         perHour: FLOORS_PER_HOUR * TEAM_SIZE * maxKillsPerFloor() * maxKillXp(),
         burst: TEAM_SIZE * topOfCurveXp(GAME_COPY.goldenSeedLevels),
     },
-} as const;
-
-/**
- * The most a `statBoosts` value can plausibly be, per stat.
- *
- * pmd-online has NO vitamin cap: `SaveService.applyStatBoost` adds each
- * vitamin's +1 (a Life Seed's +5 HP, `BALANCE.lifeSeedMaxHp`) with no
- * ceiling. So this is the ceiling of the stat block itself: a boost alone
- * past the strongest stats in the game (`BALANCE.kecleonStats`: 255 in every
- * combat stat, 330 HP) is not one a player drank (owner, 2026-12-12). Speed
- * is capped at 0: nothing in the game raises Speed permanently (owner,
- * 2026-12-12; no `permanent-stat` item names it). A negative boost is
- * flagged too: nothing in the game lowers a stat for good.
- */
-export const SAVE_PLAUSIBILITY_VITAMIN_CAP = {
-    atk: GAME_COPY.kecleonStats.combat,
-    def: GAME_COPY.kecleonStats.combat,
-    spAtk: GAME_COPY.kecleonStats.combat,
-    spDef: GAME_COPY.kecleonStats.combat,
-    speed: 0,
-    maxHp: GAME_COPY.kecleonStats.maxHp,
 } as const;
 
 /** The weekly raid's rotation (`RAID_SCHEDULE`, raid-gen.ts): every species a raid prize can be. */
@@ -694,9 +666,10 @@ function rosterFlags(file: PmdSaveBlob): SavePlausibilityFlag[] {
             });
         }
 
-        for (const [stat, cap] of Object.entries(SAVE_PLAUSIBILITY_VITAMIN_CAP) as [keyof typeof SAVE_PLAUSIBILITY_VITAMIN_CAP, number][]) {
+        for (const stat of STAT_BOOST_KEYS) {
             const boost = entry.statBoosts?.[stat];
-            if (typeof boost === 'number' && (boost > cap || boost < 0)) {
+            if (typeof boost === 'number' && !isStatBoostInRange(stat, boost)) {
+                const cap = statBoostMax(stat);
                 flags.push({
                     code: 'vitamin-over-cap', field: `${at}.statBoosts.${stat}`, base: null, file: boost, limit: cap,
                     note: `${who}: a permanent ${stat} boost of ${boost} is outside 0 to ${cap}.`,
@@ -807,13 +780,6 @@ function describeSource(source: GuardianSource): string {
 
 function unique<T>(value: T, index: number, list: readonly T[]): boolean {
     return list.indexOf(value) === index;
-}
-
-/** The level `xp` reaches on the level³ curve (pmd-online's `levelForXp`), in integers. */
-function levelForXp(xp: number): number {
-    let level = 1;
-    while (level < MAX_LEVEL && pmdXpForLevel(level + 1) <= xp) level++;
-    return level;
 }
 
 let wildPoolSpecies: ReadonlySet<string> | undefined;
