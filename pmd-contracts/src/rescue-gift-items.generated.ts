@@ -1,9 +1,9 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 1aabea8d5c4d16ea02c6348ae43c62b49484781f
+// Canonical PMD origin/main commit: c6916a8cfb422ab59407eae8998032cd4f0fcbbf
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); the items a party trade allows (isTradeable).
 // src/app/shared/config/animated-objects.config.ts: 67e598452272a45ad74b914691040cb27df42a85a87e0fea53031e1c2f1ff562
-// src/app/shared/config/balance.config.ts: 166452b359228877072d0fe5f3d95a0fc886117ee6e9a44b6e1039d6cd5ea294
+// src/app/shared/config/balance.config.ts: f2b9a196634d44f94c7e8faf5ac78b60ef890e20fce770f50256dcbe8110d77f
 // src/app/shared/config/craft-recipes.config.ts: 1e9b1f215fd992de419749d653c6e0485e664627a22a8fb5eb9f1ccd8c00b99f
 // src/app/shared/config/deposit-box.config.ts: 536bc01199578e8754ca1ebddd8ad90a4c2b53ae46f09aec99a25655f5b0d957
 // src/app/shared/config/dungeon-registry.ts: 3977f2fe937d44fa730dbb2975526b3ba7393296892d20978275d586ffa5b9c4
