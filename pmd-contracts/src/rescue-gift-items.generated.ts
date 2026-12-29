@@ -1,9 +1,9 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: d1a1000b1f3e0befaf4402db7727979ddccea399
+// Canonical PMD origin/main commit: 07075adca0e84548b7e1bea03e1caaf63824b0b9
 // Regenerate: pnpm run generate:rescue-gift-items --source <canonical-pmd-checkout>
 // Every evaluated runtime input (SHA-256); the items a party trade allows (isTradeable).
 // src/app/shared/config/animated-objects.config.ts: 67e598452272a45ad74b914691040cb27df42a85a87e0fea53031e1c2f1ff562
-// src/app/shared/config/balance.config.ts: a0e6651f4829e0afc729f32e7e7a3cdbe01cb15c43c8f85b96e223c13c6c8a12
+// src/app/shared/config/balance.config.ts: ee502fa14d69c725f21a7d912bfd755719659a88427cf1e8126ee4c9ba810745
 // src/app/shared/config/craft-recipes.config.ts: 1e9b1f215fd992de419749d653c6e0485e664627a22a8fb5eb9f1ccd8c00b99f
 // src/app/shared/config/deposit-box.config.ts: 536bc01199578e8754ca1ebddd8ad90a4c2b53ae46f09aec99a25655f5b0d957
 // src/app/shared/config/dungeon-registry.ts: 3977f2fe937d44fa730dbb2975526b3ba7393296892d20978275d586ffa5b9c4
@@ -20,14 +20,14 @@
 // src/app/shared/config/furniture-old.config.ts: 3db3930fe42041756600c038483a2174087fe8c84abd3e57e132179c760e988a
 // src/app/shared/config/furniture-registry.ts: 035b8c1a4ebdb7c4cc0a5a235c83107f5114054568119864f4cedc9664e81464
 // src/app/shared/config/furniture-switch.ts: af4515cf9b4be5cdb3cfd98829e94f6822951f624eaac374418274e8d4a4088c
-// src/app/shared/config/item-registry.ts: c142cf7723f09f31182b090c3da53cab01166ae4875ffbe02db8c52ea4f7347a
+// src/app/shared/config/item-registry.ts: e2c0508175dba38465962b15540c3f322685f8f180f502c0c7cd832e95fc9579
 // src/app/shared/config/music-loops.generated.ts: 1f7293c5113b892367429c65ec319fa886a591483479b235f1ac95bc527bb6e1
-// src/app/shared/config/music-registry.ts: c95ad3e88f2a0e6618aa8a026a515e03d72946c6e44b8e089cb81653c3c0784d
+// src/app/shared/config/music-registry.ts: bf40ed6a113a6936d2a892bb1d5248161f095866563372e4561ed09799c9e8f8
 // src/app/shared/config/pack-switch.ts: d526652098c5dbe188abe41adcc85758aaa4598c46cd8c821fbfcb3f0f49a57d
 // src/app/shared/config/swatch-registry.ts: bdadec99ce7ca266ccf31a97e784bd7bb4108581ef450dc6fb6800018ad62d6a
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
 // src/app/shared/config/treasure-box.config.ts: ae6beb3c7b59d7e0a6ba4440ee383425ee59b2ee75ebf5381583560e44d031e6
-// src/app/shared/lib/items/item-trade.ts: 2e1838a6086b982abb6932f37860810268c036592fa9e1cde925da231df5b665
+// src/app/shared/lib/items/item-trade.ts: 6b53ba52208228cb5ada9f1e0f4bbcf03cdb47d02f10ec737de260f58e4055c4
 // src/app/shared/types/dungeon-object-types.ts: 9890670cf8bcc228644baede4e1451973972f9e3a934e033875218b45858adb0
 // src/app/shared/types/pokemon.ts: 5d659c8d46dc473bfe7861731c537312eab017520a8a53292cf0e4b3d3098cd3
 
