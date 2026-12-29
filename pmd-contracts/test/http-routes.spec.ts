@@ -36,6 +36,7 @@ const NAMESPACES = {
     pmdMinecraftTravel: pmd.pmdMinecraftTravel,
     pmdOnline: pmd.pmdOnline,
     pmdPatchNotes: pmd.pmdPatchNotes,
+    pmdPlayNumbers: pmd.pmdPlayNumbers,
     pmdPopulation: pmd.pmdPopulation,
     pmdRegister: pmd.pmdRegister,
     pmdReports: pmd.pmdReports,

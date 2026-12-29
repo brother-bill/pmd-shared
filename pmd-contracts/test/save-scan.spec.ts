@@ -14,6 +14,8 @@ import {
     saveBaseFigures,
     saveItemQuantities,
     scanSave,
+    scanSaveValues,
+    statBoostMax,
 } from '../src';
 import type { PmdSaveBlob, SaveScanContext, SaveScanReason, SaveScanReasonCode, SaveScanResult, SaveStamp } from '../src';
 
@@ -278,7 +280,9 @@ void describe('scanSave', () => {
         const save = progressed();
         save.roster[0] = { ...save.roster[0], level: 101 };
         const result = scan(save);
-        const reason = only(result, 'impossible-value');
+        // The clamped level is still not the one its EXP gives.
+        assert.deepEqual(codes(result), ['impossible-value', 'level-xp-mismatch']);
+        const reason = result.reasons[0];
         assert.equal(result.verdict, 'flagged');
         assert.equal(reason.severity, 'high');
         assert.deepEqual(reason.evidence, { count: 1, clamps: [{ path: 'roster.0.level', before: 101, after: 100 }] });
@@ -492,6 +496,101 @@ void describe('scanSave', () => {
             const save = progressed();
             save.bag = [{ itemId: 'max_elixir', qty: 999 }, { itemId: 'toString', qty: 999 }, { itemId: '__proto__', qty: 999 }];
             assert.deepEqual(scan(save, { population }).reasons, []);
+        });
+    });
+
+    void describe('roster values', () => {
+        const EVERY_BOOST = { atk: 999, def: 999, spAtk: 999, spDef: 999, speed: 999, maxHp: 999 };
+        const boosted = (statBoosts: Entry['statBoosts']) => {
+            const save = progressed();
+            save.roster[2] = { ...save.roster[2], statBoosts };
+            return save;
+        };
+        const thousand = (): PmdSaveBlob => ({
+            ...progressed(),
+            roster: recruits(1000, { level: 100, xp: pmdXpForLevel(100), statBoosts: EVERY_BOOST, recruitedAt: at(-600) }),
+        });
+
+        void it('1,000 Pokémon at 999 in every boost: one flagged reason, whatever the base', () => {
+            const save = thousand();
+            const held = { figures: saveBaseFigures(save), savedAt: at(0) };
+            const clean = { figures: saveBaseFigures(baseBlob()), savedAt: at(0) };
+            const unstamped = { ...save, verifiedBase: undefined };
+            for (const result of [scan(save, { previous: held }), scan(save, { previous: clean }), scan(unstamped), scanSaveValues(save)]) {
+                assert.equal(result.verdict, 'flagged');
+                const reasons = result.reasons.filter(reason => reason.code === 'stat-boost-range');
+                assert.equal(reasons.length, 1);
+                const [{ severity, evidence }] = reasons;
+                assert.equal(severity, 'warn');
+                assert.equal(evidence['count'], 1000);
+                assert.equal(evidence['values'], 6000);
+                assert.deepEqual(evidence['worst'], {
+                    index: 0, id: 'new-0', species: 'Wurmple', field: 'statBoosts.speed', value: 999, limit: 0,
+                });
+                assert.equal((evidence['first'] as unknown[]).length, SAVE_SCAN_LIMITS.valueEvidenceMax);
+            }
+            assert.deepEqual(codes(scan(save, { previous: held })), ['stat-boost-range']);
+        });
+
+        void it('stat-boost-range: a boost at its limit is no reason, for any species', () => {
+            const { atk, def, spAtk, spDef, maxHp } = {
+                atk: statBoostMax('atk'), def: statBoostMax('def'), spAtk: statBoostMax('spAtk'), spDef: statBoostMax('spDef'), maxHp: statBoostMax('maxHp'),
+            };
+            assert.deepEqual(scan(boosted({ atk, def, spAtk, spDef, maxHp, speed: 0 })), { verdict: 'clean', reasons: [] });
+        });
+
+        void it('stat-boost-range: only over the limit is info, and the save stays clean', () => {
+            const result = scan(boosted({ atk: 700, maxHp: 5000 }));
+            const reason = only(result, 'stat-boost-range');
+            assert.equal(result.verdict, 'clean');
+            assert.equal(reason.severity, 'info');
+            assert.equal(reason.evidence['count'], 1);
+            assert.equal(reason.evidence['values'], 2);
+            assert.equal((reason.evidence['worst'] as { field: string }).field, 'statBoosts.maxHp');
+        });
+
+        void it('stat-boost-range: any Speed boost, or a boost below 0, is warn', () => {
+            for (const boosts of [{ speed: 1 }, { speed: -1 }, { def: -1 }, { atk: 700, speed: 1 }]) {
+                const result = scan(boosted(boosts));
+                assert.equal(only(result, 'stat-boost-range').severity, 'warn');
+                assert.equal(result.verdict, 'flagged');
+            }
+        });
+
+        void it('iq-range: over 999 is warn, 999 is no reason', () => {
+            const save = progressed();
+            save.roster[0] = { ...save.roster[0], iq: 999 };
+            assert.deepEqual(codes(scan(save)), []);
+            save.roster[0] = { ...save.roster[0], iq: 1200 };
+            save.roster[1] = { ...save.roster[1], iq: 5000 };
+            const reason = only(scan(save), 'iq-range');
+            assert.equal(reason.severity, 'warn');
+            assert.equal(reason.evidence['count'], 2);
+            assert.deepEqual(reason.evidence['worst'], { index: 1, id: 'partner', species: 'Pikachu', field: 'iq', value: 5000, limit: 999 });
+            assert.deepEqual((reason.evidence['first'] as { id: string }[]).map(({ id }) => id), ['hero', 'partner']);
+        });
+
+        void it('level-xp-mismatch: info, and a recruit with no EXP is no reason', () => {
+            const save = progressed();
+            save.roster[2] = { ...save.roster[2], level: 40, xp: 0 };
+            assert.deepEqual(codes(scan(save)), []);
+            save.roster[2] = { ...save.roster[2], level: 40, xp: 1000 };
+            const result = scan(save);
+            const reason = only(result, 'level-xp-mismatch');
+            assert.equal(result.verdict, 'clean');
+            assert.equal(reason.severity, 'info');
+            assert.deepEqual(reason.evidence['worst'], { index: 2, id: 'wurmple', species: 'Wurmple', field: 'level', value: 40, limit: 10 });
+        });
+
+        void it('scanSaveValues: the value rules alone, with no stamp, gain or clamp reason', () => {
+            const save = { ...progressed(), verifiedBase: undefined };
+            assert.deepEqual(scanSaveValues(save), { verdict: 'clean', reasons: [] });
+            save.profile = { ...save.profile, money: 900_000_000 };
+            save.roster[0] = { ...save.roster[0], iq: 1000, statBoosts: { atk: 700 }, level: 50 };
+            assert.deepEqual(codes(scanSaveValues(save)), ['stat-boost-range', 'iq-range', 'level-xp-mismatch']);
+            for (const garbage of [null, 'save', { roster: 'many' }, { roster: [null, { statBoosts: 5, iq: 'x', level: 'x', xp: 9 }] }]) {
+                assert.deepEqual(scanSaveValues(garbage), { verdict: 'clean', reasons: [] });
+            }
         });
     });
 

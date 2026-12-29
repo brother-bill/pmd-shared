@@ -104,13 +104,19 @@ export function layoutSaltMessage(version: number): string {
  * - `weekly`: `input` is a real game week key, `YYYY-Www`, in a week its
  *   year has.
  *
+ * `round` is which start of the day or week it is (doc 87 §12): 0 for the
+ * first, and one more each time it started again. A later round's message
+ * ends in it, `"pmd-layout:v1:weekly:2026-W53:r1"`, so a run that starts
+ * again never lays floors anyone has seen, on whatever generator. An
+ * expedition has no rounds.
+ *
  * Throws on an input its domain does not take, for the reason
  * `layoutSaltMessage` does.
  */
 export function layoutSeedMessage(domain: 'expedition', input: number): string;
-export function layoutSeedMessage(domain: 'daily' | 'weekly', input: string): string;
-export function layoutSeedMessage(domain: LayoutSeedDomain, input: number | string): string;
-export function layoutSeedMessage(domain: LayoutSeedDomain, input: number | string): string {
+export function layoutSeedMessage(domain: 'daily' | 'weekly', input: string, round?: number): string;
+export function layoutSeedMessage(domain: LayoutSeedDomain, input: number | string, round?: number): string;
+export function layoutSeedMessage(domain: LayoutSeedDomain, input: number | string, round = 0): string {
     const refuse = (what: string) => new RangeError(`layoutSeedMessage: ${domain} needs ${what}, got ${String(input)}`);
     switch (domain) {
         case 'expedition':
@@ -125,7 +131,10 @@ export function layoutSeedMessage(domain: LayoutSeedDomain, input: number | stri
         default:
             throw new RangeError(`layoutSeedMessage: unknown domain ${String(domain)}`);
     }
-    return `${LAYOUT_SEED_MESSAGE_PREFIX}${domain}:${String(input)}`;
+    if (!Number.isInteger(round) || round < 0 || (domain === 'expedition' && round !== 0)) {
+        throw new RangeError(`layoutSeedMessage: ${domain} takes no round ${round}`);
+    }
+    return `${LAYOUT_SEED_MESSAGE_PREFIX}${domain}:${String(input)}${round === 0 ? '' : `:r${round}`}`;
 }
 
 /**
@@ -153,6 +162,10 @@ export function layoutSeedFromDigest(digest: Uint8Array): number {
  * how a version change retires old seeds (§9.2.2). Anything from here to
  * `LAYOUT_SEED_MAX_GENERATOR` is answered, a version newer than api-time
  * knows of included.
+ *
+ * This reads the pin table alone, which is closed at generator 22. For the
+ * generators taken into use since (doc 87 §12), api-time holds the same rule
+ * to its own record: the version in use when the previous game day started.
  *
  * Null when `dayKey` is not a real `YYYY-MM-DD` date.
  */

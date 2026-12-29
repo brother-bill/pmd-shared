@@ -168,7 +168,6 @@ export type { SaveProgressSummary } from './save-progress';
 export {
     SAVE_PLAUSIBILITY_CODES,
     SAVE_PLAUSIBILITY_RATES,
-    SAVE_PLAUSIBILITY_VITAMIN_CAP,
     SavePlausibilityCodeSchema,
     SavePlausibilityFlagSchema,
     checkSavePlausibility,
@@ -179,6 +178,17 @@ export type {
     SavePlausibilityFlag,
     SavePlausibilityInput,
 } from './save-plausibility';
+// The limits of a roster entry's permanent values, the level its EXP gives, and the rule that keeps a held value over an out-of-range one.
+export {
+    ROSTER_IQ_MAX,
+    STAT_BOOST_KEYS,
+    STAT_TOTAL_MAX,
+    holdBackValues,
+    isStatBoostInRange,
+    levelForXp,
+    statBoostMax,
+} from './save-values';
+export type { HoldBackResult, StatBoostKey } from './save-values';
 // The legality table it reads (generated from pmd-online): every species' learnsets, the guardians, the legendaries, and when the Pit, the raid and the pond open.
 export {
     LEGALITY_TABLE,
@@ -211,6 +221,7 @@ export {
     clampRosterEntry,
     saveItemQuantities,
     scanSave,
+    scanSaveValues,
 } from './save-scan';
 export type {
     RosterEntryClampResult,
@@ -657,6 +668,7 @@ export {
     SEEDED_ATTEMPT_MODES,
     SEEDED_ATTEMPT_OUTCOMES,
     SEEDED_BOARD_LIMITS,
+    SEEDED_LIVE_GENERATOR_PATH,
     SEEDED_TEAM_VERDICTS,
     SeededAttemptKeySchema,
     SeededAttemptResultSchema,
@@ -667,6 +679,7 @@ export {
     SeededBroughtSaveSchema,
     SeededCheckpointReceiptSchema,
     SeededCheckpointRequestSchema,
+    SeededLiveGeneratorSchema,
     SeededReleaseSchema,
     SeededTeamVerdictSchema,
     SeededTodayResponseSchema,
@@ -685,6 +698,7 @@ export type {
     SeededBroughtSave,
     SeededCheckpointReceipt,
     SeededCheckpointRequest,
+    SeededLiveGenerator,
     SeededRelease,
     SeededTeamVerdict,
     SeededTodayResponse,
@@ -998,6 +1012,10 @@ export {
     HomeYardSchema,
     MyHomeResponseSchema,
     MyPlayerCardSchema,
+    DEFAULT_TEAM_NAME,
+    UNFIT_NAME_KINDS,
+    UnfitNameKindSchema,
+    UnfitNameSchema,
     PLAYER_BADGES,
     PLAYER_BADGES_MAX,
     PlayerBadgeIdSchema,
@@ -1015,6 +1033,8 @@ export type {
     HomeYard,
     MyHomeResponse,
     MyPlayerCard,
+    UnfitName,
+    UnfitNameKind,
     PlayerBadge,
     PlayerCard,
     PmdHome,
@@ -1746,6 +1766,38 @@ export {
     PresenceHeartbeatRequestSchema,
 } from './population';
 export type { InstallRequest, PopulationResponse, PresenceHeartbeatRequest } from './population';
+
+// Player numbers: how a finished run or minigame went, sent once from town.
+export {
+    PLAY_HIT_CAUSES,
+    PLAY_ITEMS,
+    PLAY_MINIGAMES,
+    PLAY_MINIGAME_ENDS,
+    PLAY_NAME_OTHER,
+    PLAY_NUMBERS_LIMITS,
+    PLAY_RUN_ENDS,
+    PLAY_RUN_MODES,
+    PLAY_SPECIAL_RUNS,
+    PLAY_TRAPS,
+    PlayMinigameEndSchema,
+    PlayMinigameMessageSchema,
+    PlayMinigameSchema,
+    PlayNumbersRequestSchema,
+    PlayRunEndSchema,
+    PlayRunMessageSchema,
+    PlayRunModeSchema,
+    parsePlayMessage,
+} from './play-numbers';
+export type {
+    PlayMessage,
+    PlayMinigame,
+    PlayMinigameEnd,
+    PlayMinigameMessage,
+    PlayNumbersRequest,
+    PlayRunEnd,
+    PlayRunMessage,
+    PlayRunMode,
+} from './play-numbers';
 
 // The server notice and release the presence heartbeat's 204 carries as
 // headers: a coming restart, update or maintenance, and the API's build.

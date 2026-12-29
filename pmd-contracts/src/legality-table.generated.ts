@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 7fd9d75ca62a7dc19179810b5e31925d8c8ae75c
+// Canonical PMD origin/main commit: 493a05899a31efe3b8fc54bee521ec33a48beeab
 // Regenerate: pnpm run generate:legality-table --source <canonical-pmd-checkout>
 // Legality table (parent #5690): every species' learnable moves, the main quest's
 // guardians in order, the legendaries, and when the Pit, the raid and the pond open.
@@ -7,16 +7,17 @@
 // (version and lockfile integrity); the version hashes these and the table.
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
-// src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: 0c2ae7a9d4922b0ad76dbe4d9f7f5397534135d7b5672874a7b60e1e1ad86bf0
+// src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: e80589f808f5d9044e02e9ef8b7bcaf82b703d8aa5715186d82e9ec66b60e832
 // src/app/features/dungeon/ui/dialog/dungeon-select-dialog/gate-rows.ts: 5cc6b1529f74cdb8fae577772685cefc2ac9d8c107d9f1abc0f8508d28da1838
-// src/app/shared/config/balance.config.ts: ba0042eb3a2c51606dc975b857c5a4f297c28b10c77640d8342215ab1c80f1c7
+// src/app/shared/config/balance.config.ts: fab871cb19c8e9d3f71c395ac97e85359b731a38b461a85dd2bf0f6f99c6e6ec
 // src/app/shared/config/dungeon-registry.ts: 3977f2fe937d44fa730dbb2975526b3ba7393296892d20978275d586ffa5b9c4
 // src/app/shared/config/pit-config.ts: a2eb12e8cae30776307f30ed8589f8ee0b07354850be70fedb3c1909047c6735
 // src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
+// src/app/shared/config/substitute-art.ts: ed724eb47794253da532ebb6f51827c11b1416c4e34a13d26706f9eacf36828e
 // src/app/shared/config/town/town-features.ts: 10b6ff9fa5bd06a05b1b38c6beb80ae057d0abd815dfc246fc6e2d9407087109
 // src/app/shared/lib/pokemon-data/legendary.ts: a75943b6d49bae38a2cc4a9cde1672858bcdd4d8a34cf37f454661b48cd35548
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
-// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 09a774b731f74d181704b9fc537599380657c9c698ea750c1846c3a5725b4f92
+// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: fa2ca9359284dc86140bfc2757f7f35e5134c9691a8ef7c84488f408020166f9
 // src/app/shared/lib/progression-gate/gate.ts: ac8b893faea61dbb05f4b08a23fe546d3ea58523f30a54633686a98286a1e75f
 // src/app/shared/lib/sprites/substitute-doll.ts: 127e47f5ed8058b26637afcc1f709e9ae020763726d6d1ede79d86e179bdb088
 // src/app/shared/lib/util/rng.ts: 400b6bf4e8f18785276ef017d769fe17ec80294f92112c0e17fd3494afbb86bd
@@ -84,10 +85,10 @@ export interface LegalityTable {
     readonly opens: { readonly pit: LegalGate; readonly raid: LegalGate; readonly pond: LegalGate };
 }
 
-export const LEGALITY_TABLE_VERSION = '02accf4771853d01ce52655cdec641cba98d0e3bf836cd633f0f938d2927105f';
+export const LEGALITY_TABLE_VERSION = 'd6196d417524cb308a39ec87bdc2c8055d9f927b4504146f4bdd9118cc458f54';
 
 /** The PMD commit this table was last written from, and its committer date (UTC). Ignored by `--check`. */
-export const LEGALITY_TABLE_SOURCE = { commit: '7fd9d75ca62a7dc19179810b5e31925d8c8ae75c', committedAt: '2026-12-27T09:35:14.000Z' } as const;
+export const LEGALITY_TABLE_SOURCE = { commit: '493a05899a31efe3b8fc54bee521ec33a48beeab', committedAt: '2026-12-29T07:56:58.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -1235,7 +1236,7 @@ export const LEGALITY_TABLE: LegalityTable = freeze({
             ["Gyarados", "Kingdra", "Lapras"], // miracle-sea
             ["Brionne", "Dewott", "Drizzile"], // waterfall-pond
             ["Arcanine", "Magmortar", "Rhyperior"], // dark-crater
-            ["Arctibax", "Hakamo-o", "Lairon"], // sky-peak-summit
+            ["Arctibax", "Lairon", "Sneasel-Hisui"], // sky-peak-summit
             ["Dragonite", "Garchomp", "Magmortar"], // hidden-land
             ["Bisharp", "Doublade", "Magneton"], // final-maze
             ["Piloswine", "Primeape", "Rhydon"], // mt-steel-depths
@@ -1254,7 +1255,7 @@ export const LEGALITY_TABLE: LegalityTable = freeze({
             ["Grimmsnarl", "Probopass", "Sandaconda"], // dark-wasteland
             ["Crobat", "Incineroar", "Tyrantrum"], // southern-cavern
             ["Donphan", "Golem", "Greninja"], // crystal-cave
-            ["Chandelure", "Espeon", "Hatterene"], // deep-sealed-ruin
+            ["Chandelure", "Espeon", "Hatterene", "Zoroark-Hisui"], // deep-sealed-ruin
             ["Magmar", "Roserade", "Shuckle"], // steam-cave
             ["Ampharos", "Eelektross", "Luxray"], // electric-maze
             ["Charizard", "Exeggutor", "Exeggutor-Alola"], // joyous-tower
@@ -1296,7 +1297,7 @@ export const LEGALITY_TABLE: LegalityTable = freeze({
             ["Aggron", "Dusknoir", "Hippowdon", "Leafeon", "Noivern"], // deep-dusk-forest
             ["Glaceon", "Lapras", "Walrein"], // ice-maze
             ["Obstagoon", "Torterra", "Tyranitar"], // desert-region
-            ["Cinderace", "Decidueye", "Empoleon", "Metagross", "Skeledirge", "Typhlosion"], // golden-chamber
+            ["Arcanine-Hisui", "Metagross", "Typhlosion"], // golden-chamber
             ["Florges", "Probopass", "Tentacruel"], // deep-limestone-cavern
             ["Archaludon", "Goodra", "Kommo-o"], // future-temporal-tower
             ["Swampert", "Vikavolt", "Volcarona"], // rock-path
@@ -1341,7 +1342,7 @@ export const LEGALITY_TABLE: LegalityTable = freeze({
             [["Gyarados", "Kingdra", "Lapras"]], // miracle-sea
             [["Brionne", "Drizzile", "Dewott"]], // waterfall-pond
             [["Arcanine", "Magmortar", "Rhyperior"]], // dark-crater
-            [["Lairon", "Arctibax", "Hakamo-o"]], // sky-peak-summit
+            [["Lairon", "Sneasel-Hisui", "Arctibax"]], // sky-peak-summit
             [["Dragonite", "Garchomp", "Magmortar"]], // hidden-land
             [["Bisharp", "Magneton", "Doublade"]], // final-maze
             [["Rhydon", "Primeape", "Piloswine"]], // mt-steel-depths
@@ -1402,7 +1403,7 @@ export const LEGALITY_TABLE: LegalityTable = freeze({
             [["Noivern", "Aggron", "Dusknoir"]], // deep-dusk-forest
             [["Lapras", "Walrein", "Glaceon"]], // ice-maze
             [["Tyranitar", "Torterra", "Obstagoon"]], // desert-region
-            [["Metagross", "Typhlosion", "Cinderace"]], // golden-chamber
+            [["Metagross", "Arcanine-Hisui", "Typhlosion"]], // golden-chamber
             [["Florges", "Probopass", "Tentacruel"]], // deep-limestone-cavern
             [["Archaludon", "Goodra", "Kommo-o"]], // future-temporal-tower
             [["Volcarona", "Swampert", "Vikavolt"]], // rock-path

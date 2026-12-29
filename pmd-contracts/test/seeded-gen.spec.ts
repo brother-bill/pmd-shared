@@ -333,6 +333,8 @@ void describe('the generator pin (doc 87 §4.3)', () => {
         assert.equal(seededRunFor('2026-12-26')?.generatorVersion, 21);
         assert.equal(seededRunFor(v22.fromDay)?.generatorVersion, 22);
         assert.equal(seededGeneratorVersionFor('2027-03-14'), 22);
+        // Closed (doc 87 §12): a later generator plays once api-time takes it into use, never from a date here.
+        assert.equal(SEEDED_GENERATOR_PINS.at(-1)?.version, 22);
         // No week ever plays 21: 2026-W53 (Monday 2026-12-28) is already 22.
         assert.equal(seededWeekFor('2026-W53')?.generatorVersion, 22);
     });

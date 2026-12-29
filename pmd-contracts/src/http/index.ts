@@ -53,6 +53,7 @@ export * as pmdMinecraftRaid from './pmd-minecraft-raid/routes';
 export * as pmdMinecraftTravel from './pmd-minecraft-travel/routes';
 export * as pmdOnline from './pmd-online/routes';
 export * as pmdPatchNotes from './pmd-patch-notes/routes';
+export * as pmdPlayNumbers from './pmd-play-numbers/routes';
 export * as pmdPopulation from './pmd-population/routes';
 export * as pmdRegister from './pmd-register/routes';
 export * as pmdReports from './pmd-reports/routes';

@@ -4,13 +4,13 @@ import {
     LEGALITY_TABLE,
     SAVE_PLAUSIBILITY_CODES,
     SAVE_PLAUSIBILITY_RATES,
-    SAVE_PLAUSIBILITY_VITAMIN_CAP,
     SAVE_SCHEMA_VERSION,
     SavePlausibilityFlagSchema,
     checkSavePlausibility,
     guardianSourcesOf,
     pmdXpForLevel,
     saveBaseFigures,
+    statBoostMax,
 } from '../src';
 import type { PmdSaveBlob, SavePlausibilityBase, SavePlausibilityCode, SavePlausibilityFlag } from '../src';
 
@@ -235,14 +235,13 @@ void describe('checkSavePlausibility', () => {
             assert.deepEqual(check(withRoster(progressed(), 2, { level: 30, xp: 0 }), null), []);
         });
 
-        void it('vitamin-over-cap: a boost past the cap, or below zero', () => {
-            const over = SAVE_PLAUSIBILITY_VITAMIN_CAP.atk + 1;
-            const flag = only(check(withRoster(progressed(), 1, { statBoosts: { atk: over } }), null), 'vitamin-over-cap');
+        void it('vitamin-over-cap: a boost past statBoostMax, or below zero', () => {
+            const max = statBoostMax('atk');
+            assert.deepEqual(check(withRoster(progressed(), 1, { statBoosts: { atk: max } }), null), []);
+            const flag = only(check(withRoster(progressed(), 1, { statBoosts: { atk: max + 1 } }), null), 'vitamin-over-cap');
             assert.equal(flag.field, 'roster.1.statBoosts.atk');
-            assert.equal(flag.limit, SAVE_PLAUSIBILITY_VITAMIN_CAP.atk);
+            assert.equal(flag.limit, max);
             only(check(withRoster(progressed(), 1, { statBoosts: { maxHp: -5 } }), null), 'vitamin-over-cap');
-            // Nothing raises Speed for good: any speed boost is over its cap of 0.
-            assert.equal(SAVE_PLAUSIBILITY_VITAMIN_CAP.speed, 0);
             only(check(withRoster(progressed(), 1, { statBoosts: { speed: 1 } }), null), 'vitamin-over-cap');
         });
 

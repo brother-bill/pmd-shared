@@ -693,6 +693,33 @@ export const PlayerCardSchema = z.object({
 });
 export type PlayerCard = z.infer<typeof PlayerCardSchema>;
 
+/** Which of my names api-time shows other players something else for (`UnfitNameSchema`). */
+export const UNFIT_NAME_KINDS = ['team', 'display'] as const;
+export const UnfitNameKindSchema = z.enum(UNFIT_NAME_KINDS);
+export type UnfitNameKind = z.infer<typeof UnfitNameKindSchema>;
+
+/**
+ * A name of mine that api-time will not show to other players (owner,
+ * 2026-12-29). Nothing is refused and nothing in the save changes: where
+ * others would read it they read a stand-in, `DEFAULT_TEAM_NAME` for `team`
+ * and the pseudonym for `display`, and the game asks me for a new one.
+ *
+ * `name` is the name as api-time holds it, so a client that has renamed since
+ * its last push can tell the answer is about the old name. The rule and its
+ * word list are api-time's own and are not published here.
+ */
+export const UnfitNameSchema = z.object({
+    kind: UnfitNameKindSchema,
+    name: z.string(),
+});
+export type UnfitName = z.infer<typeof UnfitNameSchema>;
+
+/**
+ * The name of a rescue team nobody has named: what the game stamps on a new
+ * save, and what api-time shows in place of an unfit team name.
+ */
+export const DEFAULT_TEAM_NAME = 'Rescue Team';
+
 /**
  * `GET /pmd/players/me`: my own card, plus what only I am told about my
  * account. Every other surface that shows a card (friends, homes, visits, the
@@ -706,6 +733,12 @@ export const MyPlayerCardSchema = PlayerCardSchema.extend({
      * as the `helper` id in `badges`; this flag is what my own client acts on.
      */
     helper: z.boolean().optional(),
+    /**
+     * My names that other players are shown something else for. Absent when
+     * there are none, and from an api-time that predates it. An entry this
+     * build cannot read (a kind added later) costs the list, never the card.
+     */
+    unfitNames: z.array(UnfitNameSchema).optional().catch(undefined),
 });
 export type MyPlayerCard = z.infer<typeof MyPlayerCardSchema>;
 
