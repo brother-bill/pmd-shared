@@ -210,6 +210,15 @@ export const WorldPartyTagSchema = z.string().regex(WORLD_PARTY_TAG_RE);
 export const WORLD_TOWN_MEGA_RE = /^(?:Mega(?:-[XY])?)?$/;
 
 /**
+ * A town forme (`tf`, pmd-online doc 109): the Primal or Origin forme the
+ * leader's held item shows in town, by its dex suffix, or '' for none. A
+ * closed set, as `tm` is, and a key of its own because `tm` may never widen:
+ * an older game refuses the whole record with a `tm` it does not know, and
+ * drops a key it does not know.
+ */
+export const WORLD_TOWN_FORME_RE = /^(?:Primal|Origin)?$/;
+
+/**
  * The presence projection (doc 50 §6, #1114): the only keys a world `state`
  * frame may carry. The world gets a *town* record, never the party one, so
  * party-only fields (`floor`, `hp`, `st`/`stg`, `atk`…`spd`, `rc`,
@@ -262,6 +271,9 @@ export const WORLD_PRESENCE_KEYS = [
     // The forme its held stone shows in town ('' / 'Mega' / 'Mega-X' /
     // 'Mega-Y', owner 2026-12-04): as public as the coat.
     'tm',
+    // The Primal or Origin forme its held item shows in town ('' / 'Primal' /
+    // 'Origin', pmd-online doc 109): as public as the coat.
+    'tf',
     'pt',
     // The Helper badge (0/1, #5812): a player who helps newer players, shown
     // on their card and in the roster. Owner-granted (owner 2026-12-08): the
@@ -414,7 +426,9 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     // pmd-online's ALTCOLOR_LOOK_MAX (9) bounds it, as `parsePresence` does.
     lk: z.number().int().min(0).max(9),
     sp: z.number().int().min(0).max(0xffffffff),
+    // Never widen: an older game refuses a whole record with a `tm` it does not know.
     tm: z.string().regex(WORLD_TOWN_MEGA_RE),
+    tf: z.string().regex(WORLD_TOWN_FORME_RE),
     pt: WorldPartyTagSchema,
     helper: presenceBit,
     gm: WorldGuildMarkSchema,
