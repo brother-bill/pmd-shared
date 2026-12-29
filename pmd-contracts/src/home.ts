@@ -486,10 +486,17 @@ export const HomeYardSchema = z.strictObject({
 });
 export type HomeYard = z.infer<typeof HomeYardSchema>;
 
-/** So many whole yard cells right of and below where the camp itself puts something. */
+/**
+ * So many yard cells right of and below where the camp itself puts something,
+ * also between two cells: a reader rounds to a hundredth.
+ *
+ * ⚠️ **api-time ships this before pmd-online sends less than a cell.** Until
+ * 2026-12-29 it was whole cells only, and an api-time from before refuses the
+ * whole home over one that is not.
+ */
 const CellsAwaySchema = z.strictObject({
-    x: z.number().int().min(-HOME_LIMITS.cellsAway).max(HOME_LIMITS.cellsAway),
-    y: z.number().int().min(-HOME_LIMITS.cellsAway).max(HOME_LIMITS.cellsAway),
+    x: z.number().min(-HOME_LIMITS.cellsAway).max(HOME_LIMITS.cellsAway),
+    y: z.number().min(-HOME_LIMITS.cellsAway).max(HOME_LIMITS.cellsAway),
 });
 
 /**

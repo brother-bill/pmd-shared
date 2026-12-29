@@ -127,6 +127,7 @@ async function runTests(): Promise<void> {
                 shiny: 0,
                 lk: 3,
                 sp: 0x9e3779b9,
+                gd: 2,
                 pt: '0af',
                 helper: 1,
             };
@@ -145,6 +146,10 @@ async function runTests(): Promise<void> {
 
         await it('takes every look, the usual colors (0) through alt 9', () => {
             for (let lk = 0; lk <= 9; lk++) assert.equal(isWorldPresenceValue('lk', lk), true, String(lk));
+        });
+
+        await it('takes every gender: none, male and female', () => {
+            for (const gd of [0, 1, 2]) assert.equal(isWorldPresenceValue('gd', gd), true, String(gd));
         });
 
         await it('takes the town forme of a held item in a key of its own, and leaves tm to the Megas (doc 109)', () => {
@@ -216,7 +221,7 @@ async function runTests(): Promise<void> {
         });
 
         await it('refuses a string where a number goes, and numbers out of range', () => {
-            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'fl', 'fcs', 'vf', 'shiny', 'lk', 'sp', 'helper'])
+            for (const key of ['x', 'y', 'z', 'hd', 'rankTier', 'mv', 'inCutscene', 'fs', 'fl', 'fcs', 'vf', 'shiny', 'lk', 'sp', 'gd', 'helper'])
                 assert.equal(isWorldPresenceValue(key, '1'), false, key);
             for (const [key, value] of [
                 ['x', 100_000.5],
@@ -242,6 +247,9 @@ async function runTests(): Promise<void> {
                 ['sp', 0x100000000],
                 ['sp', 1.5],
                 ['sp', Number.NaN],
+                ['gd', -1],
+                ['gd', 3],
+                ['gd', 1.5],
                 ['lk', -1],
                 ['lk', 10],
                 ['lk', 1.5],
