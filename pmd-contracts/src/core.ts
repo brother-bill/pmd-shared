@@ -1456,6 +1456,7 @@ export {
     WORLD_SOCKET_MAX_PAYLOAD_BYTES,
     WORLD_SPECIES_RE,
     WORLD_TICKET_CLOCK_LEEWAY_S,
+    WORLD_TOWN_FORME_RE,
     WORLD_TOWN_MEGA_RE,
     WORLD_TOWN_ROOMS,
     WORLD_TICK_MS,
@@ -1601,7 +1602,7 @@ export { WorldFriendsTokenResponseSchema, WorldTicketRequestSchema, WorldTicketR
 export type { WorldFriendsTokenResponse, WorldTicketRequest } from './world-ticket';
 
 // The player's online standing (anti-cheat): consent to the online-play
-// notice, admin notices, bans, and the refusals the world ticket answers.
+// notice, admin notices, bans, restrictions, and the refusals the world ticket answers.
 export {
     INFRACTION_LEVELS,
     InfractionLevelSchema,
@@ -1611,6 +1612,7 @@ export {
     OnlineConsentRequestSchema,
     OnlineConsentSchema,
     OnlineConsentVersionSchema,
+    OnlineRestrictionSchema,
     OnlineStandingSchema,
     PLAYER_NOTICE_LIMITS,
     PlayerNoticeChangeSchema,
@@ -1624,6 +1626,7 @@ export type {
     OnlineBan,
     OnlineConsent,
     OnlineConsentRequest,
+    OnlineRestriction,
     OnlineStanding,
     OnlineStandingError,
     PlayerNotice,
