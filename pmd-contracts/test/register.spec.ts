@@ -102,6 +102,25 @@ async function runTests(): Promise<void> {
             assert.equal(registerEvolution('Marowak', 'Marowak-Alola'), null);
         });
 
+        await it('takes the female form of an Espurr, a Lechonk and a White-Striped Basculin, and never swaps the two', () => {
+            for (const [registered, claimed, dexNo] of [
+                ['Espurr', 'Meowstic', 678], ['Lechonk', 'Oinkologne', 916], ['Basculin-White-Striped', 'Basculegion', 902],
+            ] as const) {
+                assert.deepEqual(registerSpeciesChange(registered, claimed), { species: claimed, dexNo });
+                assert.deepEqual(registerSpeciesChange(registered, `${claimed}-F`), { species: `${claimed}-F`, dexNo });
+                assert.equal(registerSpeciesChange(claimed, `${claimed}-F`), null);
+                assert.equal(registerSpeciesChange(`${claimed}-F`, claimed), null);
+            }
+        });
+
+        await it('takes a Salazzle and a Shedinja by species alone, whatever gender the save names', () => {
+            // The game lets only a female Salandit evolve. A male Salazzle from
+            // before that rule still saves, so the register must not learn it.
+            assert.deepEqual(registerSpeciesChange('Salandit', 'Salazzle'), { species: 'Salazzle', dexNo: 758 });
+            assert.deepEqual(registerSpeciesChange('Nincada', 'Shedinja'), { species: 'Shedinja', dexNo: 292 });
+            assert.equal(registerSpeciesChange('Shedinja', 'Ninjask'), null);
+        });
+
         await it('changes between Lycanroc forms in any direction, with the table\'s dex number', () => {
             const lycanroc = ['Lycanroc', 'Lycanroc-Dusk', 'Lycanroc-Midnight'];
             assert.deepEqual(REGISTER_FORM_SWAPS, [lycanroc]);
