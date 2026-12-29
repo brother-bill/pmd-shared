@@ -38,6 +38,10 @@ export const pmdFileBugReport = defineRoute({
         event-log alias (\`P1\`, \`me\`, \`relay\`), never an id, a name or an
         address.
 
+        \`diagnostics.chat\` is optional too: whether the player has the chat
+        yet (\`unlocked\`), and whether their settings show or hide the chat
+        and the dungeon log (\`ui\`).
+
         Only the ticket is stored: its text, which is the player's \`text\`
         through \`scrubReportText\` (URL query strings and fragments, email
         addresses, tokens, cookie pairs and long hex or base64 runs taken

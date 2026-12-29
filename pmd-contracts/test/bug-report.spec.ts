@@ -88,6 +88,27 @@ async function runTests(): Promise<void> {
             assert.equal(BugReportDiagnosticsSchema.safeParse({ ...DIAGNOSTICS, sync }).success, false);
         });
 
+        await it('takes the chat facts when there are any, and a report without them', () => {
+            const chat = (value: unknown): boolean => BugReportDiagnosticsSchema.safeParse({ ...DIAGNOSTICS, chat: value }).success;
+            for (const unlocked of [true, false]) {
+                for (const ui of ['show', 'hide'] as const) {
+                    const diagnostics: BugReportDiagnostics = { ...DIAGNOSTICS, chat: { unlocked, ui } };
+                    assert.deepEqual(BugReportDiagnosticsSchema.parse(diagnostics), diagnostics);
+                }
+            }
+            assert.equal('chat' in BugReportDiagnosticsSchema.parse(DIAGNOSTICS), false);
+            // Beside the connection section, not in it: a player alone has none.
+            assert.equal(BugReportDiagnosticsSchema.safeParse({ ...DIAGNOSTICS, connection: null, chat: { unlocked: false, ui: 'show' } }).success, true);
+
+            assert.equal(chat(null), false);
+            assert.equal(chat({}), false);
+            assert.equal(chat({ unlocked: true }), false);
+            assert.equal(chat({ ui: 'show' }), false);
+            assert.equal(chat({ unlocked: 'yes', ui: 'show' }), false);
+            assert.equal(chat({ unlocked: true, ui: 'fade' }), false);
+            assert.equal(chat({ unlocked: true, ui: 'show', lastMessage: 'hi' }), false);
+        });
+
         await it('answers the ticket id, and names its refusals', () => {
             assert.deepEqual(BugReportResponseSchema.parse({ ticketId: 6342 }), { ticketId: 6342 });
             assert.equal(BugReportResponseSchema.safeParse({ ticketId: 0 }).success, false);
