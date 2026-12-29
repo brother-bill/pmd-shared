@@ -113,13 +113,18 @@ export interface SeededGeneratorPin {
  * other floors under the same name. pmd-online's `GENERATOR_VERSION` lives
  * in the app, which this lib cannot import, so the pin is a table here.
  *
- * The deploy rule (doc 87 §4.3): a generator bump plays from the NEXT game
- * day. A commit that bumps `GENERATOR_VERSION` appends a row here whose
- * `fromDay` is a day after the deploy, so the day the deploy lands keeps its
- * old version for every build still on it. Append only: editing a row
- * re-pins days players have already played. pmd-online's
- * `generator-pin.spec.ts` fails while the newest row's version is not its
- * `GENERATOR_VERSION`, so a bump that forgets this table goes red there.
+ * **Closed at generator 22** (doc 87 §12, owner 2026-12-29). A bump adds no
+ * row here. A later generator plays from the moment api-time takes it into
+ * use, which is when the game carrying it is live
+ * (`SEEDED_LIVE_GENERATOR_PATH`), on any day: the running day and week start
+ * again on it. A date written here ahead of a deploy could only guess that
+ * moment, and a wrong guess turned every live client away (#7345).
+ *
+ * So for a key after the last row this table says 22 whatever is in use, and
+ * `generatorVersion` of `seededRunFor` and `seededWeekFor` with it. The
+ * version a run is really played on is the server's
+ * (`SeededRelease.generatorVersion`). Never edit a row: it re-pins days
+ * players have already played.
  */
 export const SEEDED_GENERATOR_PINS: readonly SeededGeneratorPin[] = [
     { fromDay: '2026-12-12', version: 15 },
@@ -490,8 +495,9 @@ export function seededModifierForWeekKey(weekKey: string): SeededModifierId | nu
  * kit, its omen, unlimited attempts, contents pinned. Null when `weekKey` is malformed or
  * names a week its year lacks (`2025-W53`).
  *
- * The whole week plays on ONE generator, the one pinned for its Monday, so
- * a mid-week bump never gives two players of the same week other floors.
+ * `generatorVersion` is the one pinned for its Monday. A week that started
+ * again on a newer one (doc 87 §12) is the server's to say; its preset, omen
+ * and segments stay these.
  */
 export function seededWeekFor(weekKey: string): SeededWeek | null {
     const monday = raidWeekMonday(weekKey);

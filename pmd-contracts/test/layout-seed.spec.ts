@@ -23,6 +23,7 @@ import {
     pmdSchemas,
     seededGeneratorVersionFor,
 } from '../src';
+import type { LayoutSeedDomain } from '../src';
 
 /** api-time's half, as `LayoutSeedService` will do it: what this file must agree with. */
 const saltFor = (master: string, version: number): Buffer =>
@@ -67,6 +68,14 @@ void describe('layout seed messages', () => {
             assert.throws(() => layoutSeedMessage('weekly', bad), RangeError, bad);
         }
         assert.throws(() => layoutSeedMessage('pit' as 'daily', '2026-12-14'), RangeError);
+    });
+
+    void it('ends in the round once a day or week started again, and is the plain message before that', () => {
+        assert.equal(layoutSeedMessage('weekly', '2026-W53', 0), layoutSeedMessage('weekly', '2026-W53'));
+        assert.equal(layoutSeedMessage('weekly', '2026-W53', 1), 'pmd-layout:v1:weekly:2026-W53:r1');
+        assert.equal(layoutSeedMessage('daily', '2026-12-29', 12), 'pmd-layout:v1:daily:2026-12-29:r12');
+        for (const bad of [-1, 1.5, Number.NaN]) assert.throws(() => layoutSeedMessage('daily', '2026-12-29', bad), RangeError, String(bad));
+        assert.throws(() => layoutSeedMessage('expedition' as LayoutSeedDomain, 5, 1), RangeError);
     });
 });
 
