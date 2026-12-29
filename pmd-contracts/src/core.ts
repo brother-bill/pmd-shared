@@ -1756,6 +1756,38 @@ export {
 } from './population';
 export type { InstallRequest, PopulationResponse, PresenceHeartbeatRequest } from './population';
 
+// Player numbers: how a finished run or minigame went, sent once from town.
+export {
+    PLAY_HIT_CAUSES,
+    PLAY_ITEMS,
+    PLAY_MINIGAMES,
+    PLAY_MINIGAME_ENDS,
+    PLAY_NAME_OTHER,
+    PLAY_NUMBERS_LIMITS,
+    PLAY_RUN_ENDS,
+    PLAY_RUN_MODES,
+    PLAY_SPECIAL_RUNS,
+    PLAY_TRAPS,
+    PlayMinigameEndSchema,
+    PlayMinigameMessageSchema,
+    PlayMinigameSchema,
+    PlayNumbersRequestSchema,
+    PlayRunEndSchema,
+    PlayRunMessageSchema,
+    PlayRunModeSchema,
+    parsePlayMessage,
+} from './play-numbers';
+export type {
+    PlayMessage,
+    PlayMinigame,
+    PlayMinigameEnd,
+    PlayMinigameMessage,
+    PlayNumbersRequest,
+    PlayRunEnd,
+    PlayRunMessage,
+    PlayRunMode,
+} from './play-numbers';
+
 // The server notice and release the presence heartbeat's 204 carries as
 // headers: a coming restart, update or maintenance, and the API's build.
 export {
