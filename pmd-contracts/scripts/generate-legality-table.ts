@@ -9,6 +9,7 @@ import {
     createModuleLoader,
     generatedMatches,
     installedPackages,
+    leftOutForNoSprite,
     parseGeneratorArgs,
     PINNED_PACKAGES,
     pmdLockfile,
@@ -90,8 +91,6 @@ const EVENT_SOURCES = new Set(['S', 'D', 'V', 'R']);
 const LEARN_SOURCE = /^[1-9](?:L\d+|S\d+|[EMTDVR])$/;
 /** A mini boss is one of this many strongest wild Pokémon of its floor (doc 103 §2.2). */
 const MINI_BOSS_CHOICES = 3;
-/** pmd-online's sprite id for a species it cannot draw, which never spawns. */
-const NO_SPRITE_ID = '0000';
 const DUNGEON_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const OUTPUT = resolve(__dirname, '../../src/legality-table.generated.ts');
@@ -301,7 +300,8 @@ export async function evaluateTable(
         return pinned.exports;
     });
     // Loaded for its hash and its check: every guardian is a species the client renders.
-    const { getPMDSpriteInfo } = load(SPECIES_ADAPTER);
+    const adapter = load(SPECIES_ADAPTER);
+    const { getPMDSpriteInfo } = adapter;
     const { pmdGenerations } = load(GENERATIONS);
     const { DUNGEON_REGISTRY: registry } = load(REGISTRY);
     const { PIT_SEGMENT_FLOORS: segmentFloors, pitSegmentDef, pitFloorInBand } = load(PIT_CONFIG);
@@ -467,7 +467,7 @@ export async function evaluateTable(
                 if (typeof on !== 'boolean') throw new Error(`Invalid pitFloorInBand(${lastFloor}) for ${wild}`);
                 if (!on || (isLegendarySpecies as (name: string) => unknown)(wild)) continue;
                 const drawn = (getPMDSpriteInfo as (name: string) => { spriteId?: unknown } | undefined)(wild);
-                if (drawn?.spriteId === NO_SPRITE_ID) continue;
+                if (leftOutForNoSprite(adapter, wild, drawn?.spriteId)) continue;
                 if (!Object.hasOwn(learnsets, wild)) throw new Error(`Wild ${wild} in ${dungeon} is not a species`);
                 totals.set(wild, baseStatTotal(generation(9).species.get(wild), wild));
             }

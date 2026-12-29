@@ -10,6 +10,7 @@ import {
     generatedMatches,
     genderOf,
     installedPackages,
+    leftOutForNoSprite,
     pmdLockfile,
     parseGeneratorArgs,
     PINNED_PACKAGES,
@@ -17,6 +18,7 @@ import {
     sameCatalogContent,
     showCommitted,
     staleCatalogMessage,
+    SUBSTITUTE_SPRITE_ID,
     verifyCanonicalSource,
     type Gender,
     type GeneratorArgs,
@@ -61,8 +63,6 @@ const STORY_DESCENTS = 'src/app/features/story/config/story-descents.config.ts';
 const THIS_LIBRARY = '@singularity/pmd-contracts';
 /** The registry holds 104 dungeons; far fewer means a truncated input, not content. */
 const MIN_DUNGEONS = 100;
-/** `getPMDSpriteInfo`'s Substitute id: a species `buildEnemyPool` drops. */
-const SUBSTITUTE_SPRITE_ID = '0000';
 
 const OUTPUT = resolve(__dirname, '../../src/acquisition-catalog.generated.ts');
 /**
@@ -175,7 +175,8 @@ export function evaluateCatalog(
     const { DUNGEON_REGISTRY: registry } = load(REGISTRY);
     const { DUNGEON_SPAWN_TABLES: tables } = load(SPAWN_TABLES);
     const { BALANCE: balance } = load(BALANCE_CONFIG);
-    const { getPMDSpriteInfo } = load(SPECIES_ADAPTER);
+    const adapter = load(SPECIES_ADAPTER);
+    const { getPMDSpriteInfo } = adapter;
     const { pmdGenerations } = load(GENERATIONS);
     const { PIT_SEGMENT_FLOORS: segmentFloors, pitSegmentDef } = load(PIT_CONFIG);
     const { isLegendarySpecies } = load(LEGENDARY);
@@ -223,12 +224,14 @@ export function evaluateCatalog(
             gender: genderOf(species, data),
         };
     };
-    /** The dex number a species' sprite is filed under; null for the Substitute. */
+    /** The dex number a species' sprite is filed under; null for one the game cannot draw (`leftOutForNoSprite`). */
     const spriteDexNo = (species: string): number | null => {
         const sprite = (getPMDSpriteInfo as (name: string) => { spriteId?: unknown } | undefined)(
             species,
         );
-        if (sprite?.spriteId === SUBSTITUTE_SPRITE_ID) return null;
+        if (leftOutForNoSprite(adapter, species, sprite?.spriteId)) return null;
+        // A form the doll stands in for has no sprite to number it.
+        if (sprite?.spriteId === SUBSTITUTE_SPRITE_ID) return identify(species).dexNo;
         if (typeof sprite?.spriteId !== 'string' || !/^\d{4}$/.test(sprite.spriteId)) {
             throw new Error(`Invalid sprite id for ${species}`);
         }

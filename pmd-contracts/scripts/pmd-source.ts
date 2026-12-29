@@ -465,6 +465,23 @@ export function genderOf(
     return { male };
 }
 
+/** The sprite id `getPMDSpriteInfo` answers for a body drawn as the Substitute doll. */
+export const SUBSTITUTE_SPRITE_ID = '0000';
+
+/**
+ * Is `species`, whose sprite is `spriteId`, left out because the game cannot
+ * draw it? A species with no sprite never spawns and is never given. A form
+ * with none on a species that has one (Galarian Stunfisk, pmd-online doc 109)
+ * draws the same doll and is in the game: pmd-online's `canLiveWild` says so,
+ * read off its adapter (`SPECIES_ADAPTER`'s exports). An adapter from before
+ * it drops every Substitute, as that game did.
+ */
+export function leftOutForNoSprite(adapter: Record<string, unknown>, species: string, spriteId: unknown): boolean {
+    if (spriteId !== SUBSTITUTE_SPRITE_ID) return false;
+    const { canLiveWild } = adapter;
+    return typeof canLiveWild !== 'function' || (canLiveWild as (name: string) => unknown)(species) !== true;
+}
+
 export function compare(a: string, b: string): number {
     return a < b ? -1 : a > b ? 1 : 0;
 }

@@ -207,6 +207,15 @@ function load(output: string) {
     };
 }
 
+void it('counts a form the Substitute doll stands in for among the strongest of its floor (pmd-online doc 109)', async () => {
+    const first = (output: string) => load(output).LEGALITY_TABLE.pit.miniBosses[0];
+    assert.ok(!first(await generate()).includes('Undrawn'));
+    const doll = `${inputs[adapterPath]}
+        export function canLiveWild(name: string) { return name === 'Undrawn'; }`
+        .replace("species ? String", "species && species.num ? String");
+    assert.ok(first(await generate(withInput(adapterPath, doll))).includes('Undrawn'));
+});
+
 void it('emits every species outside battle with its learnable and event-only moves', async () => {
     const output = await generate();
     assert.equal(await generate(), output, 'regenerating gives byte-identical output');
