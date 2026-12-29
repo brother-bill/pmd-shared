@@ -35,7 +35,9 @@ import { SaveSlotIdSchema } from './save-slots';
  *   as the device last had it from the server (`rosterEntryHash`); when that
  *   is not the row's current hash the change is not applied, and the answer
  *   carries the server's row for the device to adopt. Two devices that
- *   changed different Pokémon both keep their changes.
+ *   changed different Pokémon both keep their changes. A `baseHash` that
+ *   differs from the row only by the gender it had before
+ *   `POST /pmd/registry/{id}/gender` is still the row's.
  * - **The whole entry is the unit of change**: no field patches.
  * - **A delete is a tombstone row**, kept for good in the slot's current
  *   generation (`ROSTER_ROWS.tombstoneWindowDays` is null).
@@ -310,8 +312,9 @@ export const RosterChangeUnchangedSchema = z.object({
 
 /**
  * Accepted, but stored otherwise than sent: impossible values clamped
- * (`clamps`, paths within the entry), or a seal taken off (a Pokémon
- * withdrawn from the Post Vault). `row` is what was stored, and the device
+ * (`clamps`, paths within the entry), a seal taken off (a Pokémon
+ * withdrawn from the Post Vault), or the register's gender put back (the
+ * device still had the earlier one). `row` is what was stored, and the device
  * MUST adopt it, or its next change carries the same values again.
  */
 export const RosterChangeAdjustedSchema = z.object({
