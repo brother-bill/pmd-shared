@@ -147,6 +147,14 @@ async function runTests(): Promise<void> {
             for (let lk = 0; lk <= 9; lk++) assert.equal(isWorldPresenceValue('lk', lk), true, String(lk));
         });
 
+        await it('takes the town forme of a held item in a key of its own, and leaves tm to the Megas (doc 109)', () => {
+            for (const tf of ['', 'Primal', 'Origin']) assert.equal(isWorldPresenceValue('tf', tf), true, tf);
+            for (const tf of ['Mega', 'primal', 'Primal ', sentence, 1, null])
+                assert.equal(isWorldPresenceValue('tf', tf), false, String(tf));
+            // An older game refuses the whole record over a `tm` it does not know.
+            for (const tm of ['Primal', 'Origin']) assert.equal(isWorldPresenceValue('tm', tm), false, tm);
+        });
+
         await it('takes every lake phase, every held species or none, and both shiny bits (doc 108 §5)', () => {
             for (let fl = 0; fl <= 6; fl++) assert.equal(isWorldPresenceValue('fl', fl), true, String(fl));
             for (const fc of ['', ...SPECIES_CATALOG.map(entry => entry.name)])
