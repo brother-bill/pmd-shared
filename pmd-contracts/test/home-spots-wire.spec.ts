@@ -12,7 +12,7 @@ const takes = (spots: unknown): boolean => PutHomeRequestSchema.safeParse({ ...h
 
 void describe('where a home’s house and shop stand, on the wire', () => {
     void it('comes to a visitor as it was uploaded', () => {
-        for (const spots of [{ house: { x: 3, y: -2 } }, { shop: { x: 0, y: 1 } }, { house: { x: -32, y: 32 }, shop: { x: 1, y: 1 } }]) {
+        for (const spots of [{ house: { x: 3, y: -2 } }, { shop: { x: 0, y: 1 } }, { house: { x: -32, y: 32 }, shop: { x: 1, y: 1 } }, { house: { x: 2.3, y: -0.07 }, shop: { x: -31.99, y: 0.5 } }]) {
             const layout = { ...home, spots };
             const stored = PutHomeRequestSchema.parse(JSON.parse(JSON.stringify(layout)));
             assert.deepEqual(stored, layout);
@@ -20,9 +20,9 @@ void describe('where a home’s house and shop stand, on the wire', () => {
         }
     });
 
-    void it('refuses less than a cell, too far, and anything beside', () => {
+    void it('refuses what is no number, too far, and anything beside', () => {
         const far = HOME_LIMITS.cellsAway + 1;
-        for (const bad of [{ house: { x: 0.5, y: 0 } }, { house: { x: far, y: 0 } }, { shop: { x: 0, y: -far } }, { house: { x: 1 } }, { camp: 'forest' }, null]) assert.equal(takes(bad), false, JSON.stringify(bad));
+        for (const bad of [{ house: { x: '2', y: 0 } }, { house: { x: Number.NaN, y: 0 } }, { house: { x: HOME_LIMITS.cellsAway + 0.01, y: 0 } }, { house: { x: far, y: 0 } }, { shop: { x: 0, y: -far } }, { house: { x: 1 } }, { house: { x: 1, y: 0, fine: 0.3 } }, { camp: 'forest' }, null]) assert.equal(takes(bad), false, JSON.stringify(bad));
     });
 
     void it('is no part of the pack, and the old form of a home drops it', () => {
