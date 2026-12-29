@@ -1601,7 +1601,7 @@ export { WorldFriendsTokenResponseSchema, WorldTicketRequestSchema, WorldTicketR
 export type { WorldFriendsTokenResponse, WorldTicketRequest } from './world-ticket';
 
 // The player's online standing (anti-cheat): consent to the online-play
-// notice, admin notices, bans, and the refusals the world ticket answers.
+// notice, admin notices, bans, restrictions, and the refusals the world ticket answers.
 export {
     INFRACTION_LEVELS,
     InfractionLevelSchema,
@@ -1611,6 +1611,7 @@ export {
     OnlineConsentRequestSchema,
     OnlineConsentSchema,
     OnlineConsentVersionSchema,
+    OnlineRestrictionSchema,
     OnlineStandingSchema,
     PLAYER_NOTICE_LIMITS,
     PlayerNoticeChangeSchema,
@@ -1624,6 +1625,7 @@ export type {
     OnlineBan,
     OnlineConsent,
     OnlineConsentRequest,
+    OnlineRestriction,
     OnlineStanding,
     OnlineStandingError,
     PlayerNotice,

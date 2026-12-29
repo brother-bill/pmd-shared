@@ -18,9 +18,10 @@ export const pmdGetOnlineStanding = defineRoute({
     description: doc`
         Whether the player has accepted the online-play notice as it reads now
         (\`consent\` against \`currentConsentVersion\`), what admins have told
-        them (\`notices\`, unacknowledged first), the ban in force if any, and
-        where to appeal. Answered to a banned player too: it is how they
-        learn until when.
+        them (\`notices\`, unacknowledged first), the ban in force if any,
+        the restriction in force if any (\`restriction\`, absent when there
+        is none), and where to appeal. Answered to a banned player too: it is
+        how they learn until when.
 
         The client reads it before online play and after a 403
         \`${ONLINE_STANDING_ERRORS.consentRequired}\` or

@@ -111,6 +111,21 @@ export const OnlineBanSchema = z.object({
 export type OnlineBan = z.infer<typeof OnlineBanSchema>;
 
 /**
+ * A restriction: what reaches other players (rankings, Spar, the market,
+ * gifts, prizes, sends, trades) is closed to the account until a person lifts
+ * it. Playing, saving, chat, rescues and joining friends stay open.
+ *
+ * - `since`: when it began; null when that was not recorded.
+ * - `noticeId`: the notice in `notices` that explains it; null when it was
+ *   set without one.
+ */
+export const OnlineRestrictionSchema = z.object({
+    since: z.iso.datetime().nullable(),
+    noticeId: z.guid().nullable(),
+});
+export type OnlineRestriction = z.infer<typeof OnlineRestrictionSchema>;
+
+/**
  * `GET /pmd/online/standing`, and the answer of the consent and acknowledge
  * writes.
  *
@@ -124,6 +139,9 @@ export type OnlineBan = z.infer<typeof OnlineBanSchema>;
  * - `ban`: the ban in force, null when there is none (an expired one is null).
  * - `appealUrl`: where a player appeals, https only; null when this
  *   deployment has none.
+ * - `restriction`: the restriction in force; absent, never null, when there
+ *   is none. Its notice's `level` is `warning`: released games reject a level
+ *   they do not know, so `INFRACTION_LEVELS` has none for it.
  */
 export const OnlineStandingSchema = z.object({
     consent: OnlineConsentSchema.nullable(),
@@ -131,6 +149,7 @@ export const OnlineStandingSchema = z.object({
     notices: z.array(PlayerNoticeSchema),
     ban: OnlineBanSchema.nullable(),
     appealUrl: z.url({ protocol: /^https$/ }).nullable(),
+    restriction: OnlineRestrictionSchema.optional(),
 });
 export type OnlineStanding = z.infer<typeof OnlineStandingSchema>;
 
