@@ -20,6 +20,8 @@ import {
     isGiftItem,
     isGiftMove,
     isGiftPlainItem,
+    isRescueGiftItemId,
+    tradeRuleFor,
     type GiftSpecCheck,
 } from '../src';
 
@@ -117,6 +119,12 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     // are the items the game has withdrawn: the three retired Gracidea flowers.
     const excluded = GIFT_CATALOG.items.filter(item => !isGiftPlainItem(item));
     const named = [
+        // From their own Pokémon's boss alone (pmd-online doc 109).
+        'adamant_crystal',
+        'blue_orb',
+        'griseous_core',
+        'lustrous_globe',
+        'red_orb',
         'egg',
         'flowers_gracidea_1',
         'flowers_gracidea_2',
@@ -145,6 +153,16 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     assert.equal(isGiftItem('joy_ribbon'), true);
     assert.equal(isGiftPlainItem('poke_money'), false);
     assert.equal(isGiftPlainItem('Oran Berry'), false);
+});
+
+void it('knows the five items that give a legendary its other form, and lets nobody gift or trade one (pmd-online doc 109)', () => {
+    for (const id of ['blue_orb', 'red_orb', 'adamant_crystal', 'lustrous_globe', 'griseous_core']) {
+        // Known, so a save that holds one is not flagged with `unknown-item`.
+        assert.equal(isGiftItem(id), true, id);
+        assert.equal(isGiftPlainItem(id), false, id);
+        assert.equal(tradeRuleFor(id), undefined, id);
+        assert.equal(isRescueGiftItemId(id), false, id);
+    }
 });
 
 void it('checks plain-item rows: known, once each, in a stackable quantity', () => {

@@ -31,7 +31,9 @@ import {
  *
  * Plain items (doc 81 §5) are the items an admin may gift into the bag, not
  * onto a Pokémon: every registry item but the exclusions below, and but a
- * `retired` one (found and sold nowhere any more) or a `replaced` one (old
+ * `retired` one (found and sold nowhere any more), a `formeFor` one (it gives
+ * one Pokémon another forme and comes from that Pokémon's boss alone,
+ * pmd-online doc 109) or a `replaced` one (old
  * furniture that never changes hands). Both stay in `items`, which also says
  * what a save may still hold.
  *
@@ -302,6 +304,7 @@ export async function evaluateCatalog(
             category?: unknown;
             retired?: unknown;
             replaced?: unknown;
+            formeFor?: unknown;
         } | null;
         if (
             !/^[a-z0-9_]+$/.test(id) ||
@@ -323,7 +326,7 @@ export async function evaluateCatalog(
                 : undefined;
             return where === 'all' || (where !== undefined && where.includes(category));
         });
-        const withdrawn = item.retired === true || item.replaced === true;
+        const withdrawn = item.retired === true || item.replaced === true || item.formeFor !== undefined;
         if (PLAIN_ITEM_CATEGORIES[category] && !excluded && !withdrawn) {
             catalog.plainItems.push(id);
         }
