@@ -119,6 +119,14 @@ const BugReportDeviceSchema = z.strictObject({
     language: z.string().max(16),
 });
 
+/** What the player could see of the chat; a player alone has it too, so it is not in the connection section. */
+const BugReportChatSchema = z.strictObject({
+    /** Whether the game has given the player the chat yet. */
+    unlocked: z.boolean(),
+    /** The player's setting for the chat and the dungeon log, one switch for both. */
+    ui: z.enum(['show', 'hide']),
+});
+
 /**
  * What the client knows about the moment the player opened the form. Every
  * level is strict: an unknown key anywhere is a 400. No field names the
@@ -139,6 +147,12 @@ export const BugReportDiagnosticsSchema = z.strictObject({
      * when the client has nothing to say about them.
      */
     connection: BugReportConnectionSchema.nullable().optional(),
+    /**
+     * The chat facts. Optional, so a client from before them still sends a
+     * valid report. Sending them is a deploy order: an api-time built before
+     * this key refuses the whole report over it, so api-time deploys first.
+     */
+    chat: BugReportChatSchema.optional(),
 });
 export type BugReportDiagnostics = z.infer<typeof BugReportDiagnosticsSchema>;
 
