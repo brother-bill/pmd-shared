@@ -47,6 +47,7 @@ const inputs: Record<string, string> = {
             ...Object.entries(special).map(([id, category]) => [id, { id, name: id, category }]),
             ['old_bed', { id: 'old_bed', name: 'old_bed', category: 'furniture', retired: true }],
             ['old_chair', { id: 'old_chair', name: 'old_chair', category: 'furniture', replaced: true }],
+            ['red_orb', { id: 'red_orb', name: 'Red Orb', category: 'held', formeFor: 'Groudon' }],
         ]);`,
     [balancePath]: `export const BALANCE = { fillerItems: 200 };`,
 };
@@ -282,6 +283,7 @@ void it('emits plain items: the items minus key items, deeds, story items, held 
             'link_box',
             'old_bed',
             'old_chair',
+            'red_orb',
             'story_letter',
             'sun_ribbon',
         ],
