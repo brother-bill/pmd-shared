@@ -196,11 +196,13 @@ export const pmdGetMyPlayerCard = defineRoute({
         later never fails an older client. The body is the card plus
         \`helper\`, true when this account is a Helper, granted by the owner
         or held through the Discord Helper role (absent from an api-time that
-        predates it, which reads as false). Nobody else's card carries
-        \`helper\`.
+        predates it, which reads as false), and \`unfitNames\`, the names of
+        mine that other players are shown something else for (absent when
+        there are none), so the game can ask me for a new one. Nobody else's
+        card carries either.
     `,
     responses: {
-        200: { description: 'My card, with my Helper flag', body: MyPlayerCardSchema },
+        200: { description: 'My card, with my Helper flag and my unfit names', body: MyPlayerCardSchema },
         ...signedIn,
         ...throttled('home-read'),
     },
@@ -224,7 +226,9 @@ export const pmdSetMyPlayerName = defineRoute({
         one space, then refused 400 \`name-invalid\` with a \`reason\`
         (${PLAYER_NAME_PROBLEMS.map(problem => `\`${problem}\``).join(', ')}) when it is empty, longer than
         ${String(PLAYER_NAME_LIMITS.maxUnits)} UTF-16 code units, carries a control or bidirectional
-        formatting character, or would be masked by the chat filter. What is
+        formatting character, or would be masked by the chat filter. api-time
+        also refuses, as \`filtered\`, a name its own list of names unfit for
+        other players catches, which the client cannot check first. What is
         stored is the folded name.
 
         A new name may be chosen ${String(PLAYER_NAME_LIMITS.changesPerWindow)} times in any rolling

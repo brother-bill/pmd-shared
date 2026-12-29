@@ -27,6 +27,10 @@ import { MyPlayerCardSchema } from './home';
  * 4. `filterChatText` leaves it unchanged: a name the chat filter would mask
  *    is refused rather than stored masked.
  *
+ * api-time then holds the name to a stricter list of its own, which is not
+ * published, and refuses what it catches with the same `filtered`. So a name
+ * that passes here can still be refused there.
+ *
  * At most 12 units, a chosen name can never equal a pseudonym, whose
  * shortest form (`Icy Muk #0000`) is 13: a player cannot pass themselves off
  * as another player's generated name.
