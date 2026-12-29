@@ -123,6 +123,17 @@ async function runTests(): Promise<void> {
             assert.deepEqual(OnlineStandingSchema.parse(timed).ban, timed.ban);
         });
 
+        await it('names a restriction only when one is in force, its start and notice each null when unknown', () => {
+            const restriction = { since: '2026-12-29T12:00:00.000Z', noticeId: NOTICE.id };
+            for (const value of [restriction, { since: null, noticeId: null }]) {
+                assert.deepEqual(OnlineStandingSchema.parse({ ...STANDING, restriction: value }).restriction, value);
+            }
+            assert.equal('restriction' in OnlineStandingSchema.parse(STANDING), false);
+            for (const value of [null, {}, { since: restriction.since }, { ...restriction, since: 'yesterday' }, { ...restriction, noticeId: '42' }]) {
+                assert.equal(OnlineStandingSchema.safeParse({ ...STANDING, restriction: value }).success, false, JSON.stringify(value));
+            }
+        });
+
         await it('takes an https appeal link only', () => {
             for (const appealUrl of ['http://pmd-online.com/appeal', 'javascript:alert(1)', 'not a url']) {
                 assert.equal(OnlineStandingSchema.safeParse({ ...STANDING, appealUrl }).success, false, appealUrl);
