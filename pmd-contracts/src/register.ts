@@ -629,6 +629,36 @@ export const ReleaseResponseSchema = z.object({
 });
 export type ReleaseResponse = z.infer<typeof ReleaseResponseSchema>;
 
+/**
+ * Keyed refusals of `POST /pmd/registry/:id/gender`, each a 409 with nothing
+ * changed.
+ */
+export const REGISTER_GENDER_ERRORS = {
+    /** The Pokémon is not on the caller's team: in the vault, on sale, in another game, or no longer registered. */
+    notOnTeam: 'register.gender.not-on-team',
+    /** Its species has no gender, or only one. */
+    oneGender: 'register.gender.one-gender',
+    /** It has been in brobot or Minecraft, which keep a gender of their own for it. */
+    travelled: 'register.gender.travelled',
+} as const;
+export type RegisterGenderErrorCode = (typeof REGISTER_GENDER_ERRORS)[keyof typeof REGISTER_GENDER_ERRORS];
+
+/**
+ * POST /pmd/registry/:id/gender. The gender the Pokémon is to have, never "the
+ * other one": sent again, the request changes nothing.
+ */
+export const ChangeGenderRequestSchema = z.object({
+    gender: z.enum(['M', 'F']),
+});
+export type ChangeGenderRequest = z.infer<typeof ChangeGenderRequestSchema>;
+
+/** `alreadyChanged`: the register held that gender before this request, as it does on a repeat. */
+export const ChangeGenderResponseSchema = z.object({
+    pokemon: RegisteredPokemonSchema,
+    alreadyChanged: z.boolean(),
+});
+export type ChangeGenderResponse = z.infer<typeof ChangeGenderResponseSchema>;
+
 /** GET /pmd/registry filters, on top of the shared page query. */
 export const RegistryListFilterSchema = z.object({
     status: RegisterStatusSchema.optional(),

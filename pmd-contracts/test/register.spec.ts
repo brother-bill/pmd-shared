@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+    ChangeGenderRequestSchema, ChangeGenderResponseSchema, REGISTER_GENDER_ERRORS, pmdRegister,
     NATURE_NEWCOMERS, NATURE_STARTERS, PARTNER_CANDIDATES, QUIZ_NATURES, REGISTER_FORM_SWAPS,
     REGISTER_SPECIES_DEX, RegisteredPokemonSchema,
     isPartnerCandidate, isStarterForNature, registerDexNo, registerEvolution, registerFormChange,
@@ -152,6 +153,36 @@ async function runTests(): Promise<void> {
             for (const bad of [{ id: 'Venusaur-Mega', name: 'x' }, { id: 'venusaurmega', name: '' }, 'venusaurmega']) {
                 assert.equal(RegisteredPokemonSchema.safeParse({ ...row, arrivedAs: bad }).success, false);
             }
+        });
+
+        await it('a gender change names the gender it wants, and answers with the row', () => {
+            for (const gender of ['M', 'F'] as const) {
+                assert.deepEqual(ChangeGenderRequestSchema.parse({ gender }), { gender });
+            }
+            for (const bad of [{}, { gender: null }, { gender: 'N' }, { gender: 'm' }, { gender: 'other' }]) {
+                assert.equal(ChangeGenderRequestSchema.safeParse(bad).success, false, JSON.stringify(bad));
+            }
+            const pokemon = {
+                id: '6b0a8f4e-2c1d-4e3f-9a8b-7c6d5e4f3a2b', holder: 'roster', species: 'Combee',
+                dexNo: 415, shiny: false, gender: 'F', origin: 'recruit', status: 'active',
+                mirror: null, mirrorHash: null, releasedAt: null, createdAt: '2026-12-29T00:00:00.000Z',
+            };
+            for (const alreadyChanged of [true, false]) {
+                assert.deepEqual(ChangeGenderResponseSchema.parse({ pokemon, alreadyChanged }), { pokemon, alreadyChanged });
+            }
+            assert.equal(ChangeGenderResponseSchema.safeParse({ pokemon }).success, false);
+        });
+
+        await it('the gender route documents each keyed refusal', () => {
+            const route = pmdRegister.pmdChangePokemonGender;
+            assert.equal(`${route.method} ${route.path}`, 'post /pmd/registry/{id}/gender');
+            assert.equal(route.body, ChangeGenderRequestSchema);
+            assert.deepEqual(REGISTER_GENDER_ERRORS, {
+                notOnTeam: 'register.gender.not-on-team',
+                oneGender: 'register.gender.one-gender',
+                travelled: 'register.gender.travelled',
+            });
+            for (const code of Object.values(REGISTER_GENDER_ERRORS)) assert.ok(route.description.includes(code), code);
         });
 
         await it('refuses prototype names across lookups and both species-change arguments without throwing', () => {

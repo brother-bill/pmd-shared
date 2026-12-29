@@ -9,12 +9,15 @@ import {
     AcquisitionSlotGrantSchema,
     AttestationRequestSchema,
     AttestationResponseSchema,
+    ChangeGenderRequestSchema,
+    ChangeGenderResponseSchema,
     ClaimRaidRequestSchema,
     MintEggRequestSchema,
     MintPartnerRequestSchema,
     MintResponseSchema,
     MintStarterRequestSchema,
     OpenAcquisitionRunRequestSchema,
+    REGISTER_GENDER_ERRORS,
     REGISTRATION_CONFIG,
     ReceiptPageSchema,
     RedeemAcquisitionRequestSchema,
@@ -281,6 +284,47 @@ export const pmdReleasePokemon = defineRoute({
         404: { description: 'No such Pokémon in the caller\'s register', body: PmdErrorResponse },
         409: { description: 'Not active, held by the market or post office, in Minecraft, or from brobot; nothing changed', body: PmdErrorResponse },
         ...throttled('registry-release'),
+    },
+});
+
+export const pmdChangePokemonGender = defineRoute({
+    operationId: 'pmdChangePokemonGender',
+    method: 'post',
+    path: '/pmd/registry/{id}/gender',
+    tags: ['PmdRegister'],
+    security: session,
+    summary: 'Give a registered Pokémon the other gender its species has',
+    description: doc`
+        Sets the gender of one of the caller's register rows to the one
+        named, and the same Pokémon's in the caller's stored roster. Nothing
+        else about it changes. Idempotent, because the request names the
+        gender it wants: a row that has it already is answered as it is, with
+        \`alreadyChanged: true\`.
+
+        A save or roster change that still says the earlier gender (a second
+        device, or a tab closed before it wrote the answer down) is not
+        refused for it: the rest of it is stored, with the register's gender,
+        and the answer carries that back. One naming a gender the species
+        cannot have is refused as any other re-skin is.
+
+        Refused 409 with nothing changed (\`REGISTER_GENDER_ERRORS\`, as the
+        \`code\`): \`${REGISTER_GENDER_ERRORS.notOnTeam}\` for a row that is
+        not active on the caller's roster,
+        \`${REGISTER_GENDER_ERRORS.oneGender}\` for a species with no gender
+        or only one, and \`${REGISTER_GENDER_ERRORS.travelled}\` for a
+        Pokémon that has been in brobot or Minecraft.
+    `,
+    params: z.object({
+        id: uuidParam('The register row\'s id.'),
+    }),
+    body: ChangeGenderRequestSchema,
+    responses: {
+        200: { description: 'The row, with that gender; `alreadyChanged` tells a repeat from the first call', body: ChangeGenderResponseSchema },
+        400: { description: '`id` is not a uuid, or `gender` is neither `M` nor `F`', body: PmdErrorResponse },
+        ...signedIn,
+        404: { description: 'No such Pokémon in the caller\'s register', body: PmdErrorResponse },
+        409: { description: 'Not on the caller\'s roster, a species without both genders, or one that has been in another game; nothing changed', body: PmdErrorResponse },
+        ...throttled('registry-write'),
     },
 });
 
@@ -588,6 +632,7 @@ export const pmdRegisterRoutes = [
     pmdClaimRaid,
     pmdMintEgg,
     pmdReleasePokemon,
+    pmdChangePokemonGender,
     pmdOpenAcquisitionRun,
     pmdReserveAcquisitionSlot,
     pmdRedeemAcquisition,
