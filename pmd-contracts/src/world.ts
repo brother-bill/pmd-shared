@@ -259,6 +259,10 @@ export const WORLD_PRESENCE_KEYS = [
     // 0 = none. A stranger's spot pattern is as public as its coat, like
     // `shiny`; the receiver draws it only on a Spinda.
     'sp',
+    // The leader's gender: 0 none or not known, 1 male, 2 female
+    // (SpriteCollab's own numbers). As public as the coat, like `shiny`; the
+    // receiver draws a female from her own sheets where her species has any.
+    'gd',
     // The forme its held stone shows in town ('' / 'Mega' / 'Mega-X' /
     // 'Mega-Y', owner 2026-12-04): as public as the coat.
     'tm',
@@ -414,6 +418,7 @@ export const WORLD_PRESENCE_VALUE_SCHEMAS = {
     // pmd-online's ALTCOLOR_LOOK_MAX (9) bounds it, as `parsePresence` does.
     lk: z.number().int().min(0).max(9),
     sp: z.number().int().min(0).max(0xffffffff),
+    gd: z.number().int().min(0).max(2),
     tm: z.string().regex(WORLD_TOWN_MEGA_RE),
     pt: WorldPartyTagSchema,
     helper: presenceBit,
