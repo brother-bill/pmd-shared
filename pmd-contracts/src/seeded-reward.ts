@@ -236,6 +236,11 @@ export type SeededWeeklyReward = z.infer<typeof SeededWeeklyRewardSchema>;
  *   names it.
  * - `granted`: it is settled (ended, or never ended and past the week's
  *   `closesAt`); `attemptKey` and the stored `reward` say what it paid.
+ *
+ * A week that started again on new floors (doc 87 §12) reads the attempts
+ * since, so an attempt it cut short leaves the state `unspent`. A week pays
+ * once: `granted` stays `granted`, and `again` says a fresh ranked attempt is
+ * still to be had, which pays nothing.
  */
 export const SEEDED_WEEKLY_REWARD_STATES = ['unspent', 'in-play', 'granted'] as const;
 export type SeededWeeklyRewardState = (typeof SEEDED_WEEKLY_REWARD_STATES)[number];
@@ -250,6 +255,12 @@ export const SeededWeeklyRewardResponseSchema = z
         attemptKey: z.uuid().optional(),
         /** What it paid: present when `granted`. */
         reward: SeededWeeklyRewardSchema.optional(),
+        /**
+         * `true` when `granted` and the week has started again since the
+         * account's last rewarded attempt: it may open another
+         * (`rewarded: true`), which ranks and pays nothing. Absent otherwise.
+         */
+        again: z.literal(true).optional(),
     })
     .superRefine((value, ctx) => {
         const wantsKey = value.state !== 'unspent';

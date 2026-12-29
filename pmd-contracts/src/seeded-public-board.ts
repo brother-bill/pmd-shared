@@ -118,6 +118,8 @@ export const SeededPublicBoardResponseSchema = z.object({
     rows: z.array(SeededPublicBoardRowSchema).max(SEEDED_PUBLIC_BOARD_LIMITS.maxRows),
     /** The caller's own row when it ranks below `rows`; null when it is among them, or the caller has none (or is a guest). */
     own: SeededPublicBoardRowSchema.nullable(),
+    /** As on the friends board: when the day or week last started again on new floors (doc 87 §12). Absent when it never did. */
+    restartedAt: z.iso.datetime().optional(),
 });
 export type SeededPublicBoardResponse = z.infer<typeof SeededPublicBoardResponseSchema>;
 

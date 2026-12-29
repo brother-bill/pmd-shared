@@ -255,6 +255,12 @@ void describe('the grant\'s wire', () => {
         }
     });
 
+    void it('says a paid week has a fresh ranked attempt after a restart (doc 87 §12)', () => {
+        const paid = { weekKey: '2026-W53', state: 'granted', attemptKey: KEY, reward, again: true };
+        assert.deepEqual(SeededWeeklyRewardResponseSchema.parse(paid), paid);
+        assert.equal(SeededWeeklyRewardResponseSchema.safeParse({ ...paid, again: false }).success, false, 'absent, never false');
+    });
+
     void it('holds the attempt key and the reward to the state', () => {
         for (const bad of [
             { weekKey: '2026-W52', state: 'unspent', attemptKey: KEY },

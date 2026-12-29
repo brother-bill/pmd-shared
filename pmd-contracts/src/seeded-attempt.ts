@@ -29,6 +29,10 @@ import { SeededSealSchema, SeededWeeklyRewardSchema } from './seeded-reward';
  *   the open (`rewarded: true`) and paid by depth from `SEEDED_WEEKLY_REWARD`
  *   (`seeded-reward.ts`): the end's result carries the grant, and
  *   `GET /pmd/seeded/weekly-reward` says where the week's reward stands.
+ * - A release that changes the floors starts the running day and week again on
+ *   the new ones, for everybody (doc 87 §12): `restartedAt` says so on a
+ *   release and on a board, a report of an attempt from before is
+ *   `seeded.attempt-restarted`, and everyone may open a fresh attempt.
  *
  * **Speed is the server's.** No request names a time or a seed. Every pace,
  * window and day key is measured from the server's receipt of the request,
@@ -101,6 +105,12 @@ export const SEEDED_ATTEMPT_ERRORS = {
     attemptUnknown: 'seeded.attempt-unknown',
     /** Checkpoint or end: received at or after the attempt's `closesAt`. */
     attemptClosed: 'seeded.attempt-closed',
+    /**
+     * Checkpoint or end: the attempt's day or week started again on new floors
+     * while it was in play (doc 87 §12). It costs nothing: a fresh attempt may
+     * be opened, and a rewarded one's floors still count for the week.
+     */
+    attemptRestarted: 'seeded.attempt-restarted',
     /** Checkpoint: the attempt has ended. End: it ended with another report. */
     attemptEnded: 'seeded.attempt-ended',
     /** Checkpoint or end: `floor` is below the attempt's deepest reported floor. */
@@ -126,6 +136,7 @@ export const SEEDED_ATTEMPT_ERROR_STATUS: Readonly<Record<SeededAttemptErrorCode
     [SEEDED_ATTEMPT_ERRORS.generatorMismatch]: 409,
     [SEEDED_ATTEMPT_ERRORS.attemptUnknown]: 404,
     [SEEDED_ATTEMPT_ERRORS.attemptClosed]: 410,
+    [SEEDED_ATTEMPT_ERRORS.attemptRestarted]: 410,
     [SEEDED_ATTEMPT_ERRORS.attemptEnded]: 409,
     [SEEDED_ATTEMPT_ERRORS.floorRegressed]: 409,
     [SEEDED_ATTEMPT_ERRORS.pace]: 409,
@@ -184,16 +195,18 @@ export const SeededReleaseSchema = z.object({
     /** The game day key (`2026-12-15`) or the game week key (`2026-W51`). */
     key: z.string(),
     /**
-     * The floor generator the run is played on: the version pinned for the
-     * key (`seededGeneratorVersionFor`, the week's Monday for the weekly) as
-     * api-time recorded it at the key's first release. A client on another
-     * generator says so instead of playing other floors under the run's name.
+     * The floor generator the run is played on: the one in use when the key
+     * was first released, or the one it started again on (`restartedAt`). A
+     * client on another generator says so instead of playing other floors
+     * under the run's name.
      */
     generatorVersion: GeneratorSchema,
-    /** The server-held seed, unsigned 32-bit; the run starts from `seed | 0`. */
+    /** The server-held seed, unsigned 32-bit; the run starts from `seed | 0`. Another one after a restart. */
     seed: SeedSchema,
     /** When the key was first released: never before its game day's (or week's) start. */
     releasedAt: ServerTimeSchema,
+    /** When the day or week last started again on new floors (doc 87 §12). Absent when it never did. */
+    restartedAt: ServerTimeSchema.optional(),
 });
 export type SeededRelease = z.infer<typeof SeededReleaseSchema>;
 
@@ -289,6 +302,12 @@ export const SeededAttemptTicketSchema = z.object({
      * client never shows an unmarked attempt as the rewarded one.
      */
     rewarded: z.boolean().optional(),
+    /**
+     * True on a rewarded attempt opened after the week had already paid the
+     * account (the week started again, doc 87 §12): it ranks, and pays
+     * nothing. Absent otherwise.
+     */
+    paidBefore: z.literal(true).optional(),
 });
 export type SeededAttemptTicket = z.infer<typeof SeededAttemptTicketSchema>;
 
@@ -358,9 +377,13 @@ export const SeededAttemptResultSchema = z.object({
      * accepted floor reached and what that paid. Present only on the week's
      * rewarded attempt; a practice weekly and the daily carry none. Absent
      * too when the Post could not take the credit at that moment: the end
-     * stands, and `GET /pmd/seeded/weekly-reward` pays and answers it.
+     * stands, and `GET /pmd/seeded/weekly-reward` pays and answers it. After
+     * a restart (doc 87 §12) the seal is the best of the account's rewarded
+     * attempts of the week, so it can be above this one's floor.
      */
     reward: SeededWeeklyRewardSchema.optional(),
+    /** As on the ticket: the week had paid before this attempt opened, so there is no `reward`. Absent otherwise. */
+    paidBefore: z.literal(true).optional(),
 });
 export type SeededAttemptResult = z.infer<typeof SeededAttemptResultSchema>;
 
@@ -386,6 +409,10 @@ export type SeededAttemptResult = z.infer<typeof SeededAttemptResultSchema>;
  * first receipt minus the open's (`floorAt − startedAt`). A row names its
  * player as every other surface does (the chosen name, else the pseudonym)
  * and never carries an `attemptKey`, a seed or a turn count.
+ *
+ * A day or week that started again on new floors (doc 87 §12) shows the
+ * attempts since: `restartedAt` says when, and the results from before stay
+ * stored, on no board.
  */
 export const SEEDED_BOARD_LIMITS = {
     /** The caller and at most `FRIEND_LIMITS.maxFriends` friends, one row each. */
@@ -435,5 +462,22 @@ export const SeededBoardResponseSchema = z.object({
     mode: ModeSchema,
     key: z.string(),
     rows: z.array(SeededBoardRowSchema).max(SEEDED_BOARD_LIMITS.maxRows),
+    /** When the day or week last started again on new floors: the rows are from after it. Absent when it never did. */
+    restartedAt: ServerTimeSchema.optional(),
 });
 export type SeededBoardResponse = z.infer<typeof SeededBoardResponseSchema>;
+
+// ── the live game's generator ───────────────────────────────────────────────
+
+/**
+ * Where the deployed game says which floor generator it carries (doc 87 §12):
+ * a file of the game's own site, so it goes live with the build and not
+ * before. api-time reads it once a deploy of the game is proved live, and
+ * takes that generator into use. pmd-online's `public/generator.json`, held
+ * to its `GENERATOR_VERSION` by a spec.
+ */
+export const SEEDED_LIVE_GENERATOR_PATH = '/generator.json';
+
+/** `generator.json`. */
+export const SeededLiveGeneratorSchema = z.object({ generator: GeneratorSchema });
+export type SeededLiveGenerator = z.infer<typeof SeededLiveGeneratorSchema>;

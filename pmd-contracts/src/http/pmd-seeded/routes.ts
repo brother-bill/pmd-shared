@@ -63,9 +63,11 @@ export const pmdGetSeededToday = defineRoute({
         Monday's: before then the route answers the day before, and nothing
         of the next day exists anywhere.
 
-        \`generatorVersion\` is the version recorded at the key's first
-        release, and \`releasedAt\` that release's time; neither moves
-        afterwards. The rest of a run's definition (its segments, the
+        \`generatorVersion\` is the version in use at the key's first
+        release, and \`releasedAt\` that release's time. They move only when
+        a release of the game changes the floors: the running day and week
+        then start again on the new version and another seed, for everybody,
+        and \`restartedAt\` says when (doc 87 §12). The rest of a run's definition (its segments, the
         weekly's preset) is public and pure (\`seededRunFor\`,
         \`seededWeekFor\`).
 
@@ -103,7 +105,9 @@ export const pmdOpenSeededAttempt = defineRoute({
         \`generatorVersion\` (reload for the update; the day's attempt is not
         spent), 409 \`${E.dailySpent}\` for a second daily attempt on the
         same account and game day (\`SEEDED_ATTEMPT_CONFIG.dailyAttemptsPerDay\`).
-        The weekly's practice attempts are unlimited.
+        The weekly's practice attempts are unlimited. A day or week that
+        started again on new floors gives every account a fresh attempt; one
+        opened before counts against neither limit.
 
         \`rewarded: true\` (the weekly only, doc 87 §10.3) opens the game
         week's one rewarded attempt, and the ticket says \`rewarded\`. It is
@@ -111,7 +115,9 @@ export const pmdOpenSeededAttempt = defineRoute({
         accepted floor (\`SEEDED_WEEKLY_REWARD\`). A second rewarded open in
         the week under another \`Idempotency-Key\`, on any device, is 409
         \`${E.rewardSpent}\`; the generator check runs first, so an
-        out-of-date build never spends it. A daily with \`rewarded\` is a
+        out-of-date build never spends it. After a restart the week still
+        pays once: an account it had already paid gets \`paidBefore\` on the
+        ticket, and that attempt only ranks. A daily with \`rewarded\` is a
         400, as a bad body is. 503
         \`${LAYOUT_SEED_ERRORS.saltUnconfigured}\` with no salt secret.
 
@@ -171,7 +177,9 @@ export const pmdSeededCheckpoint = defineRoute({
         code as the \`message\` (\`SEEDED_ATTEMPT_ERRORS\`) and recording
         nothing: 404 \`${E.attemptUnknown}\` (no such attempt of the
         caller's); 409 \`${E.attemptEnded}\` (the attempt has ended); 410
-        \`${E.attemptClosed}\` (at or past \`closesAt\`); 409
+        \`${E.attemptClosed}\` (at or past \`closesAt\`) or
+        \`${E.attemptRestarted}\` (its day or week started again on new
+        floors); 409
         \`${E.floorRegressed}\` (below its deepest floor), \`${E.pace}\`
         (floor N sooner than
         \`(N − 1) × SEEDED_ATTEMPT_CONFIG.paceMsPerFloor\` after
@@ -185,7 +193,7 @@ export const pmdSeededCheckpoint = defineRoute({
         ...signedIn,
         404: { description: `\`${E.attemptUnknown}\`: no attempt with this \`attemptKey\` belongs to the caller`, body: PmdErrorResponse },
         409: { description: `\`${E.attemptEnded}\`, \`${E.floorRegressed}\` or \`${E.pace}\``, body: PmdErrorResponse },
-        410: { description: `\`${E.attemptClosed}\`: received at or after the attempt's \`closesAt\``, body: PmdErrorResponse },
+        410: { description: `\`${E.attemptClosed}\`: received at or after the attempt's \`closesAt\`; or \`${E.attemptRestarted}\`: its day or week started again on new floors`, body: PmdErrorResponse },
         ...throttled('seeded-report'),
     },
 });
@@ -220,6 +228,12 @@ export const pmdEndSeededAttempt = defineRoute({
         bad body. A repeat of the end that carries a log keeps it when the
         first end carried none.
 
+        An attempt whose day or week started again on new floors while it was
+        in play (doc 87 §12) is \`${E.attemptRestarted}\`: it is on no board
+        and spends nothing. A rewarded one's accepted floors stay the
+        account's: the week pays the best seal of its rewarded attempts,
+        once.
+
         The week's rewarded attempt (opened with \`rewarded: true\`) is
         granted at its end, and the result's \`reward\` says what it paid:
         every seal up to its deepest accepted floor (\`seededSealFor\`),
@@ -237,7 +251,7 @@ export const pmdEndSeededAttempt = defineRoute({
         \`closesAt\`; any other end of an ended attempt is 409
         \`${E.attemptEnded}\`. Refusals, in order, recording nothing: 404
         \`${E.attemptUnknown}\`; 409 \`${E.attemptEnded}\`; 410
-        \`${E.attemptClosed}\`; 400
+        \`${E.attemptClosed}\` or \`${E.attemptRestarted}\`; 400
         \`${E.clearShort}\` (\`cleared\` on a floor other than the run's
         last); 409 \`${E.floorRegressed}\` (below the deepest checkpoint),
         \`${E.pace}\`.
@@ -250,7 +264,7 @@ export const pmdEndSeededAttempt = defineRoute({
         ...signedIn,
         404: { description: `\`${E.attemptUnknown}\`: no attempt with this \`attemptKey\` belongs to the caller`, body: PmdErrorResponse },
         409: { description: `\`${E.attemptEnded}\`, \`${E.floorRegressed}\` or \`${E.pace}\``, body: PmdErrorResponse },
-        410: { description: `\`${E.attemptClosed}\`: received at or after the attempt's \`closesAt\``, body: PmdErrorResponse },
+        410: { description: `\`${E.attemptClosed}\`: received at or after the attempt's \`closesAt\`; or \`${E.attemptRestarted}\`: its day or week started again on new floors`, body: PmdErrorResponse },
         ...throttled('seeded-report'),
     },
 });
@@ -282,6 +296,10 @@ export const pmdGetSeededBoard = defineRoute({
         and carries the floor, the outcome and the server time; never an
         \`attemptKey\`, a seed or a turn count. Any key the mode takes may be
         asked for, past or future: a day nobody played is an empty board.
+
+        A day or week that started again on new floors shows the attempts
+        since, and \`restartedAt\` says when; the results from before stay
+        stored and are on no board (doc 87 §12).
 
         Under the \`seeded-board\` throttle. Reads only, and needs no salt.
     `,
@@ -333,6 +351,9 @@ export const pmdGetSeededPublicBoard = defineRoute({
         A week from before the weekly reward (no rewarded attempt opened in
         it or any earlier week) keeps the board it had: each account's best
         ended attempt, with no \`seal\`.
+
+        A day or week that started again on new floors shows the attempts
+        since (\`restartedAt\`), as the friends board does.
 
         A row names its player by their chosen name, else their pseudonym,
         and carries \`entryId\` (the handle Report takes), the floor, the
@@ -403,6 +424,10 @@ export const pmdGetSeededWeeklyReward = defineRoute({
         idempotent grant the end makes, so the answer never changes after.
         An ended attempt the Post could not credit at its end is settled here
         too, and reads \`in-play\` until it is.
+
+        In a week that started again on new floors (doc 87 §12) the state is
+        of the attempts since, but a week pays once: \`granted\` stays, with
+        \`again\` while the account has a fresh ranked attempt to open.
 
         Under the \`seeded-weekly-reward\` throttle. Needs no salt.
     `,

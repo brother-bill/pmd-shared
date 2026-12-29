@@ -10,13 +10,17 @@ import {
     SEEDED_ATTEMPT_ERROR_STATUS,
     SEEDED_ATTEMPT_MODES,
     SEEDED_ATTEMPT_OUTCOMES,
+    SEEDED_LIVE_GENERATOR_PATH,
     SEEDED_RUN_FLOORS_BY_MODE,
     SEEDED_RUN_MAX_FLOORS,
     SEEDED_TEAM_VERDICTS,
     SeededAttemptResultSchema,
     SeededAttemptTicketSchema,
+    SeededBoardResponseSchema,
     SeededBoardRowSchema,
     SeededCheckpointRequestSchema,
+    SeededLiveGeneratorSchema,
+    SeededPublicBoardResponseSchema,
     SeededTodayResponseSchema,
     pmdSchemas,
 } from '../src';
@@ -62,7 +66,17 @@ void describe('seeded attempts: the rules', () => {
         assert.equal(SEEDED_ATTEMPT_ERROR_STATUS[SEEDED_ATTEMPT_ERRORS.pace], 409);
         assert.equal(SEEDED_ATTEMPT_ERRORS.rewardSpent, 'seeded.reward-spent');
         assert.equal(SEEDED_ATTEMPT_ERROR_STATUS[SEEDED_ATTEMPT_ERRORS.rewardSpent], 409);
+        assert.equal(SEEDED_ATTEMPT_ERRORS.attemptRestarted, 'seeded.attempt-restarted');
+        assert.equal(SEEDED_ATTEMPT_ERROR_STATUS[SEEDED_ATTEMPT_ERRORS.attemptRestarted], 410);
         assert.ok(Object.isFrozen(SEEDED_ATTEMPT_ERROR_STATUS));
+    });
+
+    void it('read the live game\'s generator from its own site, in the wire\'s bounds', () => {
+        assert.equal(SEEDED_LIVE_GENERATOR_PATH, '/generator.json');
+        assert.deepEqual(SeededLiveGeneratorSchema.parse({ generator: 23, note: 'x' }), { generator: 23 });
+        for (const bad of [{}, { generator: 0 }, { generator: 256 }, { generator: '23' }, null, '<!doctype html>']) {
+            assert.equal(SeededLiveGeneratorSchema.safeParse(bad).success, false, JSON.stringify(bad));
+        }
     });
 });
 
@@ -97,6 +111,21 @@ void describe('seeded attempts: the wire', () => {
         for (const team of [...SEEDED_TEAM_VERDICTS, null]) assert.ok(SeededAttemptTicketSchema.safeParse({ ...ticket, team }).success, String(team));
         assert.equal(SeededAttemptTicketSchema.safeParse({ ...ticket, team: 'clean' }).success, false);
         assert.equal(SeededAttemptTicketSchema.safeParse(ticket).success, false, 'team is always answered');
+    });
+
+    void it('say when a day or week started again, and when its reward was already paid (doc 87 §12)', () => {
+        const release = { mode: 'weekly', key: '2026-W53', generatorVersion: 23, seed: 5, releasedAt: AT };
+        const today = (weekly: object) => SeededTodayResponseSchema.parse({ daily: { ...release, mode: 'daily', key: '2026-12-29' }, weekly, nextDayAt: AT });
+        assert.equal(today({ ...release, restartedAt: AT }).weekly.restartedAt, AT);
+        assert.equal('restartedAt' in today(release).weekly, false);
+        assert.equal(SeededBoardResponseSchema.parse({ mode: 'weekly', key: '2026-W53', rows: [], restartedAt: AT }).restartedAt, AT);
+        assert.equal(
+            SeededPublicBoardResponseSchema.parse({ mode: 'daily', key: '2026-12-29', heldRows: 10, rows: [], own: null, restartedAt: AT }).restartedAt,
+            AT,
+        );
+        const ticket = { attemptKey: KEY, mode: 'weekly', key: '2026-W53', generatorVersion: 23, seed: 5, startedAt: AT, closesAt: AT, team: null, rewarded: true };
+        assert.equal(SeededAttemptTicketSchema.parse({ ...ticket, paidBefore: true }).paidBefore, true);
+        assert.equal(SeededAttemptTicketSchema.safeParse({ ...ticket, paidBefore: false }).success, false, 'absent, never false');
     });
 
     void it('mark the weekly\'s rewarded attempt at the open, and refuse the mark on a daily', () => {
