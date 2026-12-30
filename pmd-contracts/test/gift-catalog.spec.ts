@@ -138,6 +138,7 @@ void it('lists every item an admin may gift into the bag: the items minus key it
         'link_box',
         'luminous_ribbon',
         'lunar_ribbon',
+        'mirror_ribbon',
         'sun_ribbon',
     ];
     for (const item of named) assert.ok(excluded.includes(item), item);

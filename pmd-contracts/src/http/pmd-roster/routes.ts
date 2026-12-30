@@ -96,8 +96,9 @@ export const pmdPushRosterChanges = defineRoute({
         snapshot. A change the row already holds is \`unchanged\`, so a
         retried batch writes nothing twice. A sealed Pokémon is checked
         against its register row as a PUT checks it; impossible values are
-        clamped (\`clampRosterEntry\`) and the result is \`adjusted\`, whose
-        \`row\` the device MUST adopt. \`refused\` names its
+        clamped (\`clampRosterEntry\`), a gender from before
+        \`POST /pmd/registry/{id}/gender\` becomes the register's, and the
+        result is \`adjusted\`, whose \`row\` the device MUST adopt. \`refused\` names its
         \`ROSTER_ROW_ERRORS\` code; an insert past
         \`REGISTER_CONFIG.rosterCap\` is \`roster.cap\`, and the Pokémon stays
         on the device. A delete of a sealed Pokémon is a local removal only:

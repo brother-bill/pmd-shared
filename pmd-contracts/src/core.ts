@@ -888,6 +888,8 @@ export type {
 
 export {
     ArrivedAsSchema,
+    ChangeGenderRequestSchema,
+    ChangeGenderResponseSchema,
     ClaimRaidRequestSchema,
     MintEggRequestSchema,
     MintPartnerRequestSchema,
@@ -901,6 +903,7 @@ export {
     RAID_ERRORS,
     REGISTER_CONFIG,
     REGISTER_FORM_SWAPS,
+    REGISTER_GENDER_ERRORS,
     REGISTER_SPECIES_DEX,
     REGISTER_SYNC_ERRORS,
     RegisterHolderSchema,
@@ -921,8 +924,11 @@ export {
 } from './register';
 export type {
     ArrivedAs,
+    ChangeGenderRequest,
+    ChangeGenderResponse,
     MintResponse,
     RaidErrorCode,
+    RegisterGenderErrorCode,
     RegisterHolder,
     RegisterMirror,
     RegisterMirrorSource,
@@ -1997,6 +2003,7 @@ export type {
 } from './home';
 
 export { RESCUE_GIFT_ITEM_IDS, isRescueGiftItemId } from './rescue-gift-items.generated';
+export { EXCLUSIVE_ITEM_IDS } from './exclusive-items.generated';
 export {
     ACQUISITION_CATALOG,
     ACQUISITION_CATALOG_VERSION,
