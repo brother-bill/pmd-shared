@@ -87,13 +87,13 @@ export const ACQUISITION_CONFIG = {
     /** Rare-coat slots per game day. Past it a slot is plain, never refused. */
     rareCoatsPerDay: 1,
     /** Run grants per game day: bounds stored rows, not gameplay (C12). */
-    runGrantsPerDay: 60,
+    runGrantsPerDay: 500,
     /**
      * Loadout-only run grants (an `entryKind` other than `'expedition'`) per
      * game day, counted apart from `runGrantsPerDay` so a day of Pit or story
      * runs never spends the player's expeditions. Bounds stored rows too.
      */
-    loadoutRunsPerDay: 60,
+    loadoutRunsPerDay: 500,
     /** Floor N is reachable no sooner than `(N − 1) × paceMsPerFloor` after the run grant. */
     paceMsPerFloor: 15_000,
     /** Slots are granted only this long after the run grant's receipt. */
