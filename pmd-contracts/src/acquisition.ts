@@ -87,13 +87,13 @@ export const ACQUISITION_CONFIG = {
     /** Rare-coat slots per game day. Past it a slot is plain, never refused. */
     rareCoatsPerDay: 1,
     /** Run grants per game day: bounds stored rows, not gameplay (C12). */
-    runGrantsPerDay: 60,
+    runGrantsPerDay: 300,
     /**
      * Loadout-only run grants (an `entryKind` other than `'expedition'`) per
      * game day, counted apart from `runGrantsPerDay` so a day of Pit or story
      * runs never spends the player's expeditions. Bounds stored rows too.
      */
-    loadoutRunsPerDay: 60,
+    loadoutRunsPerDay: 300,
     /** Floor N is reachable no sooner than `(N − 1) × paceMsPerFloor` after the run grant. */
     paceMsPerFloor: 15_000,
     /** Slots are granted only this long after the run grant's receipt. */
@@ -299,7 +299,9 @@ const FloorSchema = z.number().int().min(1).max(ACQUISITION_LIMITS.maxFloor);
  *   `acquisition.dungeon-unknown` and `acquisition.catalog-mismatch` are
  *   expedition refusals only;
  * - it counts against `ACQUISITION_CONFIG.loadoutRunsPerDay`, not
- *   `runGrantsPerDay`, and past it is refused `acquisition.run-day-cap`;
+ *   `runGrantsPerDay`, and past it is refused `acquisition.run-day-cap`. Like
+ *   an expedition, one that resumes a run does not count again
+ *   (`pmdOpenAcquisitionRun`);
  * - it opens no recruit slots: its slot cap is 0, so a reserve on it is
  *   refused `acquisition.run-cap`, and it never counts against `slotsPerDay`;
  * - its grant's `floors` is the catalog depth when the dungeon is in the
@@ -416,6 +418,9 @@ export const RedeemAcquisitionResponseSchema = MintResponseSchema;
  * refusal never costs another its answer.
  */
 
+/** The Pit's floors go deeper than a dungeon's, so its depth is the bound. */
+const FromFloorSchema = z.number().int().min(2).max(ACQUISITION_LIMITS.maxPitFloor);
+
 /** `POST /pmd/registry/acquisition/numbers`. */
 export const RunNumberRequestSchema = z.object({
     protocolVersion: RequestProtocolVersionSchema,
@@ -423,6 +428,12 @@ export const RunNumberRequestSchema = z.object({
     dungeonId: DungeonIdSchema,
     /** The seed the run's floors are built from, as an unsigned 32-bit number. */
     layoutSeed: z.number().int().min(0).max(LAYOUT_SEED_MAX),
+    /**
+     * The first floor the number is for, when the run is already under way:
+     * the one after the floor it is asked on. Absent for a number asked before
+     * the run's first floor, which is for every floor.
+     */
+    fromFloor: FromFloorSchema.optional(),
 });
 export type RunNumberRequest = z.infer<typeof RunNumberRequestSchema>;
 
@@ -437,6 +448,8 @@ export const RunNumberSchema = z.object({
     dungeonId: DungeonIdSchema,
     coatNumber: z.number().int().min(1).max(COAT_NUMBER_MAX),
     issuedAt: ServerTimeSchema,
+    /** The request's `fromFloor`. Absent when the number is for every floor, and from a server that does not read the field. */
+    fromFloor: FromFloorSchema.optional(),
 });
 export type RunNumber = z.infer<typeof RunNumberSchema>;
 

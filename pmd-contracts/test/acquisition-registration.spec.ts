@@ -129,6 +129,19 @@ void describe('a run number', () => {
         assert.deepEqual(RunNumberRequestSchema.parse({ ...request, coatNumber: 7 }), request);
     });
 
+    void it('names the first floor it is for when a run asks on its way, from floor 2 to the Pit\'s deepest', () => {
+        for (const fromFloor of [2, 100, ACQUISITION_LIMITS.maxPitFloor]) {
+            assert.deepEqual(RunNumberRequestSchema.parse({ ...request, fromFloor }), { ...request, fromFloor });
+            assert.deepEqual(RunNumberSchema.parse({ ...number, fromFloor }), { ...number, fromFloor });
+        }
+        for (const fromFloor of [0, 1, -2, 2.5, '2', null, ACQUISITION_LIMITS.maxPitFloor + 1]) {
+            assert.equal(RunNumberRequestSchema.safeParse({ ...request, fromFloor }).success, false, String(fromFloor));
+        }
+        // An older game sends none, and an older server answers none.
+        assert.deepEqual(RunNumberRequestSchema.parse(request), request);
+        assert.deepEqual(RunNumberSchema.parse(number), number);
+    });
+
     void it('answers in the form the game\'s run start carries: 1 to 2^31 - 1', () => {
         for (const coatNumber of [1, COAT_NUMBER_MAX]) {
             assert.deepEqual(RunNumberSchema.parse({ ...number, coatNumber }), { ...number, coatNumber });

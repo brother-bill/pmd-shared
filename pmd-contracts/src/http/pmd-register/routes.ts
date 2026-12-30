@@ -376,7 +376,12 @@ export const pmdOpenAcquisitionRun = defineRoute({
 
         A run started with a run number (\`pmdCreateRunNumber\`, its own or
         its party host's) names it as \`numberKey\`; the grant's
-        \`numberKey\` is the one the run was opened with.
+        \`numberKey\` is the one the run was opened with. A run opened again
+        with a number this account has opened one with before (a resume, a
+        rejoin) is the same run and does not count against the day, the
+        first 30 times. Nor does the first run opened with a number that has
+        a \`fromFloor\`, when it carries on a run this account opened without
+        a number in the same dungeon.
 
         A Pit run may name the order its dungeons come in: \`pitRule\`, and
         \`pitDay\`, the game day it began on. Absent is the fixed order.
@@ -514,6 +519,15 @@ export const pmdCreateRunNumber = defineRoute({
         and sends both with the run start; every member then opens a run of
         their own with the \`numberKey\` (\`pmdOpenAcquisitionRun\`). A run
         may also start without one.
+
+        A run that has none may ask during the run, with the same
+        \`layoutSeed\` and \`fromFloor\`: the floor after the one it is on.
+        The number is for that floor and every later one. Every member then
+        opens a new run with it, and asks receipts for what joins from
+        \`fromFloor\` on under that run. A shiny or a Pit prize from an
+        earlier floor is \`acquisition.not-eligible\`. A Pit run asks only
+        on the game day it began (its \`pitDay\`): on another day its run is
+        opened without the number.
 
         A retry under the same \`Idempotency-Key\` returns the same number;
         the same key with a different body is a 422
