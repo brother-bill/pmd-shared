@@ -2003,6 +2003,7 @@ export type {
 } from './home';
 
 export { RESCUE_GIFT_ITEM_IDS, isRescueGiftItemId } from './rescue-gift-items.generated';
+export { EXCLUSIVE_ITEM_IDS } from './exclusive-items.generated';
 export {
     ACQUISITION_CATALOG,
     ACQUISITION_CATALOG_VERSION,
