@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     ACCESSORY_FIT_FACINGS,
+    ACCESSORY_FIT_MAX_TOKENS,
+    ACCESSORY_FIT_REACH,
     ACCESSORY_FIT_RULES,
     ACCESSORY_FIT_SLOTS,
+    WORLD_PAYLOAD_LIMITS,
     WORLD_PRESENCE_DIRS,
     WORLD_PRESENCE_LIMITS,
     accessoryFitForFacing,
@@ -28,7 +31,7 @@ const CORNER: AccessoryNudge = {
 /** Every slot at that corner with no facing of its own: the longest plain tokens. */
 const MAXIMAL: AccessoryFit = Object.fromEntries(ACCESSORY_FIT_SLOTS.map(slot => [slot, CORNER]));
 
-/** Every slot with the far corner of every range in every facing: the longest tokens there are. */
+/** Every slot with that corner in every facing: the longest packed tokens. */
 const MAXIMAL_FACINGS: AccessoryFit = Object.fromEntries(
     ACCESSORY_FIT_SLOTS.map(slot => [
         slot,
@@ -367,7 +370,7 @@ void describe('accessory fit: a facing of its own (owner, 2026-12-23)', () => {
         });
     });
 
-    void it('clamps a packed value past the limits on read, and reads a cell no nudge has as no value', () => {
+    void it('clamps a packed value past ±6 and ±8 on read, as it always did, and reads a cell no nudge has as no value', () => {
         // Cell 001 is the packing's own corner, x -10, y -12, -60°, `auto`.
         const none = '000';
         assert.deepEqual(parseAccessoryFitTokens([`hat_001001${none.repeat(7)}`]), {
@@ -411,17 +414,11 @@ void describe('accessory fit: a facing of its own (owner, 2026-12-23)', () => {
         });
     });
 
-    void it('holds the limits inside what a packed cell carries', () => {
-        // Past these the packing cannot say the value: it needs a new token.
-        const { x, y, rotation, layers } = ACCESSORY_FIT_RULES;
-        for (const [range, max, step] of [
-            [x, 10, 1],
-            [y, 12, 1],
-            [rotation, 60, 5],
-        ] as const) {
-            assert.ok(range.min >= -max && range.max <= max);
-            assert.equal(range.step % step, 0);
-        }
+    void it('holds the turns and the layers inside what a token carries', () => {
+        // Past these no token can say the value: it needs a new one.
+        const { rotation, layers } = ACCESSORY_FIT_RULES;
+        for (const turn of [rotation.min, rotation.max]) assert.ok(Math.abs(turn) <= 60);
+        assert.equal(rotation.step % 5, 0);
         assert.deepEqual(layers, ['auto', 'front', 'behind']);
     });
 
@@ -456,5 +453,221 @@ void describe('accessory fit: a facing of its own (owner, 2026-12-23)', () => {
     void it('writes every plain token back byte for byte', () => {
         for (const token of ['hat_2_-1_b_r15', 'face_-6_8', 'neck_0_0_f_r-5', 'neck_-6_-8_b_r-30'])
             assert.deepEqual(formatAccessoryFitTokens(parseAccessoryFitTokens([token])), [token]);
+    });
+});
+
+void describe('accessory fit: anywhere inside the sprite (owner, 2026-12-30)', () => {
+    const { x: X, y: Y } = ACCESSORY_FIT_REACH;
+    /** The far corner of the reach. */
+    const FAR: AccessoryNudge = { x: X.max, y: Y.max, rotation: ACCESSORY_FIT_RULES.rotation.max, layer: 'behind' };
+    const NEAR: AccessoryNudge = { x: 2, y: -1, rotation: 15, layer: 'auto' };
+    const HIGH: AccessoryNudge = { x: -20, y: -31, rotation: -10, layer: 'front' };
+    /** A game that lets a piece go anywhere in the sprite. */
+    const write = (fit: AccessoryFit) => formatAccessoryFitTokens(fit, ACCESSORY_FIT_REACH);
+    const everyFacing = (nudge: AccessoryNudge): AccessorySlotFit => ({
+        ...nudge,
+        facings: Object.fromEntries(ACCESSORY_FIT_FACINGS.map(facing => [facing, nudge])),
+    });
+    const everySlot = (slotFit: AccessorySlotFit): AccessoryFit =>
+        Object.fromEntries(ACCESSORY_FIT_SLOTS.map(slot => [slot, slotFit]));
+    const roundTrips = (fit: AccessoryFit) =>
+        assert.deepEqual(parseAccessoryFitTokens(write(fit)), fit);
+    /** The entries a game from before the wide tokens knew as tokens. */
+    const olderTokens = (entries: readonly string[]) =>
+        entries.filter(entry => /^(hat|face|neck)_(-?\d{1,3}_-?\d{1,3}(_[fb])?(_r-?\d{1,3})?|[0-9a-z]{27})$/.test(entry));
+
+    void it('reaches the largest sprite cell the game draws, 264 by 328', () => {
+        assert.deepEqual(X, { min: -264, max: 264, step: 1 });
+        assert.deepEqual(Y, { min: -328, max: 328, step: 1 });
+    });
+
+    void it('round-trips every x, every y and every turn and layer, shared or one facing’s own', () => {
+        const nudges: AccessoryNudge[] = [];
+        for (let x: number = X.min; x <= X.max; x++) nudges.push({ ...HIGH, x });
+        for (let y: number = Y.min; y <= Y.max; y++) nudges.push({ ...HIGH, y });
+        for (let rotation = -30; rotation <= 30; rotation += 5)
+            for (const layer of ACCESSORY_FIT_RULES.layers) nudges.push({ ...HIGH, rotation, layer });
+        nudges.forEach((nudge, index) => {
+            const slot = ACCESSORY_FIT_SLOTS[index % ACCESSORY_FIT_SLOTS.length];
+            const facing = ACCESSORY_FIT_FACINGS[index % ACCESSORY_FIT_FACINGS.length];
+            roundTrips({ [slot]: nudge });
+            roundTrips({ [slot]: { ...NEAR, facings: { [facing]: nudge } } });
+            roundTrips({ [slot]: { ...nudge, facings: { [facing]: NEAR } } });
+        });
+    });
+
+    void it('round-trips nine different nudges in each of three slots', () => {
+        const slotFit = (seed: number): AccessorySlotFit => {
+            const nudge = (i: number): AccessoryNudge => ({
+                x: ((seed * 97 + i * 61) % 529) - 264,
+                y: ((seed * 131 + i * 73) % 657) - 328,
+                rotation: ((seed + i) % 13) * 5 - 30,
+                layer: ACCESSORY_FIT_RULES.layers[(seed + i) % 3],
+            });
+            return {
+                ...nudge(0),
+                facings: Object.fromEntries(ACCESSORY_FIT_FACINGS.map((facing, i) => [facing, nudge(i + 1)])),
+            };
+        };
+        for (let seed = 0; seed < 200; seed++)
+            roundTrips({ hat: slotFit(seed), face: slotFit(seed + 1), neck: slotFit(seed + 2) });
+    });
+
+    void it('writes the older token right up to ±6 and ±8, and the wide one from a pixel past', () => {
+        for (const [x, y, token] of [
+            [6, 8, 'hat_6_8'],
+            [-6, -8, 'hat_-6_-8'],
+        ] as const) {
+            const near: AccessoryNudge = { x, y, rotation: 0, layer: 'auto' };
+            assert.deepEqual(write({ hat: near }), [token]);
+            assert.match(write({ hat: { ...near, facings: { up: near } } })[0], /^hat_[0-9a-z]{27}$/);
+            for (const past of [
+                { ...near, x: x + Math.sign(x) },
+                { ...near, y: y + Math.sign(y) },
+            ])
+                for (const slotFit of [past, { ...near, facings: { up: past } }]) {
+                    const tokens = write({ hat: slotFit });
+                    assert.deepEqual(olderTokens(tokens), []);
+                    assert.deepEqual(parseAccessoryFitTokens(tokens), { hat: slotFit });
+                }
+        }
+    });
+
+    void it('pins the wide digits, which saves will hold', () => {
+        // Lowest digit first. 1 (hat is wide), no facing of its own (8 bits), then
+        // x 244 of 529, y 297 of 657, turn 10 of 25, layer 1 of 3, no face, no neck, and the 1 on top.
+        const number = 1 + 2 ** 9 * (244 + 529 * (297 + 657 * (10 + 25 * (1 + 3 * (2 * 2)))));
+        const digits = [...number.toString(36)].reverse().join('');
+        assert.deepEqual(write({ hat: HIGH }), [`${digits[0]}_${digits.slice(1)}`]);
+        assert.deepEqual(write({ hat: HIGH }), ['9_i3l7fr']);
+        assert.deepEqual(write(everySlot({ ...HIGH, facings: { down: NEAR, 'down-left': FAR } })), [
+            'fd6rup401xutq0dlg03t97h7jn0izao_',
+            'l_1w3ji5a0y26f5r8u2',
+        ]);
+    });
+
+    void it('leaves the slots that fit the older tokens to them, first, for an older game to draw', () => {
+        const fit: AccessoryFit = {
+            hat: HIGH,
+            face: { ...NEAR, facings: { left: NEAR } },
+            neck: { x: 1, y: 0, rotation: 0, layer: 'auto' },
+        };
+        const tokens = write(fit);
+        assert.deepEqual(parseAccessoryFitTokens(tokens), fit);
+        // An older game reads those two and skips the rest: the hat sits on its usual seat.
+        assert.deepEqual(olderTokens(tokens), tokens.slice(0, 2));
+        assert.deepEqual(parseAccessoryFitTokens(tokens.slice(0, 2)), { face: fit.face, neck: fit.neck });
+    });
+
+    void it('holds nine nudges in three slots in five entries beside three ids, every one a relay id', () => {
+        const longest = write(everySlot(everyFacing(FAR)));
+        assert.deepEqual(longest.map(token => token.length), [32, 32, 32, 32, 12]);
+        assert.equal(longest.length, ACCESSORY_FIT_MAX_TOKENS);
+        assert.equal(ACCESSORY_FIT_SLOTS.length + ACCESSORY_FIT_MAX_TOKENS, WORLD_PRESENCE_LIMITS.accessoriesMax);
+        // Every mix of a slot bare, plain, packed, wide and wide in every facing.
+        const corner = { x: X.min, y: Y.min, rotation: -30, layer: 'auto' } as const;
+        const kinds = [undefined, NEAR, everyFacing(NEAR), FAR, corner, everyFacing(FAR), everyFacing(corner)];
+        const ids = ACCESSORY_FIT_SLOTS.map(slot => slot.padEnd(WORLD_PRESENCE_LIMITS.accessoryIdMaxChars, '-x'));
+        for (const hat of kinds)
+            for (const face of kinds)
+                for (const neck of kinds) {
+                    const fit = Object.fromEntries(
+                        Object.entries({ hat, face, neck }).filter(([, slotFit]) => slotFit),
+                    ) as AccessoryFit;
+                    const tokens = write(fit);
+                    assert.ok(tokens.length <= ACCESSORY_FIT_MAX_TOKENS);
+                    for (const token of tokens) {
+                        assert.match(token, ID_RE);
+                        assert.ok(token.includes('_'), token);
+                    }
+                    const list = [...ids, ...tokens].join(',');
+                    assert.equal(isWorldPresenceValue('accessories', list), true, list);
+                    assert.ok(list.length <= WORLD_PAYLOAD_LIMITS.maxStringChars);
+                    assert.deepEqual(parseAccessoryFitTokens(list.split(',')), fit);
+                }
+    });
+
+    void it('writes no wide token for a caller that names no reach', () => {
+        assert.deepEqual(formatAccessoryFitTokens({ hat: HIGH, neck: NEAR }), ['hat_-6_-8_f_r-10', 'neck_2_-1_r15']);
+    });
+
+    void it('clamps to the reach named on write, and never past what a token holds', () => {
+        const frame = { x: { min: -12, max: 15, step: 1 }, y: { min: -9, max: 24, step: 1 } };
+        assert.deepEqual(parseAccessoryFitTokens(formatAccessoryFitTokens({ neck: FAR }, frame)), {
+            neck: { ...FAR, x: 15, y: 24 },
+        });
+        const past = { x: { min: -5_000, max: 5_000, step: 1 }, y: { min: -5_000, max: 5_000, step: 1 } };
+        assert.deepEqual(
+            parseAccessoryFitTokens(formatAccessoryFitTokens({ neck: { ...FAR, x: 4_000, y: -4_000 } }, past)),
+            { neck: { ...FAR, y: Y.min } },
+        );
+        assert.deepEqual(
+            parseAccessoryFitTokens(
+                write({ neck: { x: 9_999, y: -9_999, rotation: 120, layer: 'front' } }),
+            ),
+            { neck: { x: X.max, y: Y.min, rotation: 30, layer: 'front' } },
+        );
+    });
+
+    void it('reads wide pieces as all or nothing, and never touches the other slots', () => {
+        const tokens = write({ hat: everyFacing(FAR), face: everyFacing(HIGH), neck: NEAR });
+        const [neck, ...pieces] = tokens;
+        assert.equal(pieces.length, 3);
+        const { neck: kept, ...wide } = parseAccessoryFitTokens(tokens);
+        assert.deepEqual(kept, NEAR);
+        // The pieces keep their order; what stands between them does not matter.
+        const mixed = ['straw-hat', pieces[0], neck, pieces[1], 'junk', pieces[2], '1_1'];
+        assert.deepEqual(parseAccessoryFitTokens(mixed), { ...wide, neck: NEAR });
+        for (const broken of [
+            pieces.slice(0, 2),
+            pieces.slice(0, 1),
+            [pieces[0], pieces[0], pieces[1], pieces[2]],
+            [...Array.from({ length: 5_000 }, () => pieces[0]), pieces[2]],
+            ['z_zzz'],
+            [`${pieces[2].slice(0, -1)}`],
+            [pieces[0], pieces[1], pieces[2].slice(0, -1)],
+            [pieces[0], pieces[1], `${pieces[2]}1`],
+            [pieces[0], pieces[2]],
+            ['0_'],
+            ['z'.repeat(32)],
+            pieces.map(piece => piece.toUpperCase()),
+        ])
+            assert.deepEqual(parseAccessoryFitTokens([neck, ...broken]), { neck: NEAR }, broken.slice(0, 4).join());
+    });
+
+    void it('keeps a slot’s own token over a wide nudge for it, wherever each stands', () => {
+        const wide = write({ hat: HIGH, face: HIGH });
+        for (const entries of [
+            ['hat_1_1', ...wide],
+            [...wide, 'hat_1_1'],
+        ])
+            assert.deepEqual(parseAccessoryFitTokens(entries), {
+                hat: { x: 1, y: 1, rotation: 0, layer: 'auto' },
+                face: HIGH,
+            });
+    });
+
+    void it('normalizes to the reach the caller names, each facing too, and to ±6 and ±8 when it names none', () => {
+        const slotFit: AccessorySlotFit = { ...HIGH, facings: { up: { ...FAR } } };
+        // A sprite's own frame may leave more room one way than the other.
+        const frame = { x: { min: -12, max: 15, step: 1 }, y: { min: -9, max: 24, step: 1 } };
+        assert.deepEqual(normalizeAccessorySlotFit(slotFit, frame), {
+            ...HIGH,
+            x: -12,
+            y: -9,
+            facings: { up: { ...FAR, x: 15, y: 24 } },
+        });
+        assert.deepEqual(normalizeAccessorySlotFit(slotFit, ACCESSORY_FIT_REACH), slotFit);
+        assert.deepEqual(normalizeAccessorySlotFit(slotFit), {
+            ...HIGH,
+            x: -6,
+            y: -8,
+            facings: { up: { ...FAR, x: 6, y: 8 } },
+        });
+    });
+
+    void it('mirrors a wide "all directions" x as any other', () => {
+        assert.equal(accessoryFitForFacing(HIGH, 'right').x, -20);
+        assert.equal(accessoryFitForFacing(HIGH, 'left').x, 20);
     });
 });

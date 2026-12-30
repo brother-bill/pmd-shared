@@ -1375,6 +1375,8 @@ export type { MinecraftRaidVector } from './minecraft-raid-vectors';
 // tokens that ride the look string, in the save and in presence alike.
 export {
     ACCESSORY_FIT_FACINGS,
+    ACCESSORY_FIT_MAX_TOKENS,
+    ACCESSORY_FIT_REACH,
     ACCESSORY_FIT_RULES,
     ACCESSORY_FIT_SLOTS,
     DEFAULT_ACCESSORY_SLOT_FIT,
@@ -1388,6 +1390,8 @@ export type {
     AccessoryFit,
     AccessoryFitFacing,
     AccessoryFitLayer,
+    AccessoryFitRange,
+    AccessoryFitReach,
     AccessoryFitSlot,
     AccessoryNudge,
     AccessorySlotFit,
