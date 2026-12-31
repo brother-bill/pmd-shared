@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     ACCESSORY_FIT_FACINGS,
+    ACCESSORY_FIT_MAX_TOKENS,
+    ACCESSORY_FIT_REACH,
     ACCESSORY_FIT_RULES,
     ACCESSORY_FIT_SLOTS,
     RANK_TIER_RP,
@@ -89,7 +91,7 @@ async function runTests(): Promise<void> {
                 assert.equal(isWorldPresenceValue('accessories', list), true, list);
         });
 
-        await it('takes a worn id and a maximal fit token for every slot, plain or packed (parent #7316)', () => {
+        await it('takes a worn id and a maximal fit token for every slot, plain, packed or wide (parent #7316)', () => {
             const corner = {
                 x: ACCESSORY_FIT_RULES.x.min,
                 y: ACCESSORY_FIT_RULES.y.min,
@@ -97,11 +99,18 @@ async function runTests(): Promise<void> {
                 layer: 'behind',
             } as const;
             const facings = Object.fromEntries(ACCESSORY_FIT_FACINGS.map(facing => [facing, corner]));
-            for (const slotFit of [corner, { ...corner, facings }]) {
+            const far = { ...corner, x: ACCESSORY_FIT_REACH.x.max, y: ACCESSORY_FIT_REACH.y.max };
+            const farFacings = Object.fromEntries(ACCESSORY_FIT_FACINGS.map(facing => [facing, far]));
+            for (const [slotFit, count] of [
+                [corner, ACCESSORY_FIT_SLOTS.length],
+                [{ ...corner, facings }, ACCESSORY_FIT_SLOTS.length],
+                [{ ...far, facings: farFacings }, ACCESSORY_FIT_MAX_TOKENS],
+            ] as const) {
                 const tokens = formatAccessoryFitTokens(
                     Object.fromEntries(ACCESSORY_FIT_SLOTS.map(slot => [slot, slotFit])),
+                    ACCESSORY_FIT_REACH,
                 );
-                assert.equal(tokens.length, ACCESSORY_FIT_SLOTS.length);
+                assert.equal(tokens.length, count);
                 const list = ['chef-toque', 'round-specs', 'gold-pendant', ...tokens].join(',');
                 assert.equal(isWorldPresenceValue('accessories', list), true, list);
             }
