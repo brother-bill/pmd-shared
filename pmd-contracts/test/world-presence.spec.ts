@@ -162,7 +162,7 @@ async function runTests(): Promise<void> {
         });
 
         await it('takes the town forme of a held item or a fusion in a key of its own, and leaves tm to the Megas (docs 109, 113)', () => {
-            const formes = ['Primal', 'Origin', 'Wellspring', 'Hearthflame', 'Cornerstone', 'Black', 'White', 'Dusk-Mane', 'Dawn-Wings'];
+            const formes = ['Primal', 'Origin', 'Wellspring', 'Hearthflame', 'Cornerstone', 'Crowned', 'Black', 'White', 'Dusk-Mane', 'Dawn-Wings'];
             for (const tf of ['', ...formes]) assert.equal(isWorldPresenceValue('tf', tf), true, tf);
             for (const tf of ['Mega', 'primal', 'Primal ', 'BlackWhite', 'Dusk Mane', 'Ultra', 'Wellspring Mask', 'Wellspring-Tera', 'Teal', sentence, 1, null])
                 assert.equal(isWorldPresenceValue('tf', tf), false, String(tf));

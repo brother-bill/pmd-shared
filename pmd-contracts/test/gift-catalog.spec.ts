@@ -130,6 +130,8 @@ void it('lists every item an admin may gift into the bag: the items minus key it
         'n_lunarizer',
         'n_solarizer',
         'red_orb',
+        'rusted_shield',
+        'rusted_sword',
         'wellspring_mask',
         // And Mega Zygarde's stone (doc 114).
         'zygardite',
@@ -164,11 +166,12 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     assert.equal(isGiftPlainItem('Oran Berry'), false);
 });
 
-void it('knows the items that give a legendary another form, Ogerpon’s masks, the fusion tools and the Zygardite too, and lets nobody gift or trade one (pmd-online docs 109, 113 and 114)', () => {
+void it('knows the items that give a legendary another form, Ogerpon’s masks, the fusion tools, the Zygardite and the Rusted Sword and Shield too, and lets nobody gift or trade one (pmd-online docs 109, 113 and 114)', () => {
     for (const id of [
         'blue_orb', 'red_orb', 'adamant_crystal', 'lustrous_globe', 'griseous_core',
         'wellspring_mask', 'hearthflame_mask', 'cornerstone_mask',
         'dna_splicers', 'n_solarizer', 'n_lunarizer', 'zygardite',
+        'rusted_sword', 'rusted_shield',
     ]) {
         // Known, so a save that holds one is not flagged with `unknown-item`.
         assert.equal(isGiftItem(id), true, id);
