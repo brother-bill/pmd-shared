@@ -1,4 +1,4 @@
-import { LEGALITY_TABLE, type LegalGate } from './legality-table.generated';
+import { FORMER_PIT_MINI_BOSSES, LEGALITY_TABLE, type LegalGate } from './legality-table.generated';
 import { pitDungeonOn, type PitRunOrder } from './pit-order';
 import { rankTierForRp } from './register';
 import { mixSeed, mulberry32 } from './rng';
@@ -137,16 +137,27 @@ function miniBossRow(floor: number, order: PitRunOrder): number | undefined {
     return row < 0 ? undefined : row;
 }
 
+/** `dungeon`'s mini bosses of earlier tables (`FORMER_PIT_MINI_BOSSES`), if any. */
+function formerMiniBossesOf(dungeon: string) {
+    return Object.prototype.hasOwnProperty.call(FORMER_PIT_MINI_BOSSES, dungeon)
+        ? FORMER_PIT_MINI_BOSSES[dungeon]
+        : undefined;
+}
+
 /**
  * Who the mini boss on Pit floor `floor` can be on a run laid out by `order`,
  * the fixed order by default, sorted by name: that floor's strongest wild
  * Pokémon, never a legendary (pmd-online doc 103 §2.2). The run's seed picks
- * one (`pitMiniBossesDrawn`). Empty on a floor with no mini boss, and for an
- * order that names no dungeon there.
+ * one (`pitMiniBossesDrawn`). After them, those only an earlier table lists:
+ * a game older than this table still has them. Empty on a floor with no mini
+ * boss, and for an order that names no dungeon there.
  */
 export function pitMiniBossesOn(floor: number, order: PitRunOrder = {}): readonly string[] {
     const row = miniBossRow(floor, order);
-    return row === undefined ? [] : LEGALITY_TABLE.pit.miniBosses[row];
+    if (row === undefined) return [];
+    const current = LEGALITY_TABLE.pit.miniBosses[row];
+    const former = formerMiniBossesOf(LEGALITY_TABLE.guardians[row].dungeon);
+    return former?.miniBosses.length ? [...current, ...former.miniBosses] : current;
 }
 
 /** Salt of the stream a run's mini bosses are drawn on. */
@@ -157,7 +168,8 @@ const MINI_BOSS_STREAM = 0x3b05510;
  * `layoutSeed` and laid out by `order`: the game's own draw
  * (`pitMiniBossSpecies`, features/dungeon/lib/pit-mini-boss.ts). One name, or
  * two where a rest floor in the segment would change who the strongest are.
- * Empty where `pitMiniBossesOn` is.
+ * After them, whom the same roll gives from an earlier table's lists, which a
+ * game older than this table draws from. Empty where `pitMiniBossesOn` is.
  *
  * Changing the draw changes who stands on a run already under way, so the game
  * and this file only ever change together.
@@ -166,7 +178,9 @@ export function pitMiniBossesDrawn(layoutSeed: number, floor: number, order: Pit
     const row = miniBossRow(floor, order);
     if (row === undefined) return [];
     const roll = mulberry32(mixSeed(mixSeed(layoutSeed, MINI_BOSS_STREAM), floor))();
-    return [...new Set(LEGALITY_TABLE.pit.miniBossDraws[row].map(three => three[Math.floor(roll * three.length)]))];
+    const former = formerMiniBossesOf(LEGALITY_TABLE.guardians[row].dungeon);
+    const draws = [...LEGALITY_TABLE.pit.miniBossDraws[row], ...(former?.miniBossDraws ?? [])];
+    return [...new Set(draws.map(three => three[Math.floor(roll * three.length)]))];
 }
 
 /** `segment`'s floor in `first`, as a source carries it: left out when it has none. */
@@ -190,7 +204,8 @@ let sourcesBySpecies: ReadonlyMap<string, readonly GuardianSource[]> | undefined
  *   (pit-order.ts) can put any dungeon on any trial floor but one whose
  *   guardian fights as a group.
  * - `pit-mini-boss`: a mini boss of the Pit, in either coat, once the Pit
- *   opens. The order of the day can put any dungeon on a floor with one.
+ *   opens. The order of the day can put any dungeon on a floor with one. Those
+ *   of earlier tables count too: a save keeps who joined before.
  */
 function guardianSources(): ReadonlyMap<string, readonly GuardianSource[]> {
     if (!sourcesBySpecies) {
@@ -223,7 +238,7 @@ function guardianSources(): ReadonlyMap<string, readonly GuardianSource[]> {
             if (joins === 'any') {
                 add(species, { kind: 'pit', dungeon, ...floorOf(firstTrial, segment), joins: 'shiny', gate: table.opens.pit });
             }
-            for (const wild of table.pit.miniBosses[segment]) {
+            for (const wild of [...table.pit.miniBosses[segment], ...(formerMiniBossesOf(dungeon)?.miniBosses ?? [])]) {
                 add(wild, { kind: 'pit-mini-boss', dungeon, ...floorOf(firstMiniBoss, segment), joins: 'any', gate: table.opens.pit });
             }
         });

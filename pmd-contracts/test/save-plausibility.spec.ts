@@ -371,6 +371,14 @@ void describe('checkSavePlausibility', () => {
                 });
             }
 
+            void it('a Pit mini boss of an earlier table stays a source (pmd-online doc 115)', () => {
+                // Ambipom was Tiny Meadow's until Scream Tail came to live there, and is no other dungeon's.
+                const ambipom = (file: PmdSaveBlob) => withRoster(file, 1, { species: 'Ambipom', origin: 'boss', moves: ['Scratch'] });
+                assert.ok(!LEGALITY_TABLE.pit.miniBosses.flat().includes('Ambipom'));
+                assert.deepEqual(check(ambipom(withCleared(baseBlob(), 'tiny-woods')), null), []);
+                only(check(ambipom(baseBlob()), null), 'not-yet-obtainable');
+            });
+
             void it('a Pit mini boss is a source, in either coat, once the Pit opens', () => {
                 // Gligar can be the mini boss on floor 20, and Gliscor evolves from it.
                 assert.deepEqual(check(boss('Gligar', ['Poison Sting']), null), []);

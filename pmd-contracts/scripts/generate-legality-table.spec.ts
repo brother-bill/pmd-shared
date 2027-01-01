@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import ts from 'typescript';
-import { drawnFrom, evaluateTable, gateOf, readStringConstant, strongestOf } from './generate-legality-table';
+import { drawnFrom, evaluateTable, formerMiniBosses, gateOf, readStringConstant, strongestOf } from './generate-legality-table';
 import { sameCatalogContent, sameGeneratedCatalog, type PackageLoader } from './pmd-source';
 
 const adapterPath = 'src/app/shared/lib/pokemon-data/pmd-species-adapter.ts';
@@ -183,8 +183,8 @@ function packagesFor(table: FixtureSpecies[] = species): PackageLoader {
     return name => ({ pin: `0.10.10 sha512-${name.length}fixture==`, exports: exports[name] });
 }
 
-const generate = (read: (path: string) => string = path => inputs[path], packages = packagesFor()) =>
-    evaluateTable(COMMIT, read, packages, FIXTURE_DATE);
+const generate = (read: (path: string) => string = path => inputs[path], packages = packagesFor(), recorded?: string) =>
+    evaluateTable(COMMIT, read, packages, FIXTURE_DATE, recorded);
 const withInput = (path: string, text: string) => (p: string) => (p === path ? text : inputs[p]);
 
 /** Evaluate the generated module, as the library compiles it. */
@@ -203,6 +203,8 @@ function load(output: string) {
             pit: { segmentFloors: number; miniBosses: string[][]; miniBossDraws: string[][][] };
             opens: Record<'pit' | 'raid' | 'pond', unknown>;
         };
+        FORMER_PIT_MINI_BOSSES: Record<string, { miniBosses: string[]; miniBossDraws: string[][] }>;
+        LEGALITY_TABLE_VERSION: string;
         legalLearnset(species: string): { learnable: string[]; event: string[] } | undefined;
     };
 }
@@ -288,6 +290,32 @@ void it('emits the three a mini boss is drawn from, strongest first, and both li
     // On the last of either: one list.
     assert.deepEqual(miniBossDraws[1], [['Filler600', 'Filler500', 'Filler400']]);
     assert.deepEqual(miniBossDraws[2], [['Charmander']]);
+});
+
+void it('carries over the mini bosses a new table drops, however often it moves', async () => {
+    const pool = (species: string) => withInput(spawnPath, inputs[spawnPath].replace("'western-cave': [wild('Charmander')]", `'western-cave': [wild('${species}')]`));
+    const former = (output: string) => load(output).FORMER_PIT_MINI_BOSSES;
+    const first = await generate();
+    assert.deepEqual(former(first), {}, 'a first generation has none');
+    assert.equal(await generate(undefined, undefined, first), first, 'nothing moved, nothing carried');
+
+    const second = await generate(pool('Bidoof'), undefined, first);
+    assert.deepEqual(load(second).LEGALITY_TABLE.pit.miniBosses[2], ['Bidoof']);
+    assert.deepEqual(former(second), { 'western-cave': { miniBosses: ['Charmander'], miniBossDraws: [['Charmander']] } });
+    // The version is the game's alone, and a check against the file on disk is stable.
+    assert.equal(load(second).LEGALITY_TABLE_VERSION, load(await generate(pool('Bidoof'))).LEGALITY_TABLE_VERSION);
+    assert.equal(await generate(pool('Bidoof'), undefined, second), second);
+
+    // A second move keeps both; one that comes back is current again.
+    const third = await generate(pool('Zebstrika'), undefined, second);
+    assert.deepEqual(former(third)['western-cave'], { miniBosses: ['Bidoof', 'Charmander'], miniBossDraws: [['Bidoof'], ['Charmander']] });
+    const back = await generate(undefined, undefined, third);
+    assert.deepEqual(former(back)['western-cave'], { miniBosses: ['Bidoof', 'Zebstrika'], miniBossDraws: [['Zebstrika'], ['Bidoof']] });
+});
+
+void it('refuses to replace a module whose mini bosses it cannot read', () => {
+    assert.deepEqual(formerMiniBosses(undefined, {}), {});
+    assert.throws(() => formerMiniBosses('export const OTHER = 1;', {}), /no mini bosses to carry over/);
 });
 
 void it('ranks by base stat total and keeps every species level with the third', () => {
