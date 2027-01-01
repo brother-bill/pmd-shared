@@ -162,11 +162,11 @@ async function runTests(): Promise<void> {
         });
 
         await it('takes the town forme of a held item in a key of its own, and leaves tm to the Megas (doc 109)', () => {
-            for (const tf of ['', 'Primal', 'Origin']) assert.equal(isWorldPresenceValue('tf', tf), true, tf);
-            for (const tf of ['Mega', 'primal', 'Primal ', sentence, 1, null])
+            for (const tf of ['', 'Primal', 'Origin', 'Wellspring', 'Hearthflame', 'Cornerstone']) assert.equal(isWorldPresenceValue('tf', tf), true, tf);
+            for (const tf of ['Mega', 'primal', 'Primal ', 'Wellspring Mask', 'Wellspring-Tera', 'Teal', sentence, 1, null])
                 assert.equal(isWorldPresenceValue('tf', tf), false, String(tf));
             // An older game refuses the whole record over a `tm` it does not know.
-            for (const tm of ['Primal', 'Origin']) assert.equal(isWorldPresenceValue('tm', tm), false, tm);
+            for (const tm of ['Primal', 'Origin', 'Wellspring']) assert.equal(isWorldPresenceValue('tm', tm), false, tm);
         });
 
         await it('takes every lake phase, every held species or none, and both shiny bits (doc 108 §5)', () => {

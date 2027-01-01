@@ -122,9 +122,12 @@ void it('lists every item an admin may gift into the bag: the items minus key it
         // From their own Pokémon's boss alone (pmd-online doc 109).
         'adamant_crystal',
         'blue_orb',
+        'cornerstone_mask',
         'griseous_core',
+        'hearthflame_mask',
         'lustrous_globe',
         'red_orb',
+        'wellspring_mask',
         'egg',
         'flowers_gracidea_1',
         'flowers_gracidea_2',
@@ -156,8 +159,11 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     assert.equal(isGiftPlainItem('Oran Berry'), false);
 });
 
-void it('knows the five items that give a legendary its other form, and lets nobody gift or trade one (pmd-online doc 109)', () => {
-    for (const id of ['blue_orb', 'red_orb', 'adamant_crystal', 'lustrous_globe', 'griseous_core']) {
+void it('knows the items that give a legendary another form, Ogerpon’s masks too, and lets nobody gift or trade one (pmd-online doc 109)', () => {
+    for (const id of [
+        'blue_orb', 'red_orb', 'adamant_crystal', 'lustrous_globe', 'griseous_core',
+        'wellspring_mask', 'hearthflame_mask', 'cornerstone_mask',
+    ]) {
         // Known, so a save that holds one is not flagged with `unknown-item`.
         assert.equal(isGiftItem(id), true, id);
         assert.equal(isGiftPlainItem(id), false, id);
