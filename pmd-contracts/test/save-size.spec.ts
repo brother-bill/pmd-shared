@@ -11,9 +11,17 @@ import {
     HOME_LAYOUT_RULES_MAX,
     HOME_LIMITS,
     MISSION_CLAIM_ITEMS_MAX,
+    PmdMissionDocSchema,
+    PmdProfileSchema,
+    PmdProgressSchema,
+    PmdRosterEntrySchema,
     PmdSaveBlobSchema,
+    PmdStorageEntrySchema,
+    PmdStoryRecordSchema,
     PutSaveRequestSchema,
     REGISTER_CONFIG,
+    RESCUE_THANKS_KEEP_DAYS,
+    RescueThanksJournalSchema,
     SAVE_ERRORS,
     SAVE_LIMITS,
     SAVE_SCHEMA_VERSION,
@@ -22,6 +30,7 @@ import {
     formatAccessoryFitTokens,
     isSaveSizeRefusal,
     serializedSaveBytes,
+    settledThanksPastKeep,
     toBase64,
 } from '../src';
 import type { AttestationPayload, AttestationResponse } from '../src';
@@ -35,10 +44,21 @@ import type { AttestationPayload, AttestationResponse } from '../src';
  * `SAVE_LIMITS` in save-schema.ts), never from a guess: the client's real
  * ceilings (roster cap, largest bag, home placements), the most a catalog
  * keeper lets through (`WORST`, below), and generous stand-ins only where
- * no list is involved (story beats, settings). Every optional field is set
- * and every string is at the longest value the game produces: a
- * 36-character uuid, the longest species name in the catalogue, the longest
- * move ids, a full `arrivedAs`.
+ * no list is involved (story beats, settings). Every optional field is set,
+ * which a test below holds the schemas to, and every string is at the longest
+ * value the game produces: a 36-character uuid, the longest species name in
+ * the catalogue, the longest move ids, a full `arrivedAs`, a name the player
+ * types in three-byte characters.
+ *
+ * Two bounds (pmd-online doc 09 §2, 2027-01-01), each a share of
+ * `maxBodyBytes`, past which the server refuses the request:
+ *
+ * - `HONEST_MAX_BYTES`, two thirds, for the worst honest save.
+ * - `EXTREME_MAX_BYTES`, 80%, where api-time's daily headroom check starts to
+ *   warn, for what takes thousands of presses by hand on top of it.
+ *
+ * Until then the bound was half, held by a save with 256 story flags where
+ * an honest one can have 3,876, and with no nicknames, looks or thank-yous.
  *
  * Until 2026-12-16 the storage rows (512) and the mission history (64) were
  * guesses, and real players passed both (888 rows; 256 missions, the bound),
@@ -57,6 +77,17 @@ const moves = [
     'splintered_stormshards',
 ];
 const item = (n: number) => `item_with_a_long_identifier_${n}`;
+/**
+ * The longest names a player types, in bytes: the client counts UTF-16 units
+ * (32 for a team, 10 for a Pokémon), and no unit is more than three bytes.
+ */
+const teamName = 'ポ'.repeat(32);
+const nickname = 'ポ'.repeat(10);
+
+/** What the worst honest save may weigh. */
+const HONEST_MAX_BYTES = SAVE_LIMITS.maxBodyBytes / 1.5;
+/** What a save may weigh with every switch in it pressed by hand as well. */
+const EXTREME_MAX_BYTES = SAVE_LIMITS.maxBodyBytes * 0.8;
 
 /**
  * Production's largest lists on 2026-12-16 (PMD-ONLINE-CV), for scale: the
@@ -74,12 +105,53 @@ const PROD_MAX_2026_12_16 = { storageRows: 888, missions: 256, clearedIds: 104 }
  *   bound, so a heavy player sits AT the bound (three did on 2026-12-16).
  * - dungeon ids: one per dungeon, twice production's largest (every dungeon,
  *   104, cleared).
+ * - story flags: AT the bound. `STORY_FLAGS` are 3,876, and the receipts of
+ *   what was paid once only grow, so a long-lived save fills the rest; the
+ *   client then leaves the oldest receipts out of the copy it sends.
+ * - thank-yous: settled receipts stay `RESCUE_THANKS_KEEP_DAYS` and nothing
+ *   bounds how many a week brings. 200 is the busiest week that
+ *   `save-list-keepers.spec.ts` imagines.
  */
 const WORST = {
     storageRows: SAVE_LIMITS.storageMax / 2,
     missions: SAVE_LIMITS.missionsMax,
     dungeonIds: 2 * PROD_MAX_2026_12_16.clearedIds,
+    storyFlags: SAVE_LIMITS.recordEntriesMax,
+    thankYous: Math.ceil((200 * RESCUE_THANKS_KEEP_DAYS) / 7),
 } as const;
+
+const dungeonId = (n: number) => `dungeon_with_a_long_id_${n}`;
+const beat = (n: number) => `act${n % 9}.a-long-beat-name-${n}`;
+
+/**
+ * The most story flags of each kind the game or the roster bounds, as
+ * pmd-online's `save-list-keepers.spec.ts` adds them up (3,876 on
+ * 2027-01-01), each name about as long as its kind's longest.
+ */
+const STORY_FLAGS: Record<string, { count: number; name: (i: number) => string }> = {
+    /** Each beat is mirrored to a flag, dashes for its dots. */
+    beats: { count: 1024, name: i => beat(i).replace('.', '-') },
+    /** Two for each Pokémon of a full roster. */
+    campsAsked: { count: REGISTER_CONFIG.rosterCap, name: i => `camp.asked.${uuid(i)}` },
+    formsFixed: { count: REGISTER_CONFIG.rosterCap, name: i => `hour-form-fixed:${uuid(i)}` },
+    /** Three for each of 104 dungeons, and ten wins at each of five bosses. */
+    dungeons: { count: 3 * 104, name: i => `boss-reward.paid.${dungeonId(i)}` },
+    bossWins: { count: 5 * 10, name: i => `forme-item.miss.${dungeonId(i % 5)}.${4_294_967_295 - i}` },
+    /** Ranks (20), quests (68), camps (57), notices (18) and flags with a name of their own (128). */
+    named: { count: 20 + 68 + 57 + 18 + 128, name: i => `flag.story.with.a.long.name.${i}` },
+    /** What a copy of the save adds: items on their way home, and the prize walls' (23). */
+    copy: { count: 80 + 64 + 32, name: i => `due.${i.toString(36).padStart(8, '0')}.abcdefg` },
+    prizes: { count: 23, name: i => `given.prize_with_a_long_identifier_${i}` },
+};
+const STORY_FLAGS_BOUNDED = Object.values(STORY_FLAGS).reduce((sum, { count }) => sum + count, 0);
+
+/** `STORY_FLAGS`, and a receipt of a run that is over, in every place left. */
+function fullStoryFlags(): Record<string, boolean> {
+    return {
+        ...Object.assign({}, ...Object.values(STORY_FLAGS).map(({ count, name }) => record(count, name, true))),
+        ...record(WORST.storyFlags - STORY_FLAGS_BOUNDED, i => `parked.items.${dungeonId(i)}@${stamp}`, true),
+    };
+}
 
 /**
  * Pending collapse credits (`collapseReceipts`) on a storage row: transient,
@@ -94,6 +166,68 @@ const ROWS_WITH_COLLAPSE_RECEIPTS = 56;
  */
 const DAMAGING_MOVES_GEN9 = 471;
 const moveRankId = (n: number) => `damaging${n.toString().padStart(7, '0')}`;
+
+/**
+ * A rescuer's thank-yous, each an item that was collected: the largest receipt
+ * there is, as a send names nobody. The longest item id a thank-you can be,
+ * and a pseudonym at its 27 characters.
+ */
+function fullThanksJournal() {
+    const itemId = 'swatch_floor_deeplimestonecavern';
+    return Object.fromEntries(
+        Array.from({ length: WORST.thankYous }, (_, i) => {
+            const thanksId = 2_147_483_647 - i;
+            return [
+                `receive:${thanksId}`,
+                {
+                    jobId: 2_147_483_647 - i,
+                    gift: { kind: 'item', itemId },
+                    createdAt: stamp,
+                    updatedAt: stamp,
+                    direction: 'receive',
+                    thanksId,
+                    fromName: 'P'.repeat(27),
+                    teamName,
+                    phase: 'collected',
+                    itemDelivery: {
+                        grantId: `rescue-thanks:${thanksId}`,
+                        destination: 'storage',
+                        rowId: uuid(i),
+                        beforeQty: 998,
+                        afterQty: 999,
+                    },
+                },
+            ];
+        }),
+    );
+}
+
+/** The lineage stamp (`verifiedBase`) of a full save; the signature is a stand-in, nothing verifies it. */
+function fullStamp() {
+    return {
+        v: 1,
+        origin: 'cloud-save',
+        accountId: 2_147_483_647,
+        slot: 2,
+        revision: 999_999,
+        savedAt: stamp,
+        blobHash: 'f'.repeat(64),
+        stampedAt: stamp,
+        figures: {
+            storyBeats: 1024,
+            clearedDungeons: WORST.dungeonIds,
+            rosterSize: REGISTER_CONFIG.rosterCap,
+            money: 9_999_999,
+            bankMoney: 999_999_999,
+            rankPoints: 9_999_999,
+            totalXp: 9_999_999 * REGISTER_CONFIG.rosterCap,
+            shinyCount: REGISTER_CONFIG.rosterCap,
+            highestUnlockedIndex: 105,
+        },
+        keyId: '2026-12',
+        signature: toBase64(new Uint8Array(64)),
+    };
+}
 
 /**
  * `iqSkillsOff` at its longest: a Pokémon is offered the skills of its own IQ
@@ -115,6 +249,9 @@ function rosterEntry(n: number) {
         heldItem: 'choice_specs_of_the_wise',
         heldItemSticky: true,
         arrivedAs: { id: 'x'.repeat(40), name: 'X'.repeat(64) },
+        nickname,
+        favorite: true,
+        look: 9,
         forme: 'f'.repeat(24),
         partySlot: n < 3 ? n : -1,
         isBossRecruit: true,
@@ -321,8 +458,8 @@ function fullSuspendedRuns() {
 /**
  * One mission doc at its largest: a `Mission` (what `missionJson` carries)
  * with every field set at its longest. A rescue's client is the fallen
- * team's name (up to `teamNameMax` on the rescue board) and its reward
- * carries both items; the id is a code rescue's, the longest prefix.
+ * team's name and its reward carries both items; the id is a code rescue's,
+ * the longest prefix.
  */
 function missionDoc(i: number, dungeonIds: readonly string[]) {
     const id = `player-rescue-code-${uuid(i)}`;
@@ -335,7 +472,7 @@ function missionDoc(i: number, dungeonIds: readonly string[]) {
             type: 'deliver-item',
             dungeonId: dungeonIds[i % dungeonIds.length],
             targetFloor: 5,
-            client: 'T'.repeat(SAVE_LIMITS.teamNameMax),
+            client: teamName,
             target: species,
             difficulty: 5,
             reward: {
@@ -364,30 +501,46 @@ function missionDoc(i: number, dungeonIds: readonly string[]) {
     };
 }
 
+/**
+ * The run a Rest and leave sends beside the save: the first of
+ * `fullSuspendedRuns` again, its bag as rows, all of it loot (a run that set
+ * out with nothing), and the rest of the row as `detail`.
+ */
+function restAndLeaveRun() {
+    const { id: _id, dungeonId, floorNumber, belly, inventory, status: _status, updatedAt, ...detail } = fullSuspendedRuns()[0];
+    const bag = inventory.map(({ itemKey, count }) => ({ itemId: itemKey, qty: count }));
+    return { dungeonId, floor: floorNumber, belly, loot: bag, bag, runKey: uuid(0), suspendedAt: updatedAt, detail };
+}
+
 /** The largest honest save one PUT carries. */
 function worstCaseBlob() {
-    const dungeonIds = Array.from({ length: WORST.dungeonIds }, (_, i) => `dungeon_with_a_long_id_${i}`);
+    const dungeonIds = Array.from({ length: WORST.dungeonIds }, (_, i) => dungeonId(i));
     return {
         profile: {
             id: 'main',
-            teamName: 'T'.repeat(32),
+            teamName,
             quizCompletedAt: stamp,
             quizNature: 'naive',
             money: 9_999_999,
             bankMoney: 999_999_999,
             rankPoints: 9_999_999,
-            storyFlags: record(256, i => `flag.story.with.a.long.name.${i}`, true),
+            storyFlags: fullStoryFlags(),
             story: {
-                beats: record(1024, i => `spine.act${i % 9}.a-long-beat-name-${i}`, true),
+                beats: record(STORY_FLAGS['beats'].count, i => `spine.${beat(i)}`, true),
                 choices: record(128, i => `spine.choice-with-a-long-name-${i}`, 'option-key-long'),
                 witnessed: record(256, i => `spine.witnessed-scene-name-${i}`, true),
+                lantern: { word: 'rainy-afternoon', writtenAt: stamp, dayKey: '2026-11-11', sentAt: stamp },
             },
             heroRosterId: uuid(0),
             partnerRosterId: uuid(1),
+            rescueThanksJournal: fullThanksJournal(),
             // One accessory setting per Pokémon (`accessorySettingsKey`), each the
-            // longest look, plus the ordinary ones.
+            // longest look, the two lists of starred ids, which the client and its
+            // keepers hold to half a setting's value, plus the ordinary ones.
             settings: {
                 ...record(REGISTER_CONFIG.rosterCap, i => `accessories:${uuid(i)}`, worstLook()),
+                favoriteItems: 'i'.repeat(SAVE_LIMITS.settingValueMax / 2),
+                favoriteDungeons: 'd'.repeat(SAVE_LIMITS.settingValueMax / 2),
                 ...record(64, i => `setting.${i}`, 'x'.repeat(32)),
             },
             moveRanks: record(DAMAGING_MOVES_GEN9, moveRankId, SAVE_LIMITS.moveRankPointsMax),
@@ -417,6 +570,17 @@ function worstCaseBlob() {
         savedAt: stamp,
         schemaVersion: SAVE_SCHEMA_VERSION,
         slot: 2,
+        verifiedBase: fullStamp(),
+    };
+}
+
+/** The PUT of `blob`, with everything a request says beside the save. */
+function putOf<B extends object>(blob: B) {
+    return {
+        ...blob,
+        basedOnRevision: 999_999,
+        expectedAccountId: 2_147_483_647,
+        suspendedRun: restAndLeaveRun(),
     };
 }
 
@@ -427,6 +591,45 @@ void describe('save size (audit LIB-33)', () => {
         assert.ok(WORST.dungeonIds >= 2 * PROD_MAX_2026_12_16.clearedIds);
     });
 
+    void it('counts every story flag an honest save can have, and a week of thank-yous', () => {
+        assert.equal(STORY_FLAGS_BOUNDED, 3876);
+        const { storyFlags, rescueThanksJournal } = worstCaseBlob().profile;
+        // No two kinds share a name, so the count is the record's own.
+        assert.equal(Object.keys(storyFlags).length, SAVE_LIMITS.recordEntriesMax);
+        assert.equal(Object.keys(rescueThanksJournal).length, WORST.thankYous);
+        // Receipts the client would keep to the end of the window.
+        const journal = RescueThanksJournalSchema.parse(rescueThanksJournal);
+        const windowEnd = Date.parse(stamp) + RESCUE_THANKS_KEEP_DAYS * 24 * 60 * 60 * 1000;
+        assert.deepEqual(settledThanksPastKeep(journal, windowEnd), []);
+        assert.equal(settledThanksPastKeep(journal, windowEnd + 1).length, WORST.thankYous);
+    });
+
+    void it('sets every field the schemas have, but for the ones named here', () => {
+        const blob = worstCaseBlob();
+        const put = putOf(blob);
+        const parts: [string, { shape: object }, object, string[]][] = [
+            // `rosterRows` goes with a roster that is not sent (measured below).
+            // `slots` is the server's own: a client's copy is ignored.
+            ['put', PutSaveRequestSchema, put, ['slots', 'rosterRows']],
+            ['profile', PmdProfileSchema, blob.profile, []],
+            ['story', PmdStoryRecordSchema, blob.profile.story, []],
+            // The first two are the extreme cases below. A spot seed is a
+            // Spinda's alone, whose short name and lack of a forme save more.
+            ['roster', PmdRosterEntrySchema, blob.roster[0], ['fusedWith', 'iqSkillsOff', 'spotSeed']],
+            ['storage', PmdStorageEntrySchema, blob.storage[0], []],
+            ['progress', PmdProgressSchema, blob.progress, []],
+            ['mission', PmdMissionDocSchema, blob.missions[0], []],
+        ];
+        for (const [name, schema, value, leftOut] of parts) {
+            const unset = Object.keys(schema.shape).filter(key => !(key in value));
+            assert.deepEqual(
+                unset.sort(),
+                leftOut.sort(),
+                `${name}: a field was added to the save. Set it at its largest in the worst case here, or say why not`,
+            );
+        }
+    });
+
     void it('measures the worst honest save, which parses', () => {
         const blob = worstCaseBlob();
         const parsed = PmdSaveBlobSchema.safeParse(blob);
@@ -435,18 +638,20 @@ void describe('save size (audit LIB-33)', () => {
             true,
             parsed.success ? '' : JSON.stringify(parsed.error.issues.slice(0, 3)),
         );
-        const bytes = serializedSaveBytes({ ...blob, basedOnRevision: 999_999 });
+        const put = putOf(blob);
+        assert.equal(PutSaveRequestSchema.safeParse(put).success, true);
+        const bytes = serializedSaveBytes(put);
         // Recorded so a change in the number is visible in the test output.
         console.info(
             `[save-size] worst honest PUT body: ${bytes} bytes (ceiling ${SAVE_LIMITS.maxBodyBytes})`,
         );
-        for (const [key, value] of Object.entries(blob))
+        for (const [key, value] of Object.entries(put))
             console.info(`[save-size]   ${key}: ${serializedSaveBytes(value)}`);
         // The 100 kb default parser was never going to carry it.
         assert.ok(bytes > 100 * 1024 * 5, `${bytes}`);
-        // The ceiling keeps at least 2x headroom over it…
-        assert.ok(bytes * 2 <= SAVE_LIMITS.maxBodyBytes, `${bytes} bytes leaves under 2x headroom`);
-        // …and is not so loose that it bounds nothing (at most 4x).
+        // It fits in two thirds of the ceiling…
+        assert.ok(bytes <= HONEST_MAX_BYTES, `${bytes} bytes is over two thirds of the ceiling`);
+        // …which is not so loose that it bounds nothing (at most 4x).
         assert.ok(
             bytes * 4 >= SAVE_LIMITS.maxBodyBytes,
             `${bytes} bytes is under a quarter of the ceiling`,
@@ -454,20 +659,20 @@ void describe('save size (audit LIB-33)', () => {
     });
 
     void it('still fits with every IQ skill switched off on every Pokémon of a full roster', () => {
-        // Kept out of the 2x worst case above: skills start on and are
+        // Kept out of the honest worst case above: skills start on and are
         // switched off one at a time by hand, so this is 24,000 presses. It
-        // may eat into that headroom, never reach the ceiling.
+        // may go past that bound, never past the extreme one.
         const blob = worstCaseBlob();
         const roster = blob.roster.map(entry => ({ ...entry, iqSkillsOff: everyIqSkillOff }));
-        const put = { ...blob, roster, basedOnRevision: 999_999 };
+        const put = putOf({ ...blob, roster });
         assert.equal(PutSaveRequestSchema.safeParse(put).success, true);
         const bytes = serializedSaveBytes(put);
         console.info(`[save-size] with every IQ skill off: ${bytes} bytes (ceiling ${SAVE_LIMITS.maxBodyBytes})`);
-        assert.ok(bytes * 1.5 <= SAVE_LIMITS.maxBodyBytes, `${bytes} bytes leaves under 1.5x headroom`);
+        assert.ok(bytes <= EXTREME_MAX_BYTES, `${bytes} bytes is over 80% of the ceiling`);
     });
 
     void it('still fits with half of a full roster fused with the other half, every IQ skill off too', () => {
-        // Kept out of the 2x worst case for the IQ skills' reason. A fusion
+        // Kept out of the honest worst case for the IQ skills' reason. A fusion
         // takes two of the roster, both legendaries a boss gave (pmd-online
         // doc 113 §4), so 500 notes is 1,000 of them and nothing else. The
         // name is the longest a partner has (doc 113 §11).
@@ -478,16 +683,16 @@ void describe('save size (audit LIB-33)', () => {
             ...(i % 2 === 0 && all[i + 1] ? { fusedWith: { id: all[i + 1].id, species: 'Glastrier' } } : {}),
         }));
         assert.equal(roster.filter(entry => 'fusedWith' in entry).length, REGISTER_CONFIG.rosterCap / 2);
-        const put = { ...blob, roster, basedOnRevision: 999_999 };
+        const put = putOf({ ...blob, roster });
         assert.equal(PutSaveRequestSchema.safeParse(put).success, true);
         const bytes = serializedSaveBytes(put);
         console.info(`[save-size] with half the roster fused and every IQ skill off: ${bytes} bytes (ceiling ${SAVE_LIMITS.maxBodyBytes})`);
-        assert.ok(bytes * 1.5 <= SAVE_LIMITS.maxBodyBytes, `${bytes} bytes leaves under 1.5x headroom`);
+        assert.ok(bytes <= EXTREME_MAX_BYTES, `${bytes} bytes is over 80% of the ceiling`);
     });
 
     void it('measures the wire save without its roster, which the roster rows carry instead (doc 96 §9 step 8)', () => {
         const blob = worstCaseBlob();
-        const full = { ...blob, basedOnRevision: 999_999 };
+        const full = putOf(blob);
         // `held`: the roster is held as rows, so the PUT sends it empty.
         const held = { ...full, roster: [], rosterRows: 'held' as const };
         const parsed = PutSaveRequestSchema.safeParse(held);
@@ -498,7 +703,7 @@ void describe('save size (audit LIB-33)', () => {
         console.info(`[save-size] worst honest PUT body without its roster: ${heldBytes} bytes (with it ${fullBytes}; the roster ${rosterBytes})`);
         // Exactly the roster's bytes fewer, for `[]` and the marker.
         assert.equal(heldBytes, fullBytes - rosterBytes + '[]'.length + ',"rosterRows":"held"'.length);
-        // What remains keeps the ceiling's 2x headroom without the roster.
+        // What an ordinary checkpoint sends keeps 2x headroom, the flags and all.
         assert.ok(heldBytes * 2 <= SAVE_LIMITS.maxBodyBytes, `${heldBytes} bytes leaves under 2x headroom`);
     });
 
