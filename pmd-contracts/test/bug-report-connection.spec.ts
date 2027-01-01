@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     BUG_REPORT_CONNECTION_LIMITS,
+    BUG_REPORT_LINK_DROP_CAUSES,
     BUG_REPORT_LOCATIONS,
     BUG_REPORT_TURN_OUTCOMES,
     BugReportConnectionSchema,
@@ -325,6 +326,25 @@ async function runTests(): Promise<void> {
             for (const outcome of BUG_REPORT_TURN_OUTCOMES) assert.equal(turn(outcome), true, outcome);
             assert.equal(turn(null), true);
             assert.equal(turn('online_consent_required'), false);
+        });
+
+        await it('counts a drop by every cause, a silent link with or without its key, and by no other', () => {
+            const before = CONNECTION.health.drops;
+            const drops = (value: unknown) => ok(edited(CONNECTION, ['health', 'drops'], () => value));
+            // A game tab opened before the cause existed sends no `silent`, and it stays absent.
+            assert.equal('silent' in before, false);
+            assert.deepEqual(BugReportConnectionSchema.parse(CONNECTION).health.drops, before);
+            const withSilent = { ...clone(CONNECTION), health: { ...clone(CONNECTION.health), drops: { ...before, silent: 2 } } };
+            assert.deepEqual(BugReportConnectionSchema.parse(withSilent), withSilent);
+            for (const count of [-1, 1.5, '2', null]) assert.equal(drops({ ...before, silent: count }), false, String(count));
+            assert.equal(drops({ ...before, quiet: 1 }), false);
+            assert.equal(drops({ ...before, silent: 1, quiet: 1 }), false);
+            // Only `silent` may be missing, and the counts are the cause list's words.
+            for (const cause of Object.keys(before)) {
+                const without = Object.fromEntries(Object.entries(before).filter(([key]) => key !== cause));
+                assert.equal(drops({ ...without, silent: 1 }), false, `${cause} missing`);
+            }
+            assert.deepEqual(Object.keys(withSilent.health.drops).sort(), [...BUG_REPORT_LINK_DROP_CAUSES].sort());
         });
 
         await it('takes counts and measurements only as non-negative integers', () => {

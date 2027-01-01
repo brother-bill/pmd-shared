@@ -177,8 +177,8 @@ export type BugReportPeerConnectionState = (typeof BUG_REPORT_PEER_CONNECTION_ST
 export const BUG_REPORT_TRANSITION_KINDS = ['signalling', 'gathering', 'ice', 'connection'] as const;
 export type BugReportTransitionKind = (typeof BUG_REPORT_TRANSITION_KINDS)[number];
 
-/** Why a connected link went away (`LinkDropCause`). */
-export const BUG_REPORT_LINK_DROP_CAUSES = ['graceful', 'ice-disconnected', 'ice-failed', 'unbound', 'stalled'] as const;
+/** Why a connected link went away (`LinkDropCause`); `silent`: nothing came from it any more. */
+export const BUG_REPORT_LINK_DROP_CAUSES = ['graceful', 'ice-disconnected', 'ice-failed', 'unbound', 'stalled', 'silent'] as const;
 export type BugReportLinkDropCause = (typeof BUG_REPORT_LINK_DROP_CAUSES)[number];
 
 /** The rejoin statuses a session counts. */
@@ -348,6 +348,8 @@ const HealthSchema = z.strictObject({
         'ice-failed': CountSchema,
         unbound: CountSchema,
         stalled: CountSchema,
+        /** Optional: a game tab opened before the cause existed does not send it. */
+        silent: CountSchema.optional(),
     }),
     /** Rejoin statuses reached this session. */
     rejoins: z.strictObject({
