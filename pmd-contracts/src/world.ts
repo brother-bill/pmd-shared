@@ -211,7 +211,7 @@ export const WORLD_TOWN_MEGA_RE = /^(?:Mega(?:-[XY])?)?$/;
 
 /**
  * A town forme (`tf`), by its dex suffix, or '' for none: the Primal or Origin
- * forme, or Ogerpon's mask, the leader's held item shows in town (pmd-online
+ * forme, Ogerpon's mask or the crowned form, the leader's held item shows in town (pmd-online
  * doc 109), or the form it is fused in (doc 113: Black and White Kyurem, Dusk
  * Mane and Dawn Wings Necrozma). A closed set, as `tm` is, and a key of its
  * own because `tm` may never widen: an older game refuses the whole record
@@ -219,7 +219,7 @@ export const WORLD_TOWN_MEGA_RE = /^(?:Mega(?:-[XY])?)?$/;
  * may widen: every game that knows the key reads a word it does not know as
  * none. The relay takes a new word before any game sends it.
  */
-export const WORLD_TOWN_FORME_RE = /^(?:Primal|Origin|Wellspring|Hearthflame|Cornerstone|Black|White|Dusk-Mane|Dawn-Wings)?$/;
+export const WORLD_TOWN_FORME_RE = /^(?:Primal|Origin|Wellspring|Hearthflame|Cornerstone|Crowned|Black|White|Dusk-Mane|Dawn-Wings)?$/;
 
 /**
  * The presence projection (doc 50 §6, #1114): the only keys a world `state`
