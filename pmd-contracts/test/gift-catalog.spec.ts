@@ -125,6 +125,8 @@ void it('lists every item an admin may gift into the bag: the items minus key it
         'griseous_core',
         'lustrous_globe',
         'red_orb',
+        // And Mega Zygarde's stone (doc 114).
+        'zygardite',
         'egg',
         'flowers_gracidea_1',
         'flowers_gracidea_2',
@@ -156,8 +158,8 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     assert.equal(isGiftPlainItem('Oran Berry'), false);
 });
 
-void it('knows the five items that give a legendary its other form, and lets nobody gift or trade one (pmd-online doc 109)', () => {
-    for (const id of ['blue_orb', 'red_orb', 'adamant_crystal', 'lustrous_globe', 'griseous_core']) {
+void it('knows the items that give a legendary another form, the Zygardite too, and lets nobody gift or trade one (pmd-online docs 109 and 114)', () => {
+    for (const id of ['blue_orb', 'red_orb', 'adamant_crystal', 'lustrous_globe', 'griseous_core', 'zygardite']) {
         // Known, so a save that holds one is not flagged with `unknown-item`.
         assert.equal(isGiftItem(id), true, id);
         assert.equal(isGiftPlainItem(id), false, id);
