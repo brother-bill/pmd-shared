@@ -1,21 +1,21 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 493a05899a31efe3b8fc54bee521ec33a48beeab
+// Canonical PMD origin/main commit: 3df3e509b06a54d12c4336762d681cf64216db60
 // Regenerate: pnpm run generate:acquisition-catalog --source <canonical-pmd-checkout>
 // Wild-recruit acquisition catalog (pmd-online doc 28 §3.1.8). Every evaluated runtime
 // input (SHA-256) and pinned package (version and lockfile integrity); the version hashes
 // these and the catalog, so any input change moves it.
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
-// src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: e80589f808f5d9044e02e9ef8b7bcaf82b703d8aa5715186d82e9ec66b60e832
+// src/app/features/dungeon/config/dungeon-spawn-tables.generated.ts: c9a98eb222824e60ca56d6856070574e93268b440748eb742d4a026506cb71c3
 // src/app/features/story/config/story-descents.config.ts: eb38404c8269bfc9d1df98d275dbc776b4fd7ad5ecda72b9b28b0091064f6d31
-// src/app/shared/config/balance.config.ts: fab871cb19c8e9d3f71c395ac97e85359b731a38b461a85dd2bf0f6f99c6e6ec
+// src/app/shared/config/balance.config.ts: 7b552711e7c4ff13b3297c8f9ab4cadf006133fa0835397009adfe0473671835
 // src/app/shared/config/dungeon-registry.ts: 3977f2fe937d44fa730dbb2975526b3ba7393296892d20978275d586ffa5b9c4
 // src/app/shared/config/pit-config.ts: a2eb12e8cae30776307f30ed8589f8ee0b07354850be70fedb3c1909047c6735
 // src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
-// src/app/shared/config/substitute-art.ts: ed724eb47794253da532ebb6f51827c11b1416c4e34a13d26706f9eacf36828e
+// src/app/shared/config/substitute-art.ts: b263e8733370f5db0f50bf992413bb2f89303aeccd5545e037d7991da711b6ef
 // src/app/shared/lib/pokemon-data/legendary.ts: a75943b6d49bae38a2cc4a9cde1672858bcdd4d8a34cf37f454661b48cd35548
-// src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
-// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: fa2ca9359284dc86140bfc2757f7f35e5134c9691a8ef7c84488f408020166f9
+// src/app/shared/lib/pokemon-data/pmd-generations.ts: 4e5371270b94cdf8ca73bd313980344b29fdad435fcd7ead6af1df1c7eb3ea95
+// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 0d4f24d532dc097ecf714dac6d4e6084477767dd96364469cb077e6b139adc8b
 // src/app/shared/lib/sprites/substitute-doll.ts: 127e47f5ed8058b26637afcc1f709e9ae020763726d6d1ede79d86e179bdb088
 // src/app/shared/lib/util/rng.ts: 400b6bf4e8f18785276ef017d769fe17ec80294f92112c0e17fd3494afbb86bd
 // src/app/shared/types/pokemon.ts: 5d659c8d46dc473bfe7861731c537312eab017520a8a53292cf0e4b3d3098cd3
@@ -88,7 +88,7 @@ export interface AcquisitionCatalog {
     readonly storyDescents?: readonly AcquisitionStoryDescent[];
 }
 
-export const ACQUISITION_CATALOG_VERSION = '376380896ca75d232b62c2593c4343e4e00a6e8dfc97adf5b9af517ff87ed031';
+export const ACQUISITION_CATALOG_VERSION = 'cbacca393f2e9c8504b0f747441e3d7b348a6e1d17af56c6847857ecdca630e1';
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -284,6 +284,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Jumpluff", floors: [1, 52] },
             { species: "Lunatone", floors: [1, 52] },
             { species: "Mamoswine", floors: [1, 52] },
+            { species: "Sandy Shocks", floors: [27, 52] },
             { species: "Shiftry", floors: [1, 52] },
             { species: "Shuppet", floors: [1, 52] },
             { species: "Toxicroak", floors: [1, 52] },
@@ -560,6 +561,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Comfey", floors: null },
             { species: "Dragalge", floors: null },
             { species: "Gallade", floors: null },
+            { species: "Iron Valiant", floors: [46, 90] },
             { species: "Mightyena", floors: null },
             { species: "Reuniclus", floors: null },
             { species: "Sandslash", floors: null },
@@ -898,6 +900,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Beedrill", floors: null },
             { species: "Delcatty", floors: null },
             { species: "Dusknoir", floors: null },
+            { species: "Flutter Mane", floors: [31, 60] },
             { species: "Hippowdon", floors: [16, 25] },
             { species: "Hippowdon", floors: [26, 45] },
             { species: "Hippowdon", floors: [46, 60] },
@@ -930,6 +933,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Probopass", floors: null },
             { species: "Slurpuff", floors: null },
             { species: "Tentacruel", floors: null },
+            { species: "Walking Wake", floors: [35, 68] },
             { species: "Whiscash", floors: null },
         ] },
         "deep-sealed-ruin": { floors: 27, pool: [
@@ -953,6 +957,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Clodsire", floors: null },
             { species: "Gastrodon", floors: null },
             { species: "Golurk", floors: null },
+            { species: "Iron Treads", floors: [32, 62] },
             { species: "Mudsdale", floors: null },
             { species: "Obstagoon", floors: null },
             { species: "Palossand", floors: null },
@@ -977,6 +982,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Haunter", floors: [36, 56] },
             { species: "Hippowdon", floors: [1, 35] },
             { species: "Hippowdon", floors: [36, 56] },
+            { species: "Iron Jugulis", floors: [29, 56] },
             { species: "Jumpluff", floors: [1, 35] },
             { species: "Jumpluff", floors: [36, 56] },
             { species: "Lickitung", floors: [1, 35] },
@@ -1128,6 +1134,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Gholdengo", floors: null },
             { species: "Goodra", floors: null },
             { species: "Haxorus", floors: null },
+            { species: "Iron Leaves", floors: [37, 72] },
             { species: "Kleavor", floors: null },
             { species: "Kommo-o", floors: null },
             { species: "Magnezone", floors: null },
@@ -1145,6 +1152,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Golem", floors: null },
             { species: "Golurk", floors: null },
             { species: "Heatmor", floors: null },
+            { species: "Iron Moth", floors: [33, 64] },
             { species: "Metagross", floors: null },
             { species: "Ninetales", floors: null },
             { species: "Rapidash", floors: null },
@@ -1264,6 +1272,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "howling-forest-depths": { floors: 50, pool: [
             { species: "Beautifly", floors: null },
             { species: "Beedrill", floors: null },
+            { species: "Brute Bonnet", floors: [26, 50] },
             { species: "Carnivine", floors: null },
             { species: "Crobat", floors: null },
             { species: "Cyclizar", floors: null },
@@ -1290,6 +1299,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Frosmoth", floors: null },
             { species: "Glaceon", floors: null },
             { species: "Glalie", floors: null },
+            { species: "Iron Bundle", floors: [31, 60] },
             { species: "Lapras", floors: null },
             { species: "Walrein", floors: null },
             { species: "Weavile", floors: null },
@@ -1845,6 +1855,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Furret", floors: [32, 34] },
             { species: "Furret", floors: [34, 36] },
             { species: "Furret", floors: [36, 40] },
+            { species: "Great Tusk", floors: [21, 40] },
             { species: "Heracross", floors: [1, 11] },
             { species: "Heracross", floors: [11, 15] },
             { species: "Heracross", floors: [15, 19] },
@@ -2318,6 +2329,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Passimian", floors: null },
             { species: "Quaquaval", floors: null },
             { species: "Simisage", floors: null },
+            { species: "Slither Wing", floors: [27, 52] },
             { species: "Toxapex", floors: null },
         ] },
         "mystifying-forest": { floors: 22, pool: [
@@ -2770,6 +2782,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Accelgor", floors: null },
             { species: "Bonsly", floors: [1, 74] },
             { species: "Garbodor", floors: null },
+            { species: "Iron Thorns", floors: [38, 74] },
             { species: "Lycanroc", floors: null },
             { species: "Natu", floors: [1, 74] },
             { species: "Shedinja", floors: null },
@@ -2784,6 +2797,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Arctozolt", floors: null },
             { species: "Forretress", floors: [1, 34] },
             { species: "Forretress", floors: [34, 54] },
+            { species: "Iron Hands", floors: [28, 54] },
             { species: "Malamar", floors: null },
             { species: "Metang", floors: [1, 34] },
             { species: "Metang", floors: [34, 54] },
@@ -2947,6 +2961,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Krookodile", floors: null },
             { species: "Pangoro", floors: null },
             { species: "Quagsire", floors: null },
+            { species: "Roaring Moon", floors: [29, 56] },
             { species: "Roserade", floors: null },
             { species: "Scolipede", floors: null },
             { species: "Toxtricity", floors: null },
@@ -3625,6 +3640,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
             { species: "Mimikyu", floors: null },
             { species: "Pelipper", floors: null },
             { species: "Pidgeot", floors: null },
+            { species: "Scream Tail", floors: [28, 55] },
             { species: "Serperior", floors: null },
             { species: "Skiploom", floors: [1, 55] },
             { species: "Staravia", floors: [1, 55] },
@@ -4019,6 +4035,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Brionne": { dexNo: 729, gender: { male: 0.875 } },
         "Bronzong": { dexNo: 437, gender: "N" },
         "Bronzor": { dexNo: 436, gender: "N" },
+        "Brute Bonnet": { dexNo: 986, gender: "N" },
         "Bruxish": { dexNo: 779, gender: { male: 0.5 } },
         "Budew": { dexNo: 406, gender: { male: 0.5 } },
         "Buizel": { dexNo: 418, gender: { male: 0.5 } },
@@ -4216,6 +4233,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Floette": { dexNo: 670, gender: "F" },
         "Floragato": { dexNo: 907, gender: { male: 0.875 } },
         "Florges": { dexNo: 671, gender: "F" },
+        "Flutter Mane": { dexNo: 987, gender: "N" },
         "Flygon": { dexNo: 330, gender: { male: 0.5 } },
         "Fomantis": { dexNo: 753, gender: { male: 0.5 } },
         "Foongus": { dexNo: 590, gender: { male: 0.5 } },
@@ -4276,6 +4294,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Grapploct": { dexNo: 853, gender: { male: 0.5 } },
         "Graveler": { dexNo: 75, gender: { male: 0.5 } },
         "Graveler-Alola": { dexNo: 75, gender: { male: 0.5 } },
+        "Great Tusk": { dexNo: 984, gender: "N" },
         "Greavard": { dexNo: 971, gender: { male: 0.5 } },
         "Greedent": { dexNo: 820, gender: { male: 0.5 } },
         "Greninja": { dexNo: 658, gender: { male: 0.875 } },
@@ -4332,6 +4351,14 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Infernape": { dexNo: 392, gender: { male: 0.875 } },
         "Inkay": { dexNo: 686, gender: { male: 0.5 } },
         "Inteleon": { dexNo: 818, gender: { male: 0.875 } },
+        "Iron Bundle": { dexNo: 991, gender: "N" },
+        "Iron Hands": { dexNo: 992, gender: "N" },
+        "Iron Jugulis": { dexNo: 993, gender: "N" },
+        "Iron Leaves": { dexNo: 1010, gender: "N" },
+        "Iron Moth": { dexNo: 994, gender: "N" },
+        "Iron Thorns": { dexNo: 995, gender: "N" },
+        "Iron Treads": { dexNo: 990, gender: "N" },
+        "Iron Valiant": { dexNo: 1006, gender: "N" },
         "Ivysaur": { dexNo: 2, gender: { male: 0.875 } },
         "Jangmo-o": { dexNo: 782, gender: { male: 0.5 } },
         "Jellicent": { dexNo: 593, gender: { male: 0.5 } },
@@ -4599,6 +4626,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Ribombee": { dexNo: 743, gender: { male: 0.5 } },
         "Rillaboom": { dexNo: 812, gender: { male: 0.875 } },
         "Riolu": { dexNo: 447, gender: { male: 0.875 } },
+        "Roaring Moon": { dexNo: 1005, gender: "N" },
         "Rockruff": { dexNo: 744, gender: { male: 0.5 } },
         "Roggenrola": { dexNo: 524, gender: { male: 0.5 } },
         "Rookidee": { dexNo: 821, gender: { male: 0.5 } },
@@ -4619,6 +4647,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Sandshrew-Alola": { dexNo: 27, gender: { male: 0.5 } },
         "Sandslash": { dexNo: 28, gender: { male: 0.5 } },
         "Sandslash-Alola": { dexNo: 28, gender: { male: 0.5 } },
+        "Sandy Shocks": { dexNo: 989, gender: "N" },
         "Sandygast": { dexNo: 769, gender: { male: 0.5 } },
         "Sawk": { dexNo: 539, gender: "M" },
         "Sawsbuck": { dexNo: 586, gender: { male: 0.5 } },
@@ -4630,6 +4659,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Scovillain": { dexNo: 952, gender: { male: 0.5 } },
         "Scrafty": { dexNo: 560, gender: { male: 0.5 } },
         "Scraggy": { dexNo: 559, gender: { male: 0.5 } },
+        "Scream Tail": { dexNo: 985, gender: "N" },
         "Scyther": { dexNo: 123, gender: { male: 0.5 } },
         "Seadra": { dexNo: 117, gender: { male: 0.5 } },
         "Seaking": { dexNo: 119, gender: { male: 0.5 } },
@@ -4673,6 +4703,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Slaking": { dexNo: 289, gender: { male: 0.5 } },
         "Slakoth": { dexNo: 287, gender: { male: 0.5 } },
         "Sliggoo": { dexNo: 705, gender: { male: 0.5 } },
+        "Slither Wing": { dexNo: 988, gender: "N" },
         "Slowbro": { dexNo: 80, gender: { male: 0.5 } },
         "Slowbro-Galar": { dexNo: 80, gender: { male: 0.5 } },
         "Slowking": { dexNo: 199, gender: { male: 0.5 } },
@@ -4819,6 +4850,7 @@ export const ACQUISITION_CATALOG: AcquisitionCatalog = freeze({
         "Vulpix-Alola": { dexNo: 37, gender: { male: 0.25 } },
         "Wailmer": { dexNo: 320, gender: { male: 0.5 } },
         "Wailord": { dexNo: 321, gender: { male: 0.5 } },
+        "Walking Wake": { dexNo: 1009, gender: "N" },
         "Walrein": { dexNo: 365, gender: { male: 0.5 } },
         "Wartortle": { dexNo: 8, gender: { male: 0.875 } },
         "Watchog": { dexNo: 505, gender: { male: 0.5 } },

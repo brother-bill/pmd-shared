@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: a489956c12ead8b0bc02509f7cbdb61a40bc6922
+// Canonical PMD origin/main commit: 3df3e509b06a54d12c4336762d681cf64216db60
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,7 +7,7 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 67e598452272a45ad74b914691040cb27df42a85a87e0fea53031e1c2f1ff562
-// src/app/shared/config/balance.config.ts: 1aaad1ea8c58aa9217e8d4b0b61077d8aa2b379e7616dfc922141efd27f780cc
+// src/app/shared/config/balance.config.ts: 7b552711e7c4ff13b3297c8f9ab4cadf006133fa0835397009adfe0473671835
 // src/app/shared/config/craft-recipes.config.ts: 20d3c9902a09ef91d5a05012d6c075e232876e6aa6ee3adec0ca2f98f6731e5c
 // src/app/shared/config/deposit-box.config.ts: 536bc01199578e8754ca1ebddd8ad90a4c2b53ae46f09aec99a25655f5b0d957
 // src/app/shared/config/dungeon-registry.ts: 3977f2fe937d44fa730dbb2975526b3ba7393296892d20978275d586ffa5b9c4
@@ -30,12 +30,12 @@
 // src/app/shared/config/music-registry.ts: 8a9fb8c0c0be2b6144bf3ab0bd7d40f003742d391a56983e3d0c4ad7cdb21e9f
 // src/app/shared/config/pack-switch.ts: d526652098c5dbe188abe41adcc85758aaa4598c46cd8c821fbfcb3f0f49a57d
 // src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
-// src/app/shared/config/substitute-art.ts: 806886f18a07abc215d2a34db3b19c537d6c50009e35d2025923484eb3f8be74
+// src/app/shared/config/substitute-art.ts: b263e8733370f5db0f50bf992413bb2f89303aeccd5545e037d7991da711b6ef
 // src/app/shared/config/swatch-registry.ts: d6ae50e3e15268763aa02cf48eaf4db5acf49c558e98339166c1c69f6367d890
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
 // src/app/shared/config/treasure-box.config.ts: ae6beb3c7b59d7e0a6ba4440ee383425ee59b2ee75ebf5381583560e44d031e6
 // src/app/shared/lib/pokemon-data/pmd-generations.ts: 4e5371270b94cdf8ca73bd313980344b29fdad435fcd7ead6af1df1c7eb3ea95
-// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 9d6a3a0ba86b33cd4dd17f0f152acc5406aa415a5b11fc5f1581f5710c320890
+// src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 0d4f24d532dc097ecf714dac6d4e6084477767dd96364469cb077e6b139adc8b
 // src/app/shared/lib/sprites/substitute-doll.ts: 127e47f5ed8058b26637afcc1f709e9ae020763726d6d1ede79d86e179bdb088
 // src/app/shared/types/dungeon-object-types.ts: 9890670cf8bcc228644baede4e1451973972f9e3a934e033875218b45858adb0
 // src/app/shared/types/pokemon.ts: 5d659c8d46dc473bfe7861731c537312eab017520a8a53292cf0e4b3d3098cd3
@@ -62,7 +62,7 @@ export interface GiftCatalog {
     readonly plainItems: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = '0957b1b2f0084d3f22ea53cafce7e89be1f431814cb7c515a1353de5f41895c5';
+export const GIFT_CATALOG_VERSION = 'e07b66ce7a54e632a12c3375cb5706d89d34cddc0d7b0dae202546e9ec1df175';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -71,7 +71,7 @@ export const GIFT_CATALOG_VERSION = '0957b1b2f0084d3f22ea53cafce7e89be1f431814cb
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: 'a489956c12ead8b0bc02509f7cbdb61a40bc6922', committedAt: '2027-01-01T11:55:55.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: '3df3e509b06a54d12c4336762d681cf64216db60', committedAt: '2027-01-01T18:49:50.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -194,6 +194,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "Brionne": { dexNo: 729, gender: { male: 0.875 } },
         "Bronzong": { dexNo: 437, gender: "N" },
         "Bronzor": { dexNo: 436, gender: "N" },
+        "Brute Bonnet": { dexNo: 986, gender: "N" },
         "Bruxish": { dexNo: 779, gender: { male: 0.5 } },
         "Budew": { dexNo: 406, gender: { male: 0.5 } },
         "Buizel": { dexNo: 418, gender: { male: 0.5 } },
@@ -554,6 +555,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "Inteleon": { dexNo: 818, gender: { male: 0.875 } },
         "Iron Bundle": { dexNo: 991, gender: "N" },
         "Iron Hands": { dexNo: 992, gender: "N" },
+        "Iron Jugulis": { dexNo: 993, gender: "N" },
         "Iron Leaves": { dexNo: 1010, gender: "N" },
         "Iron Moth": { dexNo: 994, gender: "N" },
         "Iron Thorns": { dexNo: 995, gender: "N" },

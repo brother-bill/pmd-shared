@@ -16,6 +16,7 @@ import {
     pitMiniBossesDrawn,
     pitMiniBossesOn,
 } from '../src';
+import { FORMER_PIT_MINI_BOSSES } from '../src/legality-table.generated';
 
 /** The Pit's floors and guardians repeat together after this many (pmd-online doc 103 §4). */
 const CYCLE = 2600;
@@ -88,7 +89,7 @@ void describe('who a mini boss can be', () => {
             const species = pitMiniBossesOn(floor);
             assert.ok(species.length >= 3, `floor ${floor}`);
             assert.deepEqual(species.filter(isLegalLegendary), [], `floor ${floor}`);
-            assert.equal(pitMiniBossesOn(floor + CYCLE), species, `floor ${floor + CYCLE}`);
+            assert.deepEqual(pitMiniBossesOn(floor + CYCLE), species, `floor ${floor + CYCLE}`);
         }
     });
 
@@ -98,8 +99,10 @@ void describe('who a mini boss can be', () => {
         const order = { pitDay: day, pitRule: PIT_ORDER_DAILY };
         for (const floor of floorsTo(520).filter(isPitMiniBossFloor)) {
             const row = guardians.findIndex(({ dungeon }) => dungeon === dungeons[floor / 5 - 1]);
-            assert.equal(pitMiniBossesOn(floor, order), pit.miniBosses[row], `floor ${floor}`);
-            assert.equal(pitMiniBossesOn(floor, { pitDay: day }), pitMiniBossesOn(floor), `floor ${floor}, fixed`);
+            const { dungeon } = guardians[row];
+            const former = Object.hasOwn(FORMER_PIT_MINI_BOSSES, dungeon) ? FORMER_PIT_MINI_BOSSES[dungeon].miniBosses : [];
+            assert.deepEqual(pitMiniBossesOn(floor, order), [...pit.miniBosses[row], ...former], `floor ${floor}`);
+            assert.deepEqual(pitMiniBossesOn(floor, { pitDay: day }), pitMiniBossesOn(floor), `floor ${floor}, fixed`);
         }
         for (const none of [{ pitRule: PIT_ORDER_DAILY }, { ...order, pitRule: 1_000 }]) {
             assert.deepEqual(pitMiniBossesOn(10, none), []);
@@ -153,6 +156,39 @@ void describe('who a mini boss can be', () => {
                 const sources = guardianSourcesOf(species).filter(source => source.kind === 'pit-mini-boss');
                 assert.ok(sources.some(source => source.floor !== undefined && source.floor <= floor && isPitMiniBossFloor(source.floor)), `${species}, floor ${floor}`);
             }
+        }
+    });
+});
+
+void describe('the mini bosses of earlier tables', () => {
+    /** `dungeon`'s mini boss floor in the fixed order. */
+    const floorWith = (dungeon: string) =>
+        floorsTo(CYCLE).filter(isPitMiniBossFloor).find(floor => pitDungeonOn({}, floor) === dungeon);
+
+    void it('stay accepted beside the new ones, for a game older than the table', () => {
+        // pmd-online doc 115: a Paradox Pokémon took the third place of Ice Maze from Glaceon.
+        const floor = floorWith('ice-maze')!;
+        assert.deepEqual(pitMiniBossesOn(floor), ['Iron Bundle', 'Lapras', 'Walrein', 'Glaceon']);
+        // The same roll over each list: the new game's pick first, then the older game's.
+        const pairs = new Set(floorsTo(200).map(seed => pitMiniBossesDrawn(seed, floor).join()));
+        assert.deepEqual([...pairs].sort(), ['Iron Bundle,Lapras', 'Lapras,Walrein', 'Walrein,Glaceon']);
+    });
+
+    void it('are each drawn, and each a source in either coat once the Pit opens', () => {
+        const { guardians, opens, pit } = LEGALITY_TABLE;
+        for (const [dungeon, { miniBosses, miniBossDraws }] of Object.entries(FORMER_PIT_MINI_BOSSES)) {
+            const row = guardians.findIndex(guardian => guardian.dungeon === dungeon);
+            assert.ok(row >= 0, dungeon);
+            assert.deepEqual(miniBosses.filter(species => pit.miniBosses[row].includes(species)), [], `${dungeon}: listed twice`);
+            assert.deepEqual(miniBosses.filter(isLegalLegendary), [], dungeon);
+            for (const species of miniBosses) {
+                const source = guardianSourcesOf(species).find(({ kind, dungeon: at }) => kind === 'pit-mini-boss' && at === dungeon);
+                assert.deepEqual([source?.joins, source?.gate], ['any', opens.pit], `${species}, ${dungeon}`);
+            }
+            const floor = floorWith(dungeon);
+            if (floor === undefined) continue;
+            const met = new Set(floorsTo(200).flatMap(seed => pitMiniBossesDrawn(seed, floor)));
+            for (const species of miniBossDraws.flat()) assert.ok(met.has(species), `${species}, ${dungeon}`);
         }
     });
 });

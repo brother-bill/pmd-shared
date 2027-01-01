@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import {
     canonical,
@@ -49,6 +50,11 @@ import {
  *   floors have one is the library's rule (`isPitMiniBossFloor`), not data.
  *   Beside who it can be, the short list a run's seed draws it from
  *   (`miniBossDraws`), in the order the game ranks them.
+ * - **The mini bosses before** (`FORMER_PIT_MINI_BOSSES`): what this table
+ *   replaces and no longer lists, carried over from the file on disk. New wild
+ *   Pokémon push others out of a floor's strongest, and those stay accepted:
+ *   the server has this table before the players have the game it was read
+ *   from, and a save keeps who joined before.
  * - **The pond**: its shinies (`fishShinyChance`) come once the town's pond
  *   opens, `isFeatureRemembered` of `TOWN_FEATURES`' pond row: its beat, its
  *   unlock gate or its slow path (town-features.ts).
@@ -123,6 +129,14 @@ interface Table {
     opens: { pit: Gate; raid: Gate; pond: Gate };
 }
 
+/** One dungeon's mini bosses: who it can be, and the lists a run's seed draws it from. */
+export interface MiniBossLists {
+    miniBosses: string[];
+    miniBossDraws: string[][];
+}
+/** By dungeon id. */
+export type MiniBossesByDungeon = Record<string, MiniBossLists>;
+
 interface DexSpecies {
     name?: unknown;
     num?: unknown;
@@ -155,6 +169,8 @@ export async function generateLegalityTable(
     read: GitReader = readGit,
     packages?: PackageLoader,
     pick: SourceCommit = {},
+    /** The generated module on disk, whose mini bosses stay accepted; none on a first generation. */
+    recorded?: string,
 ): Promise<string> {
     const { source, commit } = verifyCanonicalSource(sourceArgument, read, pick);
     return evaluateTable(
@@ -162,6 +178,7 @@ export async function generateLegalityTable(
         path => showCommitted(source, commit, path),
         packages ?? installedPackages(source, pmdLockfile(source, commit, read, rootLockfile)),
         committedAt(source, commit, read),
+        recorded,
     );
 }
 
@@ -271,6 +288,52 @@ export function drawnFrom(totals: ReadonlyMap<string, number>): string[] {
     return strongestOf(totals).slice(0, MINI_BOSS_CHOICES);
 }
 
+const without = <T>(list: readonly T[], drop: readonly T[]): T[] => {
+    const seen = new Set(drop.map(item => JSON.stringify(item)));
+    return list.filter(item => {
+        const key = JSON.stringify(item);
+        return !seen.has(key) && seen.add(key);
+    });
+};
+
+/**
+ * What `current` no longer lists of the mini bosses in `recorded`, the
+ * generated module it replaces: that module's own lists and the former ones it
+ * carried. Each once, and none that is back. So nothing once listed is lost
+ * however often the table moves, and a generation that moves nothing changes
+ * nothing, which is what `--check` compares.
+ */
+export function formerMiniBosses(recorded: string | undefined, current: MiniBossesByDungeon): MiniBossesByDungeon {
+    if (recorded === undefined) return {};
+    const exports: {
+        LEGALITY_TABLE?: Pick<Table, 'guardians' | 'pit'>;
+        FORMER_PIT_MINI_BOSSES?: MiniBossesByDungeon;
+    } = {};
+    const { outputText } = ts.transpileModule(recorded, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    runInNewContext(outputText, { exports }, { filename: 'legality-table.generated.ts', timeout: 5000 });
+    const { LEGALITY_TABLE: table, FORMER_PIT_MINI_BOSSES: carried = {} } = exports;
+    if (!table?.guardians.length || table.pit.miniBosses.length !== table.guardians.length) {
+        throw new Error('The recorded legality table has no mini bosses to carry over');
+    }
+    const outgoing = new Map(
+        table.guardians.map(({ dungeon }, i) => [
+            dungeon,
+            { miniBosses: table.pit.miniBosses[i], miniBossDraws: table.pit.miniBossDraws[i] },
+        ]),
+    );
+    const former: MiniBossesByDungeon = {};
+    for (const dungeon of [...new Set([...outgoing.keys(), ...Object.keys(carried)])].sort(compare)) {
+        const before = [outgoing.get(dungeon), carried[dungeon]].filter(lists => lists !== undefined);
+        const now = Object.hasOwn(current, dungeon) ? current[dungeon] : { miniBosses: [], miniBossDraws: [] };
+        const miniBosses = without(before.flatMap(lists => [...lists.miniBosses]), now.miniBosses).sort(compare);
+        const miniBossDraws = without(before.flatMap(lists => [...lists.miniBossDraws]), now.miniBossDraws);
+        if (miniBosses.length || miniBossDraws.length) former[dungeon] = { miniBosses, miniBossDraws };
+    }
+    return former;
+}
+
 /** Evaluate all runtime imports; exported for deterministic input-integrity tests. */
 export async function evaluateTable(
     commit: string,
@@ -278,6 +341,8 @@ export async function evaluateTable(
     packages: PackageLoader,
     /** `commit`'s committer date (ISO 8601, UTC), rendered as `LEGALITY_TABLE_SOURCE`. */
     date: string,
+    /** The generated module this one replaces (`formerMiniBosses`). */
+    recorded?: string,
 ): Promise<string> {
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(date)) {
         throw new Error(`Invalid source commit date: ${date}`);
@@ -517,7 +582,14 @@ export async function evaluateTable(
     const version = createHash('sha256')
         .update(canonical({ table, inputs: Object.fromEntries(inputs) }))
         .digest('hex');
-    return render(commit, date, inputs, version, table);
+    // Left out of the version, which names what this commit's game has.
+    const former = formerMiniBosses(
+        recorded,
+        Object.fromEntries(
+            guardians.map(({ dungeon }, i) => [dungeon, { miniBosses: miniBosses[i], miniBossDraws: miniBossDraws[i] }]),
+        ),
+    );
+    return render(commit, date, inputs, version, table, former);
 }
 
 /** A gate as a TypeScript literal, keys in `gateOf`'s order. */
@@ -540,8 +612,10 @@ function render(
     inputs: readonly (readonly [string, string])[],
     version: string,
     table: Table,
+    former: MiniBossesByDungeon,
 ): string {
     const json = JSON.stringify;
+    const names = (species: readonly string[]) => `[${species.map(s => json(s)).join(', ')}]`;
     const first = new Map<string, string>();
     const rows = Object.entries(table.learnsets).map(([species, row]) => {
         const text = `[[${row.learnable.join(', ')}], [${row.event.join(', ')}]]`;
@@ -651,19 +725,35 @@ function render(
         `        segmentFloors: ${table.pit.segmentFloors},`,
         '        miniBosses: [',
         ...table.pit.miniBosses.map(
-            (species, i) => `            [${species.map(s => json(s)).join(', ')}], // ${table.guardians[i].dungeon}`,
+            (species, i) => `            ${names(species)}, // ${table.guardians[i].dungeon}`,
         ),
         '        ],',
         '        miniBossDraws: [',
         ...table.pit.miniBossDraws.map(
             (draws, i) =>
-                `            [${draws.map(draw => `[${draw.map(s => json(s)).join(', ')}]`).join(', ')}], // ${table.guardians[i].dungeon}`,
+                `            [${draws.map(names).join(', ')}], // ${table.guardians[i].dungeon}`,
         ),
         '        ],',
         '    },',
         '    opens: {',
         ...(['pit', 'raid', 'pond'] as const).map(key => `        ${key}: ${renderGate(table.opens[key])},`),
         '    },',
+        '});',
+        '',
+        '/**',
+        ' * The Pit\'s mini bosses of earlier tables that `LEGALITY_TABLE.pit` no longer',
+        ' * lists, by dungeon: the names, and the lists a run\'s seed drew from. Still',
+        ' * accepted (legality.ts), for a player whose game is older than this table',
+        ' * and for a save that holds one. Carried over by the generator; not hashed in',
+        ' * the version.',
+        ' */',
+        'export const FORMER_PIT_MINI_BOSSES: Readonly<',
+        '    Record<string, { readonly miniBosses: readonly string[]; readonly miniBossDraws: readonly (readonly string[])[] }>',
+        '> = freeze({',
+        ...Object.entries(former).map(
+            ([dungeon, { miniBosses, miniBossDraws }]) =>
+                `    ${json(dungeon)}: { miniBosses: ${names(miniBosses)}, miniBossDraws: [${miniBossDraws.map(names).join(', ')}] },`,
+        ),
         '});',
         '',
         '/** Indexes into `LEGALITY_TABLE.moves`: learnable, event only. */',
@@ -710,10 +800,10 @@ export async function main(args: string[]): Promise<void> {
     // pmd-online's committed lockfile pins the species data; singularity's
     // committed root lockfile only for a pmd-online commit without one.
     const rootLockfile = () => readGit(ROOT, ['show', 'HEAD:pnpm-lock.yaml']);
-    const output = await generateLegalityTable(source, rootLockfile, readGit, undefined, { at, candidate });
+    const recorded = existsSync(OUTPUT) ? readFileSync(OUTPUT, 'utf8') : undefined;
+    const output = await generateLegalityTable(source, rootLockfile, readGit, undefined, { at, candidate }, recorded);
     // A first generation has nothing to compare: `--check` fails, a write writes.
-    const matches =
-        existsSync(OUTPUT) && generatedMatches(readFileSync(OUTPUT, 'utf8'), output, contentOnly);
+    const matches = recorded !== undefined && generatedMatches(recorded, output, contentOnly);
     if (check) {
         if (!matches) throw new Error(staleCatalogMessage('Legality table', 'generate:legality-table', output));
     } else if (!contentOnly || !matches) {
