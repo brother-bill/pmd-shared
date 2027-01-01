@@ -210,15 +210,16 @@ export const WorldPartyTagSchema = z.string().regex(WORLD_PARTY_TAG_RE);
 export const WORLD_TOWN_MEGA_RE = /^(?:Mega(?:-[XY])?)?$/;
 
 /**
- * A town forme (`tf`, pmd-online doc 109): the Primal or Origin forme, or
- * Ogerpon's mask, the leader's held item shows in town, by its dex suffix, or
- * '' for none. A closed set, as `tm` is, and a key of its own because `tm` may
- * never widen: an older game refuses the whole record with a `tm` it does not
- * know, and drops a key it does not know. `tf` itself may widen: every game
- * that knows the key reads a word it does not know as '', and a relay from
- * before the word drops that one field.
+ * A town forme (`tf`), by its dex suffix, or '' for none: the Primal or Origin
+ * forme, or Ogerpon's mask, the leader's held item shows in town (pmd-online
+ * doc 109), or the form it is fused in (doc 113: Black and White Kyurem, Dusk
+ * Mane and Dawn Wings Necrozma). A closed set, as `tm` is, and a key of its
+ * own because `tm` may never widen: an older game refuses the whole record
+ * with a `tm` it does not know, and drops a key it does not know. `tf` itself
+ * may widen: every game that knows the key reads a word it does not know as
+ * none. The relay takes a new word before any game sends it.
  */
-export const WORLD_TOWN_FORME_RE = /^(?:Primal|Origin|Wellspring|Hearthflame|Cornerstone)?$/;
+export const WORLD_TOWN_FORME_RE = /^(?:Primal|Origin|Wellspring|Hearthflame|Cornerstone|Black|White|Dusk-Mane|Dawn-Wings)?$/;
 
 /**
  * The presence projection (doc 50 §6, #1114): the only keys a world `state`
@@ -277,8 +278,9 @@ export const WORLD_PRESENCE_KEYS = [
     // The forme its held stone shows in town ('' / 'Mega' / 'Mega-X' /
     // 'Mega-Y', owner 2026-12-04): as public as the coat.
     'tm',
-    // The Primal or Origin forme, or the mask, its held item shows in town
-    // (`WORLD_TOWN_FORME_RE`, pmd-online doc 109): as public as the coat.
+    // The Primal or Origin forme, or the mask, its held item shows in town,
+    // or the form it is fused in (`WORLD_TOWN_FORME_RE`, pmd-online docs 109
+    // and 113): as public as the coat.
     'tf',
     'pt',
     // The Helper badge (0/1, #5812): a player who helps newer players, shown

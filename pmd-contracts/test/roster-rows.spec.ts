@@ -58,6 +58,8 @@ function worstEntry(n: number): Entry {
         heldItemSticky: true,
         arrivedAs: { id: 'x'.repeat(40), name: 'X'.repeat(64) },
         forme: 'f'.repeat(24),
+        // The longest name a partner has (pmd-online doc 113 §11), on every entry though only a few can fuse.
+        fusedWith: { id: uuid(n + 2_000_000), species: 'Glastrier' },
         isBossRecruit: true,
         shiny: true,
         iq: 999,

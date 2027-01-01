@@ -466,6 +466,25 @@ void describe('save size (audit LIB-33)', () => {
         assert.ok(bytes * 1.5 <= SAVE_LIMITS.maxBodyBytes, `${bytes} bytes leaves under 1.5x headroom`);
     });
 
+    void it('still fits with half of a full roster fused with the other half, every IQ skill off too', () => {
+        // Kept out of the 2x worst case for the IQ skills' reason. A fusion
+        // takes two of the roster, both legendaries a boss gave (pmd-online
+        // doc 113 §4), so 500 notes is 1,000 of them and nothing else. The
+        // name is the longest a partner has (doc 113 §11).
+        const blob = worstCaseBlob();
+        const roster = blob.roster.map((entry, i, all) => ({
+            ...entry,
+            iqSkillsOff: everyIqSkillOff,
+            ...(i % 2 === 0 && all[i + 1] ? { fusedWith: { id: all[i + 1].id, species: 'Glastrier' } } : {}),
+        }));
+        assert.equal(roster.filter(entry => 'fusedWith' in entry).length, REGISTER_CONFIG.rosterCap / 2);
+        const put = { ...blob, roster, basedOnRevision: 999_999 };
+        assert.equal(PutSaveRequestSchema.safeParse(put).success, true);
+        const bytes = serializedSaveBytes(put);
+        console.info(`[save-size] with half the roster fused and every IQ skill off: ${bytes} bytes (ceiling ${SAVE_LIMITS.maxBodyBytes})`);
+        assert.ok(bytes * 1.5 <= SAVE_LIMITS.maxBodyBytes, `${bytes} bytes leaves under 1.5x headroom`);
+    });
+
     void it('measures the wire save without its roster, which the roster rows carry instead (doc 96 §9 step 8)', () => {
         const blob = worstCaseBlob();
         const full = { ...blob, basedOnRevision: 999_999 };

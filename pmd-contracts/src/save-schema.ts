@@ -394,6 +394,19 @@ export const PmdRosterEntrySchema = z.object({
      * not a schema-version bump.
      */
     forme: z.string().min(1).max(24).optional(),
+    /**
+     * The Pokémon this one is fused with (pmd-online roster schema v18, doc
+     * 113 §4): Kyurem with Zekrom is Black Kyurem. The partner's own entry
+     * stays in the roster as it is, under `id`, and this note is all a fusion
+     * is, so taking the key off separates the two. Absent = not fused. It is
+     * one note and never a list: a Pokémon has one partner. `species` is the
+     * partner's, a bounded string and not a closed enum for the reason `forme`
+     * gives; the client says which pairs make a form, and removes a note whose
+     * partner is gone (its `endedFusions`), so neither is checked here.
+     * Declared so a cloud round-trip cannot strip it, which would separate
+     * them; optional, so this is not a schema-version bump.
+     */
+    fusedWith: z.object({ id: IdSchema.min(1), species: NameSchema.min(1) }).optional(),
     partySlot: z.number().int().min(-1).max(2),
     isBossRecruit: z.boolean(),
     /** Shiny coat (pit prize legendaries); absent = normal. */

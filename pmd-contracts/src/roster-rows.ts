@@ -57,7 +57,7 @@ export const ROSTER_ROWS = {
     maxBatch: 100,
     /**
      * Ceiling on that request's body, in bytes: a full batch of the worst
-     * honest entries, with their ids and hashes, is ~107 KB
+     * honest entries, with their ids and hashes, is ~115 KB
      * (`test/roster-rows.spec.ts` measures it and keeps 2x headroom). Over
      * it, 413 as over `maxBatch`.
      */
