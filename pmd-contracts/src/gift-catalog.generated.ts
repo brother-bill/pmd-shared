@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: 0d8c7d9289f4327f03cf030d9216edcd18c2303a
+// Canonical PMD origin/main commit: a489956c12ead8b0bc02509f7cbdb61a40bc6922
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,7 +7,7 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 67e598452272a45ad74b914691040cb27df42a85a87e0fea53031e1c2f1ff562
-// src/app/shared/config/balance.config.ts: eb5e8be8f5554d0502f9676741c3c52e5204589e90e18e2b4300979d3b091f50
+// src/app/shared/config/balance.config.ts: 1aaad1ea8c58aa9217e8d4b0b61077d8aa2b379e7616dfc922141efd27f780cc
 // src/app/shared/config/craft-recipes.config.ts: 20d3c9902a09ef91d5a05012d6c075e232876e6aa6ee3adec0ca2f98f6731e5c
 // src/app/shared/config/deposit-box.config.ts: 536bc01199578e8754ca1ebddd8ad90a4c2b53ae46f09aec99a25655f5b0d957
 // src/app/shared/config/dungeon-registry.ts: 3977f2fe937d44fa730dbb2975526b3ba7393296892d20978275d586ffa5b9c4
@@ -25,7 +25,7 @@
 // src/app/shared/config/furniture-old.config.ts: d121128b48cf4724f99eee1eb34b29573f21e8f8324237980feba23646fc59b9
 // src/app/shared/config/furniture-registry.ts: 2bebaf0f781235e04ba2c06356110194e189d95f0ee1a90e4fe293c8f93c5943
 // src/app/shared/config/furniture-switch.ts: af4515cf9b4be5cdb3cfd98829e94f6822951f624eaac374418274e8d4a4088c
-// src/app/shared/config/item-registry.ts: 2f832c04ead66b16dd2ac12558b54f2cd46b2c62b9753f4c47e13e122865794f
+// src/app/shared/config/item-registry.ts: 4037673a5488841f2b66dcbf9e1af050b8b38c1e174d24f00a3243eb37074b1e
 // src/app/shared/config/music-loops.generated.ts: 1f7293c5113b892367429c65ec319fa886a591483479b235f1ac95bc527bb6e1
 // src/app/shared/config/music-registry.ts: 8a9fb8c0c0be2b6144bf3ab0bd7d40f003742d391a56983e3d0c4ad7cdb21e9f
 // src/app/shared/config/pack-switch.ts: d526652098c5dbe188abe41adcc85758aaa4598c46cd8c821fbfcb3f0f49a57d
@@ -34,7 +34,7 @@
 // src/app/shared/config/swatch-registry.ts: d6ae50e3e15268763aa02cf48eaf4db5acf49c558e98339166c1c69f6367d890
 // src/app/shared/config/trap-table.ts: befa114262cdc41346f05da4b79cbc29e77441004c16834348a278c7f25aee32
 // src/app/shared/config/treasure-box.config.ts: ae6beb3c7b59d7e0a6ba4440ee383425ee59b2ee75ebf5381583560e44d031e6
-// src/app/shared/lib/pokemon-data/pmd-generations.ts: d622ad610fa65411c992b37026fd6a107d34c8a44f4bf104f7e6ca88e1760345
+// src/app/shared/lib/pokemon-data/pmd-generations.ts: 4e5371270b94cdf8ca73bd313980344b29fdad435fcd7ead6af1df1c7eb3ea95
 // src/app/shared/lib/pokemon-data/pmd-species-adapter.ts: 9d6a3a0ba86b33cd4dd17f0f152acc5406aa415a5b11fc5f1581f5710c320890
 // src/app/shared/lib/sprites/substitute-doll.ts: 127e47f5ed8058b26637afcc1f709e9ae020763726d6d1ede79d86e179bdb088
 // src/app/shared/types/dungeon-object-types.ts: 9890670cf8bcc228644baede4e1451973972f9e3a934e033875218b45858adb0
@@ -62,7 +62,7 @@ export interface GiftCatalog {
     readonly plainItems: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = '9ee6b31c413941c182837e26495b080916ac746ac6d4a41c16a3e05aef6b3f8d';
+export const GIFT_CATALOG_VERSION = '0957b1b2f0084d3f22ea53cafce7e89be1f431814cb7c515a1353de5f41895c5';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -71,7 +71,7 @@ export const GIFT_CATALOG_VERSION = '9ee6b31c413941c182837e26495b080916ac746ac6d
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: '0d8c7d9289f4327f03cf030d9216edcd18c2303a', committedAt: '2027-01-01T11:30:47.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: 'a489956c12ead8b0bc02509f7cbdb61a40bc6922', committedAt: '2027-01-01T11:55:55.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -4157,6 +4157,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "zephyr_bow",
         "zinc",
         "zinc_band",
+        "zygardite",
     ],
     plainItems: [
         "abomasite",
