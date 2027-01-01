@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT BY HAND.
-// Canonical PMD origin/main commit: c6916a8cfb422ab59407eae8998032cd4f0fcbbf
+// Canonical PMD origin/main commit: 0fce534795de5bf92a26246e8cf307d3370448db
 // Regenerate: pnpm run generate:gift-catalog --source <canonical-pmd-checkout>
 // Player-gift catalogue (parent #2662). Every evaluated runtime input (SHA-256) and
 // pinned package (version and lockfile integrity); the version hashes these and the
@@ -7,7 +7,7 @@
 // @pkmn/data: 0.10.10 sha512-5EsAgMCUljqQYpadoVYl3jGcJfkG6gDMENdfkvYxz/Jx569D9Y2RNhHCfld1ir2ADZEpF8kZzokEmFeavFzWXQ==
 // @pkmn/dex: 0.10.10 sha512-Hlw+HHaizSeVW/qsaUElnpV8jG93GIAy/c6QuH1cnLy2mplkQ3JxkxIIbIxR5bX5yEhjeXnpAeS7oStVp+Tl8A==
 // src/app/shared/config/animated-objects.config.ts: 67e598452272a45ad74b914691040cb27df42a85a87e0fea53031e1c2f1ff562
-// src/app/shared/config/balance.config.ts: f2b9a196634d44f94c7e8faf5ac78b60ef890e20fce770f50256dcbe8110d77f
+// src/app/shared/config/balance.config.ts: b0b5cd2b1814a5b9cb16b24f293884af046277ec0e7f7669b955c93389bd8554
 // src/app/shared/config/craft-recipes.config.ts: 1e9b1f215fd992de419749d653c6e0485e664627a22a8fb5eb9f1ccd8c00b99f
 // src/app/shared/config/deposit-box.config.ts: 536bc01199578e8754ca1ebddd8ad90a4c2b53ae46f09aec99a25655f5b0d957
 // src/app/shared/config/dungeon-registry.ts: 3977f2fe937d44fa730dbb2975526b3ba7393296892d20978275d586ffa5b9c4
@@ -24,9 +24,9 @@
 // src/app/shared/config/furniture-old.config.ts: 3db3930fe42041756600c038483a2174087fe8c84abd3e57e132179c760e988a
 // src/app/shared/config/furniture-registry.ts: 035b8c1a4ebdb7c4cc0a5a235c83107f5114054568119864f4cedc9664e81464
 // src/app/shared/config/furniture-switch.ts: af4515cf9b4be5cdb3cfd98829e94f6822951f624eaac374418274e8d4a4088c
-// src/app/shared/config/item-registry.ts: 408a41eb817630f2c3ba5bc97ffe7b1737205a59f9abc2eb061402306fad7af8
+// src/app/shared/config/item-registry.ts: bb6f33aa55c730e42a4f36843803a3a18ac88d730063ca46d256bcc417798b6b
 // src/app/shared/config/music-loops.generated.ts: 1f7293c5113b892367429c65ec319fa886a591483479b235f1ac95bc527bb6e1
-// src/app/shared/config/music-registry.ts: bf40ed6a113a6936d2a892bb1d5248161f095866563372e4561ed09799c9e8f8
+// src/app/shared/config/music-registry.ts: 8a9fb8c0c0be2b6144bf3ab0bd7d40f003742d391a56983e3d0c4ad7cdb21e9f
 // src/app/shared/config/pack-switch.ts: d526652098c5dbe188abe41adcc85758aaa4598c46cd8c821fbfcb3f0f49a57d
 // src/app/shared/config/sprite-coverage.ts: 3e97f0bc39205e2b3af4eaee880ab45ac1f13c36a6e94b007e438fcf1a836a86
 // src/app/shared/config/substitute-art.ts: ed724eb47794253da532ebb6f51827c11b1416c4e34a13d26706f9eacf36828e
@@ -61,7 +61,7 @@ export interface GiftCatalog {
     readonly plainItems: readonly string[];
 }
 
-export const GIFT_CATALOG_VERSION = 'f3804b42ae3569321e3400dedc63a850f692da95c17f8a8fc6a82a347ad28fb7';
+export const GIFT_CATALOG_VERSION = '858aae7adb5c23e7e472f12218ef563492db82ca0ee89ad9f10e7adc1e7f935e';
 
 /**
  * The PMD commit this catalogue was last written from, and its committer
@@ -70,7 +70,7 @@ export const GIFT_CATALOG_VERSION = 'f3804b42ae3569321e3400dedc63a850f692da95c17
  * can match it too: the date is a lower bound on how current it is. A client
  * build stamped after that day may hold items this catalogue has not seen.
  */
-export const GIFT_CATALOG_SOURCE = { commit: 'c6916a8cfb422ab59407eae8998032cd4f0fcbbf', committedAt: '2026-12-29T17:37:49.000Z' } as const;
+export const GIFT_CATALOG_SOURCE = { commit: '0fce534795de5bf92a26246e8cf307d3370448db', committedAt: '2027-01-01T01:38:33.000Z' } as const;
 
 function freeze<T>(value: T): T {
     if (value && typeof value === 'object') {
@@ -2378,6 +2378,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "compost",
         "copper_ore",
         "copy_mask",
+        "cornerstone_mask",
         "coronet_rock",
         "corsola_twig",
         "cottage_acorn_lamp",
@@ -2800,6 +2801,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "hearth_spice_shelf",
         "hearth_wall_cabinet",
         "hearth_work_table",
+        "hearthflame_mask",
         "heat_armlet",
         "heated_bow",
         "hedge",
@@ -4104,6 +4106,7 @@ export const GIFT_CATALOG: GiftCatalog = freeze({
         "weeds_clover",
         "weez_scarf",
         "well",
+        "wellspring_mask",
         "whiscash_bow",
         "white_gem",
         "white_jewel",
