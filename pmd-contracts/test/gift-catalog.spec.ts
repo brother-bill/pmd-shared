@@ -119,15 +119,20 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     // are the items the game has withdrawn: the three retired Gracidea flowers.
     const excluded = GIFT_CATALOG.items.filter(item => !isGiftPlainItem(item));
     const named = [
-        // From their own Pokémon's boss alone (pmd-online doc 109).
+        // From their own Pokémon's boss alone (pmd-online docs 109 and 113).
         'adamant_crystal',
         'blue_orb',
         'cornerstone_mask',
+        'dna_splicers',
         'griseous_core',
         'hearthflame_mask',
         'lustrous_globe',
+        'n_lunarizer',
+        'n_solarizer',
         'red_orb',
         'wellspring_mask',
+        // And Mega Zygarde's stone (doc 114).
+        'zygardite',
         'egg',
         'flowers_gracidea_1',
         'flowers_gracidea_2',
@@ -159,10 +164,11 @@ void it('lists every item an admin may gift into the bag: the items minus key it
     assert.equal(isGiftPlainItem('Oran Berry'), false);
 });
 
-void it('knows the items that give a legendary another form, Ogerpon’s masks too, and lets nobody gift or trade one (pmd-online doc 109)', () => {
+void it('knows the items that give a legendary another form, Ogerpon’s masks, the fusion tools and the Zygardite too, and lets nobody gift or trade one (pmd-online docs 109, 113 and 114)', () => {
     for (const id of [
         'blue_orb', 'red_orb', 'adamant_crystal', 'lustrous_globe', 'griseous_core',
         'wellspring_mask', 'hearthflame_mask', 'cornerstone_mask',
+        'dna_splicers', 'n_solarizer', 'n_lunarizer', 'zygardite',
     ]) {
         // Known, so a save that holds one is not flagged with `unknown-item`.
         assert.equal(isGiftItem(id), true, id);
